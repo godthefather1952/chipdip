@@ -1,4 +1,4 @@
-#include "dsp.hpp"
+#include "analysis.hpp"
 #include <cstdint>
 #include <fstream>
 #include <iostream>
@@ -29,7 +29,9 @@ int main(int argc,char** argv){
    u16(o,static_cast<uint16_t>(sample));u16(o,static_cast<uint16_t>(sample));
   }
   o.close();if(!o)throw std::runtime_error("write failed");
-  std::cout<<std::setprecision(9)<<"{\"sampleRate\":"<<sr<<",\"frames\":"<<frames<<",\"inputRmsDb\":"<<input.rmsDb()<<",\"outputRmsDb\":"<<output.rmsDb()<<",\"outputPeakDb\":"<<output.peakDb()<<",\"previewClippedFrames\":"<<clipped<<"}\n";
+  std::cout<<std::setprecision(9)<<"{\"sampleRate\":"<<sr<<",\"frames\":"<<frames<<",\"inputRmsDb\":"<<input.rmsDb()<<",\"outputRmsDb\":"<<output.rmsDb()<<",\"outputPeakDb\":"<<output.peakDb()<<",\"previewClippedFrames\":"<<clipped;
+  writeAnalysis(std::cout,stages,level);
+  std::cout<<"}"<<std::endl;
   return 0;
  }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
 }

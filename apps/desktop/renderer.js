@@ -9,11 +9,26 @@ function button(label,fn){const b=document.createElement('button');b.textContent
 function chain(){$('chain').replaceChildren();modules.forEach((m,i)=>{const d=document.createElement('div');d.className='stage';const c=config[m.kind];const title=document.createElement('span');title.textContent=c.label;const input=document.createElement('input');input.type='number';input.min=c.min;input.max=c.max;input.step=c.step;input.value=m.value;input.setAttribute('aria-label',c.label);input.oninput=()=>{m.value=input.valueAsNumber;invalidate();};const move=delta=>{const j=i+delta;if(j>=0&&j<modules.length){[modules[i],modules[j]]=[modules[j],modules[i]];invalidate();chain();}};d.append(title,input,button('↑',()=>move(-1)),button('↓',()=>move(1)),button('×',()=>{modules.splice(i,1);invalidate();chain();}));$('chain').append(d);});}
 function load(p){$('name').value=p.name;$('hz').value=p.toneHz;$('db').value=p.inputDb;modules=structuredClone(p.modules);invalidate();chain();}
 function showLibrary(rows){$('library').replaceChildren();if(!rows.length){$('library').textContent='No measurements saved.';return;}rows.forEach(r=>{const d=document.createElement('div');d.className='entry';const strong=document.createElement('strong');strong.textContent=r.project.name;const detail=document.createElement('small');detail.textContent=r.project.toneHz+' Hz · '+r.metrics.outputRmsDb.toFixed(1)+' dBFS RMS';d.append(strong,detail,button('Restore recipe',()=>{load(r.project);status('Recipe restored.');}));$('library').append(d);});}
+function showAnalysis(m){
+ if(!m.analysis)return;
+ const a=m.analysis,container=$('metrics');
+ const h=document.createElement('h2');h.textContent='MEASURED RESPONSE';container.append(h);
+ const desc=document.createElement('p');desc.textContent='48 kHz · fixed-level fundamental response · '+a.inputPeakDb+' dBFS peak · 1 kHz THD (H2–H8): '+a.thdThrough8Percent.toFixed(3)+'%';container.append(desc);
+ const table=document.createElement('table');table.className='measurements';
+ const add=(values,header=false)=>{const row=document.createElement('tr');for(const v of values){const c=document.createElement(header?'th':'td');c.textContent=v;row.append(c);}table.append(row);};
+ add(['Frequency','Gain','Phase'],true);
+ for(const x of a.frequencyResponse)add([x.hz+' Hz',x.fundamentalGainDb.toFixed(2)+' dB',x.phaseDeg.toFixed(1)+'°']);
+ container.append(table);
+ const title=document.createElement('h2');title.textContent='LEVEL RESPONSE · 1 KHZ';container.append(title);
+ const t=document.createElement('table');t.className='measurements';
+ for(const x of a.levelResponse){const r=document.createElement('tr');for(const v of [x.inputPeakDb+' dBFS input peak',x.outputRmsDb.toFixed(2)+' dBFS output RMS']){const c=document.createElement('td');c.textContent=v;r.append(c);}t.append(r);}
+ container.append(t);
+}
 async function run(fn){try{await fn();}catch(e){status(e.message||String(e));}}
 for(const id of ['name','hz','db'])$(id).oninput=invalidate;
 $('add').onclick=()=>{if(modules.length>=16){status('Maximum 16 modules.');return;}const k=$('kind').value;modules.push({id:crypto.randomUUID(),kind:k,value:config[k].value});invalidate();chain();};
 $('save').onclick=()=>run(async()=>{if(await api.save(project()))status('Project saved.');});
 $('open').onclick=()=>run(async()=>{const p=await api.open();if(p){load(p);status('Project opened.');}});
-$('render').onclick=()=>run(async()=>{const p=project();invalidate();$('render').disabled=true;status('Rendering native DSP…');try{const r=await api.render(p);if(JSON.stringify(p)!==JSON.stringify(project())){status('Project changed; render again.');return;}url=URL.createObjectURL(new Blob([r.bytes],{type:'audio/wav'}));$('audio').src=url;const m=r.metrics;$('metrics').textContent='Input RMS '+m.inputRmsDb.toFixed(2)+' dBFS | Output RMS '+m.outputRmsDb.toFixed(2)+' dBFS | Pre-protection peak '+m.outputPeakDb.toFixed(2)+' dBFS | Preview-clipped frames '+m.previewClippedFrames;$('remember').disabled=false;status('Native render complete.');}finally{$('render').disabled=false;}});
+$('render').onclick=()=>run(async()=>{const p=project();invalidate();$('render').disabled=true;status('Rendering native DSP…');try{const r=await api.render(p);if(JSON.stringify(p)!==JSON.stringify(project())){status('Project changed; render again.');return;}url=URL.createObjectURL(new Blob([r.bytes],{type:'audio/wav'}));$('audio').src=url;const m=r.metrics;$('metrics').textContent='Input RMS '+m.inputRmsDb.toFixed(2)+' dBFS | Output RMS '+m.outputRmsDb.toFixed(2)+' dBFS | Pre-protection peak '+m.outputPeakDb.toFixed(2)+' dBFS | Preview-clipped frames '+m.previewClippedFrames;showAnalysis(m);$('remember').disabled=false;status('Native render and measurement complete.');}finally{$('render').disabled=false;}});
 $('remember').onclick=()=>run(async()=>{showLibrary(await api.saveMeasurement());status('Measurement saved locally.');});
 chain();run(async()=>showLibrary(await api.library()));
