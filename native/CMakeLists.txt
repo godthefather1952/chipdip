@@ -12,3 +12,38 @@ enable_testing()
 add_test(NAME native_dsp COMMAND chipdip-dsp-test)
 add_executable(chipdip-analysis-test tests/analysis.cpp)
 add_test(NAME native_analysis COMMAND chipdip-analysis-test)
+
+# Build-only reference host and fixture; neither is included in app resources.
+option(CHIPDIP_CLAP_HOST_TESTS "Build trusted CLAP hosting tests" ON)
+if(CHIPDIP_CLAP_HOST_TESTS)
+  include(FetchContent)
+  FetchContent_Declare(chipdip_clap
+    GIT_REPOSITORY https://github.com/free-audio/clap.git
+    GIT_TAG 195b42a004144fab0b3cf95e9c067187d15365b7
+    GIT_SHALLOW FALSE
+    SOURCE_SUBDIR chipdip-headers-only)
+  FetchContent_MakeAvailable(chipdip_clap)
+  add_library(chipdip-clap-fixture MODULE host-tests/gain_fixture.cpp)
+  set_target_properties(chipdip-clap-fixture PROPERTIES PREFIX "" SUFFIX ".clap")
+  add_executable(chipdip-clap-worker host-tests/clap_worker.cpp)
+  foreach(target chipdip-clap-fixture chipdip-clap-worker)
+    target_include_directories(${target} PRIVATE "${chipdip_clap_SOURCE_DIR}/include")
+    foreach(kind RUNTIME LIBRARY ARCHIVE)
+      set_target_properties(${target} PROPERTIES ${kind}_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/host-tests/$<CONFIG>")
+      foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
+        set_target_properties(${target} PROPERTIES ${kind}_OUTPUT_DIRECTORY_${config} "${CMAKE_BINARY_DIR}/host-tests/$<CONFIG>")
+      endforeach()
+    endforeach()
+  endforeach()
+  file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>/fixture_path.hpp"
+    CONTENT "#pragma once\n#define CHIPDIP_FIXTURE_PATH R\"fixture($<TARGET_FILE:chipdip-clap-fixture>)fixture\"\n")
+  target_include_directories(chipdip-clap-worker PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>")
+  add_dependencies(chipdip-clap-worker chipdip-clap-fixture)
+  if(CMAKE_DL_LIBS)
+    target_link_libraries(chipdip-clap-worker PRIVATE ${CMAKE_DL_LIBS})
+  endif()
+  find_program(CHIPDIP_NODE NAMES node node.exe REQUIRED)
+  add_test(NAME native_clap_fixture_host
+    COMMAND "${CHIPDIP_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/host-tests/verify.cjs" "$<TARGET_FILE:chipdip-clap-worker>")
+  set_tests_properties(native_clap_fixture_host PROPERTIES TIMEOUT 45)
+endif()
