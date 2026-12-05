@@ -3,12 +3,29 @@ const {app,BrowserWindow,ipcMain,dialog}=require('electron');
 const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
 const {execFile}=require('node:child_process'),{promisify}=require('node:util'),{randomUUID}=require('node:crypto');
 const {validate}=require('../../packages/project-engine/project.cjs');const exec=promisify(execFile);
-let window,latest=null,busy=false;
+const {inspectPlugin}=require('../../packages/plugin-intelligence/inspect.cjs');
+const {registry}=require('../../packages/plugin-intelligence/registry.cjs');
+let window,latest=null,busy=false,pluginStore,pluginBusy=false;
 const library=()=>path.join(app.getPath('userData'),'intelligence-v1.json');
 async function readLibrary(){try{const a=JSON.parse(await fs.readFile(library(),'utf8'));if(!Array.isArray(a))throw Error('Invalid library');return a;}catch(e){if(e.code==='ENOENT')return [];throw e;}}
 async function writeLibrary(a){const file=library(),tmp=file+'.'+randomUUID()+'.tmp';try{await fs.writeFile(tmp,JSON.stringify(a,null,2),{mode:0o600});await fs.rename(tmp,file);}finally{await fs.rm(tmp,{force:true});}}
 function handle(name,fn){ipcMain.handle(name,async(e,...args)=>{if(!window||e.sender!==window.webContents||e.senderFrame!==window.webContents.mainFrame)throw Error('Unauthorized sender');return fn(...args);});}
 function setup(){
+ pluginStore=registry(path.join(app.getPath('userData'),'plugins-v1.json'));
+ async function importPlugin(selected){
+  if(pluginBusy)throw Error('Plugin inspection already running');pluginBusy=true;
+  try{return await pluginStore.upsert(await inspectPlugin(selected));}finally{pluginBusy=false;}
+ }
+ handle('plugin:list',()=>pluginStore.list());
+ handle('plugin:remove',id=>pluginStore.remove(id));
+ handle('plugin:choose',async mode=>{
+  if(!['file','bundle'].includes(mode))throw Error('Invalid selection mode');
+  const options={properties:[mode==='bundle'?'openDirectory':'openFile'],title:'Select an authorized reference plugin'};
+  if(mode==='file')options.filters=[{name:'Audio plugins',extensions:['vst3','clap','component']}];
+  const result=await dialog.showOpenDialog(window,options);
+  return result.canceled?null:importPlugin(result.filePaths[0]);
+ });
+ handle('plugin:drop',importPlugin);
  handle('project:save',async(p)=>{p=validate(p);const r=await dialog.showSaveDialog(window,{defaultPath:'project.chipdip',filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return false;await fs.writeFile(r.filePath,JSON.stringify(p,null,2));return true;});
  handle('project:open',async()=>{const r=await dialog.showOpenDialog(window,{properties:['openFile'],filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return null;const f=r.filePaths[0];if((await fs.stat(f)).size>1e6)throw Error('Project too large');return validate(JSON.parse(await fs.readFile(f,'utf8')));});
  handle('audio:render',async(p)=>{

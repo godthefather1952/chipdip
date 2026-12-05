@@ -1,7 +1,7 @@
 # CHIPDIP
 AI-assisted audio plugin creation and research studio. Windows and macOS are target platforms.
 
-## Development checkpoint 0.2.0
+## Development checkpoint 0.3.0-alpha.1
 The initial slice is a desktop project editor, native offline DSP renderer, reproducible tone measurement and reusable local recipe library. It is not yet a VST3 host or exporter. No external plugin is executed.
 
 Prerequisites: Node.js 22+, CMake 3.20+, C++20 compiler (Visual Studio Build Tools on Windows, Xcode command line tools on macOS).
@@ -18,3 +18,5 @@ Use the project editor to arrange gain, low-pass and saturation stages, render a
 See MASTER_PLAN.md, ARCHITECTURE.md, AGENTS.md and SECURITY.md. OpenCode, third-party hosting, user audio input, native plugin export, advanced matching and signed production packaging are planned, not implemented.
 
 The second checkpoint adds native steady-tone measurement: 18 frequency points (fundamental gain and phase), 1 kHz harmonics H1–H8 and partial THD, and an eight-level input/output curve. The protocol and measurements are saved with the existing local recipe record. Measurements characterize built-in stages only, at 48 kHz; no external plugin hosting or algorithm inference yet.
+
+Plugin Intelligence inventory: choose or drop a VST3, CLAP or AU component file/bundle. VST3 optional moduleinfo.json (JSON5) declarations can expose vendor, version and classes; current and legacy locations are supported. Other formats are registered by extension only. This is static inspection, not compatibility verification or DSP analysis. The local registry supports persistence, deduplication and removal. Native hosting, parameter/preset inspection and OS-level sandboxing remain outstanding.

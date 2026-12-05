@@ -32,3 +32,34 @@ $('open').onclick=()=>run(async()=>{const p=await api.open();if(p){load(p);statu
 $('render').onclick=()=>run(async()=>{const p=project();invalidate();$('render').disabled=true;status('Rendering native DSP…');try{const r=await api.render(p);if(JSON.stringify(p)!==JSON.stringify(project())){status('Project changed; render again.');return;}url=URL.createObjectURL(new Blob([r.bytes],{type:'audio/wav'}));$('audio').src=url;const m=r.metrics;$('metrics').textContent='Input RMS '+m.inputRmsDb.toFixed(2)+' dBFS | Output RMS '+m.outputRmsDb.toFixed(2)+' dBFS | Pre-protection peak '+m.outputPeakDb.toFixed(2)+' dBFS | Preview-clipped frames '+m.previewClippedFrames;showAnalysis(m);$('remember').disabled=false;status('Native render and measurement complete.');}finally{$('render').disabled=false;}});
 $('remember').onclick=()=>run(async()=>{showLibrary(await api.saveMeasurement());status('Measurement saved locally.');});
 chain();run(async()=>showLibrary(await api.library()));
+
+function pluginStatus(s){$('plugin-status').textContent=s;}
+function showPlugins(rows){
+ const root=$('plugins');root.replaceChildren();
+ if(!rows.length){root.textContent='No reference plugins registered.';return;}
+ for(const r of rows){
+  const entry=document.createElement('div');entry.className='entry';
+  const title=document.createElement('strong');title.textContent=r.name+' · '+r.format;
+  const detail=document.createElement('small');detail.textContent=[r.vendor,r.version,r.metadataStatus==='declared'?'Declared bundle metadata':r.metadataStatus==='unreadable'?'Metadata unreadable':'Metadata unavailable','Not loaded'].filter(Boolean).join(' · ');
+  entry.append(title,detail);
+  for(const c of r.classes||[]){const line=document.createElement('small');line.textContent=[c.name,c.category,c.subcategories?.join(', ')].filter(Boolean).join(' · ');entry.append(line);}
+  entry.append(button('Remove from inventory',()=>pluginRun(()=>api.removePlugin(r.id))));
+  root.append(entry);
+ }
+}
+let pluginPending=false;
+async function pluginRun(action){
+ if(pluginPending)return;pluginPending=true;pluginStatus('Inspecting local metadata…');
+ try{const rows=await action();if(rows){showPlugins(rows);pluginStatus('Inventory updated. No plugin code executed.');}else pluginStatus('Selection canceled.');}catch(e){pluginStatus(e.message||String(e));}finally{pluginPending=false;}
+}
+$('plugin-file').onclick=()=>pluginRun(()=>api.choosePlugin('file'));
+$('plugin-bundle').onclick=()=>pluginRun(()=>api.choosePlugin('bundle'));
+window.addEventListener('dragover',e=>e.preventDefault());window.addEventListener('drop',e=>e.preventDefault());
+$('plugin-drop').addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='copy';$('plugin-drop').classList.add('active');});
+$('plugin-drop').addEventListener('dragleave',()=>$('plugin-drop').classList.remove('active'));
+$('plugin-drop').addEventListener('drop',e=>{
+ e.preventDefault();$('plugin-drop').classList.remove('active');if(!e.isTrusted)return;
+ const files=e.dataTransfer.files;if(files.length!==1){pluginStatus('Drop one plugin at a time.');return;}
+ const file=files[0];pluginRun(()=>api.dropPlugin(file));
+});
+pluginRun(()=>api.plugins());

@@ -1,3 +1,5 @@
 # Security
 Report vulnerabilities privately to the repository maintainer. Do not upload sensitive plugin binaries, credentials, presets, user audio or private measurements.
 Current shell: context isolation, sandboxed renderer, no Node integration, no remote navigation, narrow IPC, validated numerical input, native child process without shell, bounded duration and output, local user-data storage. Imported plugin execution is not implemented. Future sandboxing and signing are release blockers.
+
+Static plugin intake does not execute plugins or recursively scan disks. Only selected plugin paths are inspected; optional VST3 metadata is size-limited and symlink paths rejected, with containment and regular-file checks. These are defense-in-depth, not a complete sandbox against concurrent malicious filesystem changes. Registry paths remain local and are omitted from renderer responses. No cloud upload, preset extraction, or binary execution. The future runtime host remains gated on sandboxing and resource controls.
