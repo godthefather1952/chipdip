@@ -3,6 +3,8 @@
 #include <clap/clap.h>
 #include <clap/ext/thread-check.h>
 #include "fixture_path.hpp"
+#include "../src/analysis.hpp"
+#include <sstream>
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -89,12 +91,13 @@ double rmsDb(double sum,uint32_t n){return 20*std::log10(std::max(1e-12,std::sqr
 }
 int main(int argc,char** argv){
  try{
-  require(argc==5,"usage: worker sampleRate blockSize gainDb tone|silence");
+  require(argc==5,"usage: worker sampleRate blockSize gainDb tone|silence|profile");
   const int rate=parseInt(argv[1]),block=parseInt(argv[2]),gain=parseInt(argv[3]);
   const std::string_view mode(argv[4]);
   require(rate==44100||rate==48000||rate==96000,"unsupported sample rate");
   require(block>=16&&block<=1024&&gain>=-24&&gain<=12,"request outside limits");
-  require(mode=="tone"||mode=="silence","unsupported input mode");
+  require(mode=="tone"||mode=="silence"||mode=="profile","unsupported input mode");
+  require(mode!="profile"||rate==chipdip::measurementRate,"profile requires 48 kHz");
   const auto fixture=std::filesystem::u8path(CHIPDIP_FIXTURE_PATH);
   Library library(fixture);Session s;
   s.e=library.entry();require(s.e&&clap_version_is_compatible(s.e->clap_version),"invalid CLAP entry");
@@ -135,7 +138,7 @@ int main(int argc,char** argv){
   for(int offset=0;offset<rate;offset+=block){
    const int count=std::min(block,rate-offset);process.frames_count=static_cast<uint32_t>(count);process.steady_time=offset;
    for(int i=0;i<count;++i){
-    const float x=mode=="tone"?static_cast<float>(0.1*std::sin(2*std::numbers::pi*1000*(offset+i)/rate)):0.0f;
+    const float x=mode!="silence"?static_cast<float>(0.1*std::sin(2*std::numbers::pi*1000*(offset+i)/rate)):0.0f;
     inputs[0][i]=x;inputs[1][i]=x*0.5f;outputs[0][i]=outputs[1][i]=0;
    }
    require(s.p->process(s.p,&process)==CLAP_PROCESS_CONTINUE,"unexpected process status");
@@ -144,16 +147,42 @@ int main(int argc,char** argv){
     inPower[c]+=a*a;outPower[c]+=b*b;
    }
   }
+  std::ostringstream analysis;
+  if(mode=="profile"){
+   int64_t steady=rate;
+   auto measure=[&](double hz,double level){
+    chipdip::CoherentProbe capture(hz);
+    const double amp=chipdip::linear(level),w=2*std::numbers::pi*hz/rate;
+    s.p->reset(s.p);
+    for(int offset=0;offset<2*chipdip::measurementFrames;offset+=block){
+     const int count=std::min(block,2*chipdip::measurementFrames-offset);
+     process.frames_count=static_cast<uint32_t>(count);process.steady_time=steady;steady+=count;
+     output.constant_mask=0;
+     for(int i=0;i<count;++i){
+      const float x=static_cast<float>(amp*std::sin(w*(offset+i)));
+      inputs[0][i]=x;inputs[1][i]=x*0.5f;outputs[0][i]=outputs[1][i]=0;
+     }
+     require(s.p->process(s.p,&process)==CLAP_PROCESS_CONTINUE,"profile process failed");
+     for(int i=0;i<count;++i){
+      require(std::isfinite(outputs[1][i]),"nonfinite right output");
+      capture.push(outputs[0][i],offset+i);
+     }
+    }
+    return capture.finish();
+   };
+   analysis<<std::setprecision(10);
+   chipdip::writeAnalysisWith(analysis,measure,-18,"trusted-clap-steady-tone-v1");
+  }
   s.p->stop_processing(s.p);s.processing=false;s.state.audio=false;s.p->deactivate(s.p);s.active=false;
   require(!s.state.unsupportedRequest,"unsupported host callback");
-  std::cout<<std::setprecision(10)<<"{\"protocol\":\"trusted-clap-tone-v1\",\"source\":\"repository-fixture\",\"pluginId\":";
+  std::cout<<std::setprecision(10)<<"{\"protocol\":\""<<(mode=="profile"?"trusted-clap-profile-v1":"trusted-clap-tone-v1")<<"\",\"source\":\"repository-fixture\",\"pluginId\":";
   jsonString(std::cout,desc->id);
   std::cout<<",\"sampleRate\":"<<rate<<",\"frames\":"<<rate<<",\"blockSize\":"<<block<<",\"channels\":2,\"mode\":";
   jsonString(std::cout,mode);
   std::cout<<",\"parameter\":{\"id\":"<<info.id<<",\"name\":";
   const auto* end=std::find(info.name,info.name+sizeof(info.name),'\0');
   jsonString(std::cout,std::string_view(info.name,static_cast<size_t>(end-info.name)));
-  std::cout<<",\"min\":"<<info.min_value<<",\"max\":"<<info.max_value<<",\"default\":"<<info.default_value<<",\"before\":"<<before<<",\"after\":"<<after<<"},\"inputRmsDb\":["<<rmsDb(inPower[0],rate)<<","<<rmsDb(inPower[1],rate)<<"],\"outputRmsDb\":["<<rmsDb(outPower[0],rate)<<","<<rmsDb(outPower[1],rate)<<"]}\n";
+  std::cout<<",\"min\":"<<info.min_value<<",\"max\":"<<info.max_value<<",\"default\":"<<info.default_value<<",\"before\":"<<before<<",\"after\":"<<after<<"},\"inputRmsDb\":["<<rmsDb(inPower[0],rate)<<","<<rmsDb(inPower[1],rate)<<"],\"outputRmsDb\":["<<rmsDb(outPower[0],rate)<<","<<rmsDb(outPower[1],rate)<<"]"<<analysis.str()<<"}\n";
   return 0;
  }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
 }

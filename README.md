@@ -1,7 +1,7 @@
 # CHIPDIP
 AI-assisted audio plugin creation and research studio. Windows and macOS are target platforms.
 
-## Development checkpoint 0.3.0-alpha.2
+## Development checkpoint 0.3.0-alpha.3
 The initial slice is a desktop project editor, native offline DSP renderer, reproducible tone measurement and reusable local recipe library. It is not yet a VST3 host or exporter. No external plugin is executed.
 
 Prerequisites: Node.js 22+, CMake 3.20+, C++20 compiler (Visual Studio Build Tools on Windows, Xcode command line tools on macOS).
@@ -22,3 +22,5 @@ The second checkpoint adds native steady-tone measurement: 18 frequency points (
 Plugin Intelligence inventory: choose or drop a VST3, CLAP or AU component file/bundle. VST3 optional moduleinfo.json (JSON5) declarations can expose vendor, version and classes; current and legacy locations are supported. Other formats are registered by extension only. This is static inspection, not compatibility verification or DSP analysis. The local registry supports persistence, deduplication and removal. Native hosting, parameter/preset inspection and OS-level sandboxing remain outstanding.
 
 Alpha 2 adds a test-only CLAP hosting worker using the official CLAP 1.2.10 headers pinned to commit 195b42a004144fab0b3cf95e9c067187d15365b7. CTest loads only the repository-built reference gain module in a separate process, discovers its parameter/ports, sets gain through CLAP events and measures stereo output at several sample rates and block sizes. The SDK is fetched during CMake configuration; Git and network access (or a prepopulated FetchContent source) are required. Test worker and fixture are outside packaged resources. Use -DCHIPDIP_CLAP_HOST_TESTS=OFF only for offline core builds, not the CI acceptance gate. Arbitrary CLAP/VST3/AU execution, OS sandboxing, real-time hosting and preset enumeration remain unavailable.
+
+Alpha 3 connects the shared steady-tone analysis engine to actual samples returned by the repository-built CLAP reference fixture. The test-only worker has a 48 kHz profile mode measuring 18 frequency/phase points, partial THD and eight input levels; CTest checks known gain/phase and level-response values, stereo host regression and deterministic profiles. Measurements use the left channel, and the right channel is checked for finite output. No arbitrary plugin loading, user-facing analysis or profile persistence has been enabled.

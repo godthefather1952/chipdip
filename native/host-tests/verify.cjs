@@ -26,3 +26,30 @@ for(const args of [[48000,0,0,'tone'],[48000,256,99,'tone'],['NaN',256,0,'tone']
  const r=run(args);assert.equal(r.error,undefined);assert.notEqual(r.status,0,'invalid request rejected');
 }
 console.log('Trusted CLAP fixture: dynamic load, runtime parameters, stereo DSP, sample rates, block sizes, silence, deterministic process and request validation passed.');
+
+function profile(gain,block){
+ const r=run([48000,block,gain,'profile']);
+ assert.equal(r.error,undefined);assert.equal(r.status,0,r.stderr);
+ const m=JSON.parse(r.stdout),a=m.analysis;
+ assert.equal(m.protocol,'trusted-clap-profile-v1');assert.equal(m.source,'repository-fixture');
+ assert.equal(m.parameter.after,gain);
+ assert.equal(a.protocol,'trusted-clap-steady-tone-v1');assert.equal(a.sampleRate,48000);
+ assert.equal(a.settleFrames,12000);assert.equal(a.measurementFrames,12000);assert.equal(a.inputPeakDb,-18);
+ assert.deepEqual(a.frequencyResponse.map(p=>p.hz),[20,40,80,120,200,320,500,800,1000,1600,2500,4000,6000,8000,10000,12000,16000,18000]);
+ for(const p of a.frequencyResponse){
+  assert.ok(Math.abs(p.fundamentalGainDb-gain)<0.0001,'flat gain at '+p.hz);
+  assert.ok(Math.abs(p.phaseDeg)<0.0001,'phase at '+p.hz);
+ }
+ assert.equal(a.harmonicProbeHz,1000);assert.ok(a.thdThrough8Percent<0.0001,'low THD');
+ assert.deepEqual(a.harmonics.map(p=>p.order),[1,2,3,4,5,6,7,8]);
+ assert.equal(a.harmonics[0].relativeDb,0);
+ for(const p of a.harmonics.slice(1))assert.ok(p.relativeDb<-100,'harmonic floor');
+ assert.deepEqual(a.levelResponse.map(p=>p.inputPeakDb),[-60,-48,-36,-30,-24,-18,-12,-6]);
+ for(const p of a.levelResponse)assert.ok(Math.abs(p.outputRmsDb-(p.inputPeakDb+gain-3.0102999566))<0.0001,'level curve');
+ return a;
+}
+const firstProfile=profile(-6,256);
+assert.deepEqual(profile(-6,256),firstProfile,'deterministic profile');
+profile(12,127);
+const wrongRate=run([44100,256,0,'profile']);assert.equal(wrongRate.error,undefined);assert.notEqual(wrongRate.status,0);
+console.log('Hosted CLAP profile: measured frequency, phase, harmonics, level curves and deterministic results passed.');
