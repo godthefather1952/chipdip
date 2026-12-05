@@ -1,0 +1,42 @@
+{
+  "name": "chipdip",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local-first audio engineering studio",
+  "main": "apps/desktop/main.cjs",
+  "scripts": {
+    "native:build": "cmake -S native -B build/native && cmake --build build/native --config Release",
+    "test": "node --test tests/*.test.cjs && ctest --test-dir build/native -C Release --output-on-failure",
+    "start": "electron .",
+    "package": "npm run native:build && electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.chipdip.studio",
+    "productName": "CHIPDIP",
+    "files": [
+      "apps/desktop/**/*",
+      "packages/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build/native/bin",
+        "to": "native"
+      }
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "mac": {
+      "target": "dmg",
+      "identity": null
+    },
+    "linux": {
+      "target": "AppImage"
+    }
+  }
+}

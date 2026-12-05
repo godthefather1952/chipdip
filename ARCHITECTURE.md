@@ -1,0 +1,5 @@
+# Architecture
+Electron renderer has no Node integration; preload exposes narrow IPC methods. Main process validates project data, controls native subprocesses, file dialogs and private library. Native C++ DSP is isolated from renderer. Current offline renderer generates a stereo sine, applies an ordered chain and returns a WAV plus measured RMS/peak. It is a deliberate first vertical slice, not real-time hosting.
+Version 1 project format: name, toneHz, inputDb, ordered modules with stable ids and parameter values. Shared validation at IPC boundary. Later migrations must be explicit.
+Planned: React/TypeScript, Konva, React Flow, Monaco, SQLite, OpenCode SDK, iPlug2, VST3/CLAP/AU host adapters. The first shell uses dependency-light HTML/JS and JSON persistence to establish the native round trip; later UI/database migration must preserve project schema.
+Third-party plugin workers must not share the renderer or AI process; process isolation is not a security sandbox. Restrict filesystem/network, validate all IPC, enforce resource budgets. Do not execute untrusted binaries without appropriate OS sandboxing.

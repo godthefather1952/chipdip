@@ -1,5 +1,18 @@
 # CHIPDIP
+AI-assisted audio plugin creation and research studio. Windows and macOS are target platforms.
 
-Local-first audio plugin creation and measurement studio for Windows and macOS.
+## Development checkpoint 0.1.0
+The initial slice is a desktop project editor, native offline DSP renderer, reproducible tone measurement and reusable local recipe library. It is not yet a VST3 host or exporter. No external plugin is executed.
 
-Development is underway. No production release or third-party plugin compatibility is claimed yet. See `MASTER_PLAN.md` and `ARCHITECTURE.md` on the development branch as implementation progresses.
+Prerequisites: Node.js 22+, CMake 3.20+, C++20 compiler (Visual Studio Build Tools on Windows, Xcode command line tools on macOS).
+```sh
+npm install
+npm run native:build
+npm test
+npm start
+```
+Use the project editor to arrange gain, low-pass and saturation stages, render a generated test tone, listen to the result, and save its measured profile. Save and reopen a project using the native file dialogs. Use the library to restore a saved recipe.
+
+`npm run package` creates an unsigned installer on the current OS after building the native engine. GitHub Actions validates Windows, macOS and Linux builds; installer artifacts are development builds, not signed releases.
+
+See MASTER_PLAN.md, ARCHITECTURE.md, AGENTS.md and SECURITY.md. OpenCode, third-party hosting, user audio input, native plugin export, advanced matching and signed production packaging are planned, not implemented.

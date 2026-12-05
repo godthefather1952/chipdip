@@ -1,0 +1,29 @@
+'use strict';
+const {app,BrowserWindow,ipcMain,dialog}=require('electron');
+const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
+const {execFile}=require('node:child_process'),{promisify}=require('node:util'),{randomUUID}=require('node:crypto');
+const {validate}=require('../../packages/project-engine/project.cjs');const exec=promisify(execFile);
+let window,latest=null,busy=false;
+const library=()=>path.join(app.getPath('userData'),'intelligence-v1.json');
+async function readLibrary(){try{const a=JSON.parse(await fs.readFile(library(),'utf8'));if(!Array.isArray(a))throw Error('Invalid library');return a;}catch(e){if(e.code==='ENOENT')return [];throw e;}}
+async function writeLibrary(a){const file=library(),tmp=file+'.'+randomUUID()+'.tmp';try{await fs.writeFile(tmp,JSON.stringify(a,null,2),{mode:0o600});await fs.rename(tmp,file);}finally{await fs.rm(tmp,{force:true});}}
+function handle(name,fn){ipcMain.handle(name,async(e,...args)=>{if(!window||e.sender!==window.webContents||e.senderFrame!==window.webContents.mainFrame)throw Error('Unauthorized sender');return fn(...args);});}
+function setup(){
+ handle('project:save',async(p)=>{p=validate(p);const r=await dialog.showSaveDialog(window,{defaultPath:'project.chipdip',filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return false;await fs.writeFile(r.filePath,JSON.stringify(p,null,2));return true;});
+ handle('project:open',async()=>{const r=await dialog.showOpenDialog(window,{properties:['openFile'],filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return null;const f=r.filePaths[0];if((await fs.stat(f)).size>1e6)throw Error('Project too large');return validate(JSON.parse(await fs.readFile(f,'utf8')));});
+ handle('audio:render',async(p)=>{
+  p=validate(p);if(busy)throw Error('Render already running');busy=true;latest=null;let dir;
+  try{dir=await fs.mkdtemp(path.join(os.tmpdir(),'chipdip-'));const wav=path.join(dir,'tone.wav');
+   const bin=path.join(app.isPackaged?path.join(process.resourcesPath,'native'):path.join(__dirname,'../../build/native/bin'),process.platform==='win32'?'chipdip-render.exe':'chipdip-render');
+   const {stdout}=await exec(bin,[wav,String(p.toneHz),String(p.inputDb),...p.modules.flatMap(m=>[m.kind,String(m.value)])],{timeout:10000,maxBuffer:65536,windowsHide:true});
+   const metrics=JSON.parse(stdout);const data=await fs.readFile(wav);if(data.length!==384044)throw Error('Unexpected WAV size');
+   latest={id:randomUUID(),date:new Date().toISOString(),source:'builtin-tone-measurement',project:p,metrics};
+   return {metrics,bytes:Uint8Array.from(data)};
+  }finally{busy=false;if(dir)await fs.rm(dir,{recursive:true,force:true});}
+ });
+ handle('library:list',readLibrary);
+ handle('library:save',async()=>{if(busy||!latest)throw Error('Render a tone first');busy=true;try{const records=await readLibrary();if(!records.some(r=>r.id===latest.id)){records.unshift(latest);await writeLibrary(records.slice(0,500));}return records.slice(0,500);}finally{busy=false;}});
+}
+function create(){window=new BrowserWindow({width:1200,height:820,minWidth:760,minHeight:600,backgroundColor:'#141416',webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true}});window.webContents.setWindowOpenHandler(()=>({action:'deny'}));window.webContents.on('will-navigate',e=>e.preventDefault());window.on('closed',()=>window=null);window.loadFile(path.join(__dirname,'index.html'));}
+app.whenReady().then(()=>{setup();create();app.on('activate',()=>{if(!window)create();});});
+app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});

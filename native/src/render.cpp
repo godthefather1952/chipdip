@@ -1,0 +1,35 @@
+#include "dsp.hpp"
+#include <cstdint>
+#include <fstream>
+#include <iostream>
+#include <iomanip>
+#include <filesystem>
+using namespace chipdip;
+void u16(std::ostream& o,uint16_t n){for(int i=0;i<2;++i)o.put(static_cast<char>((n>>(8*i))&255));}
+void u32(std::ostream& o,uint32_t n){for(int i=0;i<4;++i)o.put(static_cast<char>((n>>(8*i))&255));}
+int main(int argc,char** argv){
+ try{
+  if(argc<4||(argc-4)%2||argc>36)throw std::runtime_error("usage: render output.wav hz db [kind value]...");
+  auto parse=[](const char* arg){size_t n=0;std::string s(arg);double x=std::stod(s,&n);if(n!=s.size()||!std::isfinite(x))throw std::runtime_error("invalid number");return x;};
+  const double hz=parse(argv[2]),level=parse(argv[3]);
+  constexpr int sr=48000,frames=96000;constexpr uint32_t bytes=frames*4;
+  if(hz<20||hz>18000||level<-60||level>-6)throw std::runtime_error("invalid tone");
+  std::vector<Stage> stages;for(int i=4;i<argc;i+=2)stages.emplace_back(argv[i],parse(argv[i+1]),sr);
+  std::ofstream o(std::filesystem::u8path(argv[1]),std::ios::binary);if(!o)throw std::runtime_error("cannot write wave");
+  o.write("RIFF",4);u32(o,36+bytes);o.write("WAVEfmt ",8);u32(o,16);u16(o,1);u16(o,2);u32(o,sr);u32(o,sr*4);u16(o,4);u16(o,16);o.write("data",4);u32(o,bytes);
+  Metrics input,output;size_t clipped=0;
+  const double amp=linear(level);
+  for(int i=0;i<frames;++i){
+   const double fade=std::min({1.0,i/480.0,(frames-1-i)/480.0});
+   double x=amp*fade*std::sin(2*std::numbers::pi*hz*i/sr);input.push(x);
+   for(auto& s:stages)x=s.process(x);
+   if(!std::isfinite(x))throw std::runtime_error("nonfinite DSP");
+   output.push(x);if(std::abs(x)>0.98)++clipped;
+   const auto sample=static_cast<int16_t>(std::lround(std::clamp(x,-0.98,0.98)*32767));
+   u16(o,static_cast<uint16_t>(sample));u16(o,static_cast<uint16_t>(sample));
+  }
+  o.close();if(!o)throw std::runtime_error("write failed");
+  std::cout<<std::setprecision(9)<<"{\"sampleRate\":"<<sr<<",\"frames\":"<<frames<<",\"inputRmsDb\":"<<input.rmsDb()<<",\"outputRmsDb\":"<<output.rmsDb()<<",\"outputPeakDb\":"<<output.peakDb()<<",\"previewClippedFrames\":"<<clipped<<"}\n";
+  return 0;
+ }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
+}

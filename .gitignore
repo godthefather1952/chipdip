@@ -1,0 +1,8 @@
+node_modules/
+build/
+dist/
+*.log
+.env*
+*.chipdip
+*.wav
+.DS_Store
