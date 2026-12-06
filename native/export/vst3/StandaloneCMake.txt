@@ -35,6 +35,12 @@ set(SMTG_CREATE_PLUGIN_LINK OFF CACHE BOOL "" FORCE)
 set(SMTG_RUN_VST_VALIDATOR OFF CACHE BOOL "" FORCE)
 set(SMTG_CREATE_MODULE_INFO OFF CACHE BOOL "" FORCE)
 add_subdirectory("${CHIPDIP_VST3_SDK}" sdk)
+# Pinned VSTGUI 4 uses a C++17-deprecated standard-library converter. Xcode 26
+# promotes that upstream deprecation to an error. Keep the warning visible for
+# this dependency while retaining every other compiler diagnostic as an error.
+if(APPLE AND TARGET vstgui)
+  target_compile_options(vstgui PRIVATE -Wno-error=deprecated-declarations)
+endif()
 list(APPEND CMAKE_MODULE_PATH "${CHIPDIP_VST3_SDK}/cmake/modules")
 include(SMTG_VST3_SDK)
 set(vst3sdk_SOURCE_DIR "${CHIPDIP_VST3_SDK}")
