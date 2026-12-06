@@ -2,6 +2,7 @@
 #include <clap/clap.h>
 #include "generated_project.hpp"
 #include "dsp.hpp"
+#include "clap_edit_queue.hpp"
 #include <array>
 #include <atomic>
 #include <bit>
@@ -19,6 +20,7 @@ const char* const features[]={CLAP_PLUGIN_FEATURE_AUDIO_EFFECT,CLAP_PLUGIN_FEATU
 const clap_plugin_descriptor_t desc={CLAP_VERSION,generated::identity,generated::name,"CHIPDIP","","","","0.1","Generated DSP chain",features};
 struct Instance{
  clap_plugin_t api{};
+ chipdip::ui::EditQueue<> edits;
  const clap_host_t* host=nullptr;
  std::array<std::atomic<double>,N> values{};
  std::array<std::vector<chipdip::Stage>,2> chains;
@@ -53,7 +55,23 @@ bool CLAP_ABI textValue(const clap_plugin_t*,clap_id id,const char* text,double*
  if(std::sscanf(text," %lf %n",&x,&consumed)!=1||!valid(i,x))return false;
  if(text[consumed]&&std::strcmp(text+consumed,generated::params[i].unit))return false;*v=x;return true;
 }
-void CLAP_ABI flush(const clap_plugin_t* p,const clap_input_events_t* in,const clap_output_events_t*){if(in)for(uint32_t i=0;i<in->size(in);++i)event(s(p),in->get(in,i));}
+// Called only by the serialized CLAP process/flush consumer.
+void drainEdits(Instance& x,const clap_output_events_t* out) noexcept {
+ if(!out||!out->try_push)return;
+ x.edits.drain([&](chipdip::ui::Edit e) noexcept {
+  using chipdip::ui::EditKind;
+  if(e.kind==EditKind::value){
+   auto i=index(e.id);if(!valid(i,e.value))return true;
+   clap_event_param_value_t v{};v.header={sizeof(v),0,CLAP_CORE_EVENT_SPACE_ID,CLAP_EVENT_PARAM_VALUE,CLAP_EVENT_IS_LIVE};
+   v.param_id=e.id;v.note_id=-1;v.port_index=-1;v.channel=-1;v.key=-1;v.value=e.value;
+   if(!out->try_push(out,&v.header))return false;
+   x.values[i].store(e.value,std::memory_order_relaxed);return true;
+  }
+  clap_event_param_gesture_t v{};v.header={sizeof(v),0,CLAP_CORE_EVENT_SPACE_ID,static_cast<uint16_t>(e.kind==EditKind::begin?CLAP_EVENT_PARAM_GESTURE_BEGIN:CLAP_EVENT_PARAM_GESTURE_END),CLAP_EVENT_IS_LIVE};
+  v.param_id=e.id;return out->try_push(out,&v.header);
+ });
+}
+void CLAP_ABI flush(const clap_plugin_t* p,const clap_input_events_t* in,const clap_output_events_t* out){if(in)for(uint32_t i=0;i<in->size(in);++i)event(s(p),in->get(in,i));drainEdits(s(p),out);}
 const clap_plugin_params_t params={paramCount,paramInfo,getValue,valueText,textValue,flush};
 // Stable portable state: magic, per-parameter ID and IEEE754 little-endian value.
 constexpr size_t stateBytes=8+N*12;
@@ -107,6 +125,7 @@ template<class T>bool run(Instance& x,const clap_process_t* p,T** in,T** out){
 clap_process_status CLAP_ABI process(const clap_plugin_t* p,const clap_process_t* v){
  auto& x=s(p);if(!x.processing||!v||v->frames_count>x.maxFrames||v->audio_inputs_count!=1||v->audio_outputs_count!=1||!v->audio_inputs||!v->audio_outputs)return CLAP_PROCESS_ERROR;
  const auto& in=v->audio_inputs[0];auto& out=v->audio_outputs[0];if(in.channel_count!=2||out.channel_count!=2)return CLAP_PROCESS_ERROR;
+ drainEdits(x,v->out_events);
  const bool ok=in.data32&&out.data32?run(x,v,in.data32,out.data32):in.data64&&out.data64?run(x,v,in.data64,out.data64):false;
  out.constant_mask=0;return ok?CLAP_PROCESS_CONTINUE:CLAP_PROCESS_ERROR;
 }
