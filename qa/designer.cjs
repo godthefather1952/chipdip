@@ -13,7 +13,7 @@ async function position(){const v=await control().getAttribute('transform');cons
 async function waitText(id,text){await page.waitForFunction(({id,text})=>document.getElementById(id)?.textContent.includes(text),{id,text},{timeout:15000});}
 async function snap(name){await page.screenshot({path:path.join(out,name+'.png'),animations:'disabled'});}
 async function launch(){
- app=await electron.launch({args:[root],cwd:root,chromiumSandbox:true,timeout:30000,
+ app=await electron.launch({executablePath:require('electron'),args:[path.join(root,'apps','desktop','main.cjs')],cwd:root,chromiumSandbox:true,timeout:30000,
   env:{...process.env,XDG_CONFIG_HOME:path.join(work,'config')}});
  page=await app.firstWindow({timeout:30000});page.setDefaultTimeout(10000);
  page.on('pageerror',e=>pageErrors.push(String(e.message).slice(0,500)));

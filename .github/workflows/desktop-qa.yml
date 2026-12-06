@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   designer-linux:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -23,10 +23,26 @@ jobs:
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - run: npm run native:build
-      - name: Verify virtual display availability
-        run: command -v xvfb-run && command -v xauth
+      - name: Preflight Electron and virtual display
+        shell: bash
+        run: bash qa/linux-preflight.sh
       - name: Run real Electron designer acceptance
-        run: xvfb-run -a -s "-screen 0 1600x1200x24" node qa/designer.cjs
+        shell: bash
+        env:
+          DEBUG: 'pw:browser*'
+          ELECTRON_ENABLE_LOGGING: '1'
+        run: |
+          set -o pipefail
+          mkdir -p qa-output
+          xvfb-run -a -s "-screen 0 1600x1200x24" node qa/designer.cjs 2>&1 | tee qa-output/launch.log
+      - name: Remove QA-only AppArmor profile
+        if: always()
+        shell: bash
+        run: |
+          if sudo test -f /etc/apparmor.d/chipdip-electron-qa; then
+            sudo apparmor_parser -R /etc/apparmor.d/chipdip-electron-qa
+            sudo rm -f /etc/apparmor.d/chipdip-electron-qa
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
