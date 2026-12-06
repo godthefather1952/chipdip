@@ -163,3 +163,22 @@ if(CHIPDIP_VST3_EDITOR_QA)
   add_test(NAME native_generated_vst3_editor COMMAND chipdip-vst3-editor-verify)
   set_tests_properties(native_generated_vst3_editor PROPERTIES TIMEOUT 30)
 endif()
+
+# Separate trusted Windows window-attachment gate. Normal exports have no host.
+option(CHIPDIP_VST3_WINDOWS_EDITOR_QA "Exercise fixed editor in a Win32 host" OFF)
+if(CHIPDIP_VST3_WINDOWS_EDITOR_QA)
+  if(NOT WIN32 OR NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/editor.uidesc" OR
+     NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/verify_editor_windows.cpp")
+    message(FATAL_ERROR "Windows editor QA requires the trusted layout fixture")
+  endif()
+  file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/verify/$<CONFIG>/vst3_verify_path.hpp"
+    CONTENT "#pragma once\n#define CHIPDIP_VST3_VERIFY_PATH R\"vstpath(${package})vstpath\"\n")
+  add_executable(chipdip-vst3-windows-editor-verify verify_editor_windows.cpp
+    "${SDK_ROOT}/public.sdk/source/vst/hosting/module_win32.cpp")
+  target_compile_definitions(chipdip-vst3-windows-editor-verify PRIVATE NOMINMAX)
+  target_include_directories(chipdip-vst3-windows-editor-verify PRIVATE "${SDK_ROOT}" "${CMAKE_CURRENT_BINARY_DIR}/verify/$<CONFIG>")
+  target_link_libraries(chipdip-vst3-windows-editor-verify PRIVATE sdk_hosting shell32 ole32 user32 gdi32)
+  add_dependencies(chipdip-vst3-windows-editor-verify chipdip-generated-vst3)
+  add_test(NAME native_generated_vst3_windows_editor COMMAND chipdip-vst3-windows-editor-verify)
+  set_tests_properties(native_generated_vst3_windows_editor PROPERTIES TIMEOUT 30)
+endif()
