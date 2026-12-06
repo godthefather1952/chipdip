@@ -67,3 +67,6 @@ Expanded Linux VST3 fixtures passed official and independent gates on a461b8b (4
 
 ## Isolated native layout track
 While cross-platform VST3 CI runs, use track/native-layout-contract from verified a461b8b. Add shared C++ layout and control interaction contract for generated CLAP/VST3 source, then connect native OS editor surfaces and format gesture adapters after integration. Do not claim a working native editor until host-attached drawing and real interactions are tested. No main changes.
+
+## Native editor interaction gate
+a3120b6 passed Linux X11 attachment, painting and VST3 host gesture checks, plus Windows/macOS editor contracts and all existing VST3, CI and Virtual QA jobs (47665463813, 47665463762, 47665463733). Integrate with the verified desktop source export, then test Windows/macOS host attachment independently. AUv2, standalone export and CLAP native GUI remain separate milestones; no DAW acceptance or signed release claim.

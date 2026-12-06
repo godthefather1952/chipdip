@@ -89,7 +89,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libx11-dev libx11-xcb-dev libxcb-util-dev libxcb-cursor-dev libxcb-keysyms1-dev libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libcairo2-dev libfreetype6-dev libpango1.0-dev libwayland-dev libwayland-bin wayland-protocols libgtkmm-3.0-dev
+          sudo apt-get install -y libx11-dev libx11-xcb-dev libxcb-util-dev libxcb-cursor-dev libxcb-keysyms1-dev libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libcairo2-dev libfreetype6-dev libpango1.0-dev libwayland-dev libwayland-bin wayland-protocols libgtkmm-3.0-dev xvfb
       - name: Fetch exact official SDK and submodules
         run: |
           git clone --no-checkout https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk"
@@ -108,7 +108,11 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p vst3-editor-evidence
-          ctest --test-dir "$RUNNER_TEMP/vst3-build" -C Release --no-tests=error --verbose --output-on-failure | tee vst3-editor-evidence/validation-and-editor.log
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a -s "-screen 0 1600x1200x24" ctest --test-dir "$RUNNER_TEMP/vst3-build" -C Release --no-tests=error --verbose --output-on-failure | tee vst3-editor-evidence/validation-and-editor.log
+          else
+            ctest --test-dir "$RUNNER_TEMP/vst3-build" -C Release --no-tests=error --verbose --output-on-failure | tee vst3-editor-evidence/validation-and-editor.log
+          fi
           cp "$RUNNER_TEMP/vst3-project/manifest.json" "$RUNNER_TEMP/vst3-project/editor.uidesc" vst3-editor-evidence/
       - uses: actions/upload-artifact@v4
         if: always()
