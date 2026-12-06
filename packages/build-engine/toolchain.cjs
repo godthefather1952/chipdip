@@ -1,23 +1,19 @@
 'use strict';
 // Trusted local developer tools only. Not an OS security sandbox.
 const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
-const {execFile}=require('node:child_process');
-const {promisify}=require('node:util');
-const exec=promisify(execFile);
+const {runStage}=require('./supervisor.cjs');
 const guidance={win32:'Install Visual Studio 2022 or 2026 Build Tools with Desktop development with C++ and Windows SDK.',darwin:'Install Xcode Command Line Tools (xcode-select --install).',linux:'Install GCC or Clang and the distribution C++ development packages.'};
 async function findExecutable(name,dirs,platform){
  for(const dir of dirs){if(!path.isAbsolute(dir))continue;const candidate=path.join(dir,name+(platform==='win32'?'.exe':''));
  try{const real=await fs.realpath(candidate);if(!(await fs.stat(real)).isFile())continue;await fs.access(real,platform==='win32'?0:1);return real;}catch{}}
  return null;
 }
-async function detectToolchain(){
+async function detectToolchain({signal}={}){
  const platform=process.platform,arch=process.arch;
  const result={platform,arch,ready:false,tools:{},issues:[]};
  if(!guidance[platform]){result.issues.push({code:'unsupported-platform',message:'This operating system is not supported.'});return result;}
  const dirs=(process.env.PATH||'').split(path.delimiter).filter(p=>path.isAbsolute(p));
- const env={PATH:dirs.join(path.delimiter),LANG:'C',LC_ALL:'C'};
- for(const k of ['SystemRoot','WINDIR','TEMP','TMP','TMPDIR','ProgramFiles','ProgramFiles(x86)','ProgramData','LOCALAPPDATA','USERPROFILE','HOME','SystemDrive'])if(process.env[k])env[k]=process.env[k];
- const run=(file,args,cwd)=>exec(file,args,{cwd,env,timeout:30000,maxBuffer:256*1024,windowsHide:true,shell:false});
+ const run=async(file,args,cwd=os.tmpdir())=>{const r=await runStage(file,args,{cwd,signal,timeout:30000,limit:256*1024});if(!r.ok||r.truncated){const e=Error(r.reason||'output-limit');e.stderr=r.stderr;e.stdout=r.stdout;throw e;}return r;};
  const cmake=await findExecutable('cmake',dirs,platform);
  if(!cmake){result.issues.push({code:'missing-cmake',message:'Install CMake 3.20 or newer and add it to PATH.'});return result;}
  try{const v=await run(cmake,['--version']);const m=v.stdout.match(/cmake version (\d+)\.(\d+)(?:\.(\d+))?/);if(!m||Number(m[1])<3||(Number(m[1])===3&&Number(m[2])<20))throw Error('version');result.tools.cmake={path:cmake,version:m[0]};}catch{result.issues.push({code:'cmake-version',message:'CMake 3.20 or newer must run successfully.'});return result;}

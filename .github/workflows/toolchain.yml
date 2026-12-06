@@ -23,4 +23,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - if: runner.os == 'Windows'
+        run: cmake -S native -B build/native && cmake --build build/native --config Release --target chipdip-job
       - run: node --test tests/toolchain.test.cjs
