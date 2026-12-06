@@ -1,0 +1,61 @@
+name: CHIPDIP integrated CLAP compilation
+on:
+  push:
+    branches: [develop, 'track/**']
+    paths: ['packages/build-engine/**', 'packages/export-engine/**', 'native/export/**', 'tests/clap-compilation.cjs', '.github/workflows/clap-compilation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main') && github.run_id || 'latest' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main' }}
+jobs:
+  compile:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev xvfb xauth
+      - if: runner.os == 'Windows'
+        run: cmake -S native -B build/native && cmake --build build/native --config Release --target chipdip-job
+      - name: Build through controlled worker
+        shell: bash
+        run: node tests/clap-compilation.cjs "$RUNNER_TEMP/worker-clap"
+      - name: Obtain pinned SDK for independent host
+        shell: bash
+        run: |
+          git clone https://github.com/free-audio/clap.git "$RUNNER_TEMP/host-sdk"
+          git -C "$RUNNER_TEMP/host-sdk" checkout 195b42a004144fab0b3cf95e9c067187d15365b7
+      - if: runner.os == 'Linux'
+        run: |
+          c++ -std=c++20 -include cstring -I"$RUNNER_TEMP/host-sdk/include" native/export/verify_clap_x11.cpp -lX11 -ldl -o "$RUNNER_TEMP/clap-host"
+          xvfb-run -a "$RUNNER_TEMP/clap-host" "$RUNNER_TEMP/worker-clap/chipdip-generated-clap.clap"
+      - if: runner.os == 'macOS'
+        run: |
+          clang++ -std=c++20 -I"$RUNNER_TEMP/host-sdk/include" native/export/verify_clap_cocoa.mm -framework Cocoa -o "$RUNNER_TEMP/clap-host"
+          "$RUNNER_TEMP/clap-host" "$RUNNER_TEMP/worker-clap/chipdip-generated-clap.clap/Contents/MacOS/chipdip-generated-clap"
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          @'
+          cmake_minimum_required(VERSION 3.20)
+          project(clap_host LANGUAGES CXX)
+          add_executable(clap_host verify_clap_win32.cpp)
+          target_compile_features(clap_host PRIVATE cxx_std_20)
+          target_include_directories(clap_host PRIVATE "${CLAP_INCLUDE}")
+          target_link_libraries(clap_host PRIVATE user32)
+          '@ | Set-Content "$env:RUNNER_TEMP/CMakeLists.txt"
+          Copy-Item native/export/verify_clap_win32.cpp "$env:RUNNER_TEMP/"
+          cmake -S "$env:RUNNER_TEMP" -B "$env:RUNNER_TEMP/host-build" "-DCLAP_INCLUDE=$env:RUNNER_TEMP/host-sdk/include"
+          cmake --build "$env:RUNNER_TEMP/host-build" --config Release
+          & "$env:RUNNER_TEMP/host-build/Release/clap_host.exe" "$env:RUNNER_TEMP/worker-clap/chipdip-generated-clap.clap"
