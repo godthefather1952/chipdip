@@ -4,6 +4,9 @@
 #ifdef CHIPDIP_PHYSICAL_AUDIO
 #include "standalone_device.hpp"
 #include "standalone_session.hpp"
+#ifdef CHIPDIP_STANDALONE_X11
+#include "standalone_window_x11.hpp"
+#endif
 #endif
 #include <iostream>
 #include <array>
@@ -37,6 +40,10 @@ static int wav(const char* src,const char* dst){
 }
 
 int main(int argc,char** argv){
+#ifdef CHIPDIP_STANDALONE_X11
+ if(argc==1||(argc==2&&std::string_view(argv[1])=="--gui"))return standalone::windowX11(false);
+ if(argc==2&&std::string_view(argv[1])=="--gui-test")return standalone::windowX11(true);
+#endif
 #ifdef CHIPDIP_PHYSICAL_AUDIO
  if(argc==2&&std::string_view(argv[1])=="--session-test"){if(!standalone::sessionTest())return 1;std::cout<<"PASS persistent session, device selection, meters and restart\n";return 0;}
  if(argc==2&&std::string_view(argv[1])=="--physical-devices")return standalone::physicalDevices();
