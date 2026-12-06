@@ -1,7 +1,7 @@
 name: CHIPDIP standalone export
 on:
   push:
-    branches: ['track/standalone-export', 'track/standalone-device-io', 'track/standalone-gui']
+    branches: ['track/standalone-export', 'track/standalone-device-io', 'track/standalone-gui', 'track/standalone-integration', develop]
   workflow_dispatch:
 permissions:
   contents: read
