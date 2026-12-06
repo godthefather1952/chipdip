@@ -1,0 +1,41 @@
+name: CHIPDIP npm security audit
+on:
+  push:
+    branches: ['track/npm-security']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - name: Baseline audit and non-forced remediation
+        run: |
+          npm audit --json > audit-before.json || test -s audit-before.json
+          node -e 'const a=require("./audit-before.json"); for(const [n,v] of Object.entries(a.vulnerabilities||{})) if(v.severity==="high"||v.severity==="critical") console.log(n,JSON.stringify(v)); console.log(a.metadata)'
+          npm audit fix --no-force || true
+          npm audit --json > audit-after.json || test -s audit-after.json
+          node -e 'const a=require("./audit-after.json"); console.log(JSON.stringify(a.metadata)); for(const [n,v] of Object.entries(a.vulnerabilities||{})) if(v.severity==="high"||v.severity==="critical") console.log(n,JSON.stringify(v));'
+          git diff -- package.json
+          npm ls --all --json > dependency-tree.json || true
+      - run: npm run native:build
+      - run: npm test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: npm-security-evidence
+          path: |
+            audit-before.json
+            audit-after.json
+            package.json
+            package-lock.json
+            dependency-tree.json
+      - name: Require zero high or critical findings
+        run: node -e 'const a=require("./audit-after.json"); if(!a.metadata || a.metadata.vulnerabilities.high || a.metadata.vulnerabilities.critical) process.exit(1)'
