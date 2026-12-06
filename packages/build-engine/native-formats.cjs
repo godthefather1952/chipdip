@@ -38,7 +38,7 @@ async function compile(format,project,identity,destination,{signal,onProgress=()
  const artifact=matches[0];
  const binary=au?path.join(artifact,'Contents','MacOS',target):artifact;
  const st=await fs.lstat(binary);if(!st.isFile()||!st.size)throw Error('Missing native binary');
- if(au){for(const bin of [binary,path.join(artifact,'Contents/Resources/plugin.vst3/Contents/MacOS/chipdip-generated-vst3')]){const r=await run('validate','/usr/bin/lipo',['-verify_arch','arm64','x86_64',bin]);if(!r.ok)return r;}for(const p of ['Contents/Resources/plugin.vst3','Contents/Resources/AudioUnitSDK-LICENSE.txt'])await fs.stat(path.join(artifact,p));}
+ if(au){for(const bin of [binary,path.join(artifact,'Contents/Resources/plugin.vst3/Contents/MacOS/chipdip-generated-vst3')]){const r=await run('validate','/usr/bin/lipo',[bin,'-verify_arch','arm64','x86_64']);if(!r.ok)return r;}for(const p of ['Contents/Resources/plugin.vst3','Contents/Resources/AudioUnitSDK-LICENSE.txt'])await fs.stat(path.join(artifact,p));}
  else {for(const args of [['--self-test'],['--session-test'],['--loopback-test','null-loopback']]){const r=await run('validate',artifact,args);if(!r.ok)return r;}}
  if(signal?.aborted)return {ok:false,reason:'cancelled'};
  onProgress('export');await fs.cp(artifact,path.join(dest,name),{recursive:true,errorOnExist:true,force:false});
