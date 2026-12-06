@@ -6,26 +6,6 @@ on:
 permissions:
   contents: read
 jobs:
-  lockfile:
-    if: github.ref == 'refs/heads/track/npm-security'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Generate and commit audited lockfile
-        run: |
-          test "$(git branch --show-current)" = track/npm-security
-          npm install --package-lock-only --ignore-scripts
-          npm audit --audit-level=high
-          git add -f package-lock.json
-          if ! git diff --cached --quiet; then
-            git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Pin audited npm dependency resolution'
-            git push origin HEAD:refs/heads/track/npm-security
-          fi
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -36,12 +16,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install
+      - run: npm ci
       - name: Baseline audit and non-forced remediation
         run: |
           npm audit --json > audit-before.json || test -s audit-before.json
           node -e 'const a=require("./audit-before.json"); for(const [n,v] of Object.entries(a.vulnerabilities||{})) if(v.severity==="high"||v.severity==="critical") console.log(n,JSON.stringify(v)); console.log(a.metadata)'
-          npm audit fix --no-force || true
+          git diff --exit-code -- package.json package-lock.json
           npm audit --json > audit-after.json || test -s audit-after.json
           node -e 'const a=require("./audit-after.json"); console.log(JSON.stringify(a.metadata)); for(const [n,v] of Object.entries(a.vulnerabilities||{})) if(v.severity==="high"||v.severity==="critical") console.log(n,JSON.stringify(v));'
           git diff -- package.json
