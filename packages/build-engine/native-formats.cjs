@@ -25,12 +25,8 @@ async function compile(format,project,identity,destination,{signal,onProgress=()
  const run=async(stage,file,args)=>{const r=await runStage(file,args,{cwd,signal,timeout:600000,limit:262144});return {...r,stage};};
  if(au){
  let sdk;try{sdk=await require('./vst3-sdk.cjs').acquireSdk({signal});}catch(e){return {ok:false,stage:'sdk',reason:'sdk-verification-failed',log:e.message};}
- const git=await findExecutable('git',(process.env.PATH||'').split(path.delimiter),process.platform);
- if(!git)return {ok:false,stage:'sdk',reason:'missing-git'};
- const apple=path.join(cwd,'AudioUnitSDK'),sha='bd98b31feff57a15989fcfab4cd86dc63382b1ac';
- for(const args of [['clone','--no-checkout','https://github.com/apple/AudioUnitSDK.git',apple],['-C',apple,'checkout','--detach',sha],['-C',apple,'rev-parse','HEAD']]){
- const r=await run('sdk',git,args);if(!r.ok)return r;if(args.includes('rev-parse')&&r.stdout.trim()!==sha)return {ok:false,stage:'sdk',reason:'sdk-revision-mismatch'};}
- opts.push('-DCHIPDIP_VST3_SDK='+sdk,'-DCHIPDIP_AUDIOUNIT_SDK='+apple);
+ let apple;try{apple=await require('./audio-unit-sdk.cjs').acquireSdk({signal});}catch(e){return {ok:false,stage:'sdk',reason:'sdk-verification-failed',log:e.message};}
+ opts.push('-DCHIPDIP_VST3_SDK='+sdk,'-DCHIPDIP_AUDIOUNIT_SDK='+apple,'-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64');
  }else opts.push('-DCHIPDIP_PHYSICAL_AUDIO=ON');
  const target=au?'chipdip-generated-auv2':'chipdip-standalone';
  for(const [stage,args] of [['configure',['-S',source,'-B',build,'-DCMAKE_BUILD_TYPE=Release',...opts]],['compile',['--build',build,'--config','Release','--target',target,'--parallel','2']]]){
@@ -42,7 +38,7 @@ async function compile(format,project,identity,destination,{signal,onProgress=()
  const artifact=matches[0];
  const binary=au?path.join(artifact,'Contents','MacOS',target):artifact;
  const st=await fs.lstat(binary);if(!st.isFile()||!st.size)throw Error('Missing native binary');
- if(au){for(const p of ['Contents/Resources/plugin.vst3','Contents/Resources/AudioUnitSDK-LICENSE.txt'])await fs.stat(path.join(artifact,p));}
+ if(au){for(const bin of [binary,path.join(artifact,'Contents/Resources/plugin.vst3/Contents/MacOS/chipdip-generated-vst3')]){const r=await run('validate','/usr/bin/lipo',['-verify_arch','arm64','x86_64',bin]);if(!r.ok)return r;}for(const p of ['Contents/Resources/plugin.vst3','Contents/Resources/AudioUnitSDK-LICENSE.txt'])await fs.stat(path.join(artifact,p));}
  else {for(const args of [['--self-test'],['--session-test'],['--loopback-test','null-loopback']]){const r=await run('validate',artifact,args);if(!r.ok)return r;}}
  if(signal?.aborted)return {ok:false,reason:'cancelled'};
  onProgress('export');await fs.cp(artifact,path.join(dest,name),{recursive:true,errorOnExist:true,force:false});

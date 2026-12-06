@@ -19,6 +19,12 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
  assert.deepEqual((await fs.readdir(os.tmpdir())).filter(n=>n.startsWith(prefix)&&!before.has(n)),[]);
  console.log('PASS forced compiler failure, workspace cleanup, no partial export');
  }finally{await fs.rm(fixture,{recursive:true,force:true});}
+ if(format==='auv2'){
+ const {acquireSdk}=require('../packages/build-engine/audio-unit-sdk.cjs');const sdk=await acquireSdk();assert.equal(await acquireSdk(),sdk);
+ const extra=path.join(sdk,'CHIPDIP_TEST_UNTRACKED');await fs.writeFile(extra,'test',{flag:'wx'});
+ try{await assert.rejects(acquireSdk(),/modified or extra/);}finally{await fs.unlink(extra);}
+ console.log('PASS Apple SDK cache reuse and tamper rejection');
+ }
  const r=await compile(project,identity,out,{...options,onProgress:console.log});assert.ok(r.ok,JSON.stringify(r));
  await assert.rejects(compile(project,identity,out,options),{code:'EEXIST'});console.log('PASS overwrite refusal',r.artifact);
 })().catch(e=>{console.error(e);process.exitCode=1;});

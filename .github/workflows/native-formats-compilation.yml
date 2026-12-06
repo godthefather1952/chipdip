@@ -35,7 +35,11 @@ jobs:
           if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a "$binary" --gui-test; else "$binary" --gui-test; fi
           python native/tests/standalone_wav.py "$binary"
   auv2:
-    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -50,3 +54,5 @@ jobs:
           node -e 'const fs=require("fs");fs.writeFileSync(process.argv[1],"#pragma once\n#define CHIPDIP_AUV2_VERIFY_PATH "+JSON.stringify(process.argv[2])+"\n")' "$RUNNER_TEMP/auv2_verify_path.hpp" "$RUNNER_TEMP/worker-auv2/chipdip-generated-auv2.component"
           clang++ -std=c++20 -I"$RUNNER_TEMP" native/export/auv2/verify_auv2.cpp -framework CoreFoundation -framework AudioToolbox -o "$RUNNER_TEMP/au-host"
           "$RUNNER_TEMP/au-host"
+          clang++ -std=c++20 -I"$RUNNER_TEMP" native/export/auv2/verify_au_audio.cpp -framework CoreFoundation -framework AudioToolbox -o "$RUNNER_TEMP/au-audio-host"
+          "$RUNNER_TEMP/au-audio-host"
