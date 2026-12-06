@@ -1,0 +1,30 @@
+name: CHIPDIP standalone export
+on:
+  push:
+    branches: ['track/standalone-export']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  standalone:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate independent source
+        run: node -e "require('./packages/export-engine/standalone.cjs').exportSource(require('./native/export/layout.json'),'com.chipdip.standalone.test','standalone-source').catch(e=>{console.error(e);process.exitCode=1})"
+      - run: cmake -S standalone-source -B standalone-build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build standalone-build --config Release
+      - name: Run independent DSP executable
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then binary=standalone-build/Release/chipdip-standalone.exe; else binary=standalone-build/chipdip-standalone; fi
+          "$binary" --self-test
