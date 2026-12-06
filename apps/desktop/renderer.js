@@ -6,7 +6,7 @@ function status(s){$('status').textContent=s;}
 function project(){return {version:1,name:$('name').value,toneHz:$('hz').valueAsNumber,inputDb:$('db').valueAsNumber,modules:structuredClone(modules)};}
 function invalidate(){$('remember').disabled=true;$('metrics').textContent='';$('audio').pause();$('audio').removeAttribute('src');$('audio').load();if(url){URL.revokeObjectURL(url);url=null;}}
 function button(label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=fn;return b;}
-function chain(){$('chain').replaceChildren();modules.forEach((m,i)=>{const d=document.createElement('div');d.className='stage';const c=config[m.kind];const title=document.createElement('span');title.textContent=c.label;const input=document.createElement('input');input.type='number';input.min=c.min;input.max=c.max;input.step=c.step;input.value=m.value;input.setAttribute('aria-label',c.label);input.oninput=()=>{m.value=input.valueAsNumber;invalidate();};const move=delta=>{const j=i+delta;if(j>=0&&j<modules.length){[modules[i],modules[j]]=[modules[j],modules[i]];invalidate();chain();}};d.append(title,input,button('↑',()=>move(-1)),button('↓',()=>move(1)),button('×',()=>{modules.splice(i,1);invalidate();chain();}));$('chain').append(d);});}
+function chain(){$('chain').replaceChildren();modules.forEach((m,i)=>{const d=document.createElement('div');d.className='stage';d.draggable=true;d.addEventListener('dragstart',e=>{e.dataTransfer.setData('application/x-chipdip-module',m.id);e.dataTransfer.effectAllowed='move';});d.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('application/x-chipdip-module')){e.preventDefault();e.dataTransfer.dropEffect='move';}});d.addEventListener('drop',e=>{if(!e.dataTransfer.types.includes('application/x-chipdip-module'))return;e.preventDefault();e.stopPropagation();const source=modules.findIndex(x=>x.id===e.dataTransfer.getData('application/x-chipdip-module'));if(source<0||source===i)return;const [item]=modules.splice(source,1);modules.splice(i,0,item);invalidate();chain();});const c=config[m.kind];const title=document.createElement('span');title.textContent=c.label;const input=document.createElement('input');input.type='number';input.min=c.min;input.max=c.max;input.step=c.step;input.value=m.value;input.setAttribute('aria-label',c.label);input.oninput=()=>{m.value=input.valueAsNumber;invalidate();};const move=delta=>{const j=i+delta;if(j>=0&&j<modules.length){[modules[i],modules[j]]=[modules[j],modules[i]];invalidate();chain();}};d.append(title,input,button('↑',()=>move(-1)),button('↓',()=>move(1)),button('×',()=>{modules.splice(i,1);invalidate();chain();}));$('chain').append(d);});}
 function load(p){$('name').value=p.name;$('hz').value=p.toneHz;$('db').value=p.inputDb;modules=structuredClone(p.modules);invalidate();chain();}
 function showLibrary(rows){$('library').replaceChildren();if(!rows.length){$('library').textContent='No measurements saved.';return;}rows.forEach(r=>{const d=document.createElement('div');d.className='entry';const strong=document.createElement('strong');strong.textContent=r.project.name;const detail=document.createElement('small');detail.textContent=r.project.toneHz+' Hz · '+r.metrics.outputRmsDb.toFixed(1)+' dBFS RMS';d.append(strong,detail,button('Restore recipe',()=>{load(r.project);status('Recipe restored.');}));$('library').append(d);});}
 function showAnalysis(m){
@@ -63,3 +63,30 @@ $('plugin-drop').addEventListener('drop',e=>{
  const file=files[0];pluginRun(()=>api.dropPlugin(file));
 });
 pluginRun(()=>api.plugins());
+
+function presetStatus(s){$('preset-status').textContent=s;}
+function showPresets(rows){
+ const root=$('preset-list');root.replaceChildren();
+ if(!rows.length){root.textContent='No project presets saved.';return;}
+ for(const r of rows){
+  const entry=document.createElement('div');entry.className='entry';
+  const title=document.createElement('strong');title.textContent=r.name;
+  const detail=document.createElement('small');detail.textContent=r.project.modules.length+' modules · user snapshot';
+  entry.append(title,detail,button('Apply preset',()=>{load(r.project);presetStatus('Preset applied. Render to measure these settings.');}),button('Delete preset',()=>presetRun(()=>api.removePreset(r.id))));
+  root.append(entry);
+ }
+}
+let presetPending=false;
+async function presetRun(fn){
+ if(presetPending)return;presetPending=true;
+ try{showPresets(await fn());presetStatus('Preset library updated.');}catch(e){presetStatus(e.message||String(e));}finally{presetPending=false;}
+}
+$('preset-save').onclick=()=>presetRun(()=>api.savePreset($('preset-name').value,project()));
+presetRun(()=>api.listPresets());
+$('proposal-example').onclick=async()=>{
+ try{const {schema,project}=await api.proposalContract();$('proposal-json').value=JSON.stringify({schema,project},null,2);$('proposal-status').textContent='Example only. Edit it or paste a proposal.';}catch(e){$('proposal-status').textContent=e.message||String(e);}
+};
+$('proposal-apply').onclick=async()=>{
+ const btn=$('proposal-apply');if(btn.disabled)return;btn.disabled=true;
+ try{const p=await api.parseProposal($('proposal-json').value);load(p);$('proposal-status').textContent='Validated project applied. Render to hear it.';}catch(e){$('proposal-status').textContent=e.message||String(e);}finally{btn.disabled=false;}
+};

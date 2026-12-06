@@ -1,7 +1,7 @@
 # CHIPDIP
 AI-assisted audio plugin creation and research studio. Windows and macOS are target platforms.
 
-## Development checkpoint 0.3.0-alpha.4
+## Development checkpoint 0.4.0-alpha.1
 The initial slice is a desktop project editor, native offline DSP renderer, reproducible tone measurement and reusable local recipe library. It is not yet a VST3 host or exporter. No external plugin is executed.
 
 Prerequisites: Node.js 22+, CMake 3.20+, C++20 compiler (Visual Studio Build Tools on Windows, Xcode command line tools on macOS).
@@ -13,7 +13,7 @@ npm start
 ```
 Use the project editor to arrange gain, low-pass and saturation stages, render a generated test tone, listen to the result, and save its measured profile. Save and reopen a project using the native file dialogs. Use the library to restore a saved recipe.
 
-`npm run package` creates an unsigned installer on the current OS after building the native engine. GitHub Actions validates Windows, macOS and Linux builds; installer artifacts are development builds, not signed releases.
+`npm run package` creates an unsigned installer on the current OS after building the native engine. GitHub Actions validates Windows, macOS and Linux builds on routine commits. Installer packaging runs on manual workflow dispatch and main; artifacts are unsigned development builds, not signed releases.
 
 See MASTER_PLAN.md, ARCHITECTURE.md, AGENTS.md and SECURITY.md. OpenCode, third-party hosting, user audio input, native plugin export, advanced matching and signed production packaging are planned, not implemented.
 
@@ -26,3 +26,5 @@ Alpha 2 adds a test-only CLAP hosting worker using the official CLAP 1.2.10 head
 Alpha 3 connects the shared steady-tone analysis engine to actual samples returned by the repository-built CLAP reference fixture. The test-only worker has a 48 kHz profile mode measuring 18 frequency/phase points, partial THD and eight input levels; CTest checks known gain/phase and level-response values, stereo host regression and deterministic profiles. Measurements use the left channel, and the right channel is checked for finite output. No arbitrary plugin loading, user-facing analysis or profile persistence has been enabled.
 
 Alpha 4 adds a test-only trusted worker supervisor used by actual CLAP integration tests. It validates requests and measurement result schemas, rejects malformed or mismatched results, runs with an allowlisted environment and bounded time/output, and reports typed errors without returning raw diagnostics. Node tests exercise process exit, signal termination where supported, timeout, output overflow and subsequent recovery. This is not an OS sandbox or production worker service; CPU/memory and descendant-process containment are still outstanding. The desktop cannot execute imported plugins.
+
+V3 parallel plan / v0.4 alpha 1: create named local project presets, recall or remove them, drag to reorder the serial DSP chain, and import validated data-only project proposals. The proposal contract is the initial AI integration boundary; OpenCode is not connected. Presets capture user project settings, not external plugin presets or measured third-party behavior. Native external execution remains disabled. CI still compiles and tests all three operating systems; installer packaging is a separate manual checkpoint. Use the updated MASTER_PLAN.md to select independent work.

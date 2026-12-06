@@ -1,11 +1,27 @@
-# CHIPDIP master plan v2
-One integrated release with gated checkpoints; no claims without passing tests.
-1. Foundation: monorepo, desktop shell, versioned project schema, CI.
-2. Native infrastructure: real-time engine, isolated plugin host, measurement protocols, DSP library, parameters and automation.
-3. Creation: UI designer and native renderer, DSP graph, code editor, live audio and MIDI preview.
-4. Research: VST3/CLAP/AU host adapters, authorized preset enumeration, parameter sweeps, measurement provenance, local knowledge library, sound matching, optional neural modeling.
-5. AI: OpenCode SDK, provider choices, restricted tools, 12 specialist roles (architect, DSP engineer, UI designer, programmer, debugger, optimizer, QA, release engineer, plugin analyst, preset specialist, modeling engineer, curator).
-6. Export: iPlug2, native VST3/AUv2/CLAP, portable source, validators, local/isolated remote builds, signing, installers, updates, DAW acceptance tests.
-Target 60 DSP modules across dynamics, EQ, distortion, modulation, delay/reverb, pitch, utilities and instruments. Advanced DSP must pass independent quality tests; no arbitrary numerical accuracy claims.
-The intelligence library records observations separately from measurements and inferences. Use only authorized reference content; no license bypass, proprietary source extraction or unauthorized redistribution. Store private data outside Git.
-Release acceptance: prompt-to-plugin, manual design, native processing, repeatable third-party analysis, preset capture and retrieval, recipe application, measured matching, recovery, Windows/macOS builds, real DAW tests, offline generated plugins and security validation.
+# CHIPDIP master plan v3 — parallel engineering
+One integrated production release, independent implementation tracks, centralized test gates. Version numbers are integration checkpoints, not a claim that earlier tracks are finished.
+
+## Tracks
+| Track | Ownership | Next deliverables |
+| --- | --- | --- |
+| Native | native/audio, native/host-tests | asynchronous supervision; OS-enforced filesystem/network and resource isolation; trusted VST3/CLAP/AU adapters; real-time audio/MIDI; 60 DSP modules |
+| Creation | packages/project-engine, apps/desktop creation workspace | versioned project history, visual serial/parallel graph, UI layout and parameter binding, code editing, live preview |
+| AI | packages/ai-engine | validated project proposal contract, OpenCode provider integration, capability-restricted specialist tools, generation/repair and knowledge retrieval |
+| Intelligence | packages/preset-engine, packages/plugin-intelligence, knowledge and matching | local preset snapshots, provenance-aware measurements, parameter sweeps, authorized preset enumeration, retrieval and matching, optional neural models |
+| Build | build/validation tooling and .github/workflows | fast three-platform CI, checkpoint installer workflow, native iPlug2 export and validation, signed releases only when authorized |
+
+## Integration rules
+- Work on independent tracks concurrently when execution resources permit; otherwise batch or rotate substantial deliverables, not status-only checks. Use a track branch for concurrent writers, based on a verified develop SHA. One integrator advances develop using an expected-head lease; never force overwrite.
+- Every integration commit needs Windows, macOS and Linux native compilation and automated tests. Build failures are repaired before advancing that integration gate. Pending CI is not a failure, and does not require duplicate work. Independent feature-branch work may proceed without merging until the gate is green.
+- Installer packaging is a distinct acceptance gate on manual checkpoint dispatch and main, not required for every routine develop change. Run it before claiming a downloadable build or merging a release. Never claim skipped packaging passed.
+- Security requirements in SECURITY.md are non-negotiable. No user-imported native code before verified OS sandboxing, resource/process containment and authorization. Trusted reference fixtures are not arbitrary compatibility.
+- Every eligible run should implement a tested substantial increment, document scope, commit and inspect CI. If write access or execution capability is unavailable, explicitly report that blocker; never report a status-only check as development. Do not repeatedly churn documentation.
+- No changes to main, release publishing, signing, paid services or secrets without authorization.
+
+## Current baseline
+Alpha 4: desktop project editor, native offline built-in DSP, measured profiles and local library, static VST3/CLAP/AU inventory, test-only trusted CLAP worker and bounded synchronous supervisor. No external execution. The v0.4 integration line starts creation and intelligence work while native security remains unfinished.
+
+## Product requirements preserved
+Target 60 DSP modules across dynamics, EQ, distortion, modulation, delay/reverb, pitch, utilities and instruments. Advanced DSP requires independent quality tests. Creation includes native UI rendering, graph, editor and live audio/MIDI. Research includes VST3/CLAP/AU hosting, authorized preset enumeration, parameter sweeps, measurement provenance, sound matching and optional neural modeling. AI uses OpenCode, provider choices and 12 specialist roles (architect, DSP engineer, UI designer, programmer, debugger, optimizer, QA, release engineer, plugin analyst, preset specialist, modeling engineer, curator). Export uses iPlug2, VST3/AUv2/CLAP, portable source, validators, local/isolated remote builds, signing, installers and updates.
+Keep observations, measurements and inferences separate; use only authorized references, no license bypass, proprietary source extraction or unauthorized redistribution. Store private data outside Git.
+Release acceptance: prompt-to-plugin, manual design, native processing, repeatable third-party analysis, preset capture/retrieval, recipe application, measured matching, recovery, Windows/macOS builds, real DAW tests, offline generated plugins and security validation. No release until all applicable gates pass.

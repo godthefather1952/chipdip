@@ -1,6 +1,6 @@
 {
   "name": "chipdip",
-  "version": "0.3.0-alpha.4",
+  "version": "0.4.0-alpha.1",
   "private": true,
   "description": "Local-first audio engineering studio",
   "main": "apps/desktop/main.cjs",
@@ -8,7 +8,8 @@
     "native:build": "cmake -S native -B build/native && cmake --build build/native --config Release",
     "test": "node --test tests/*.test.cjs && ctest --test-dir build/native -C Release --output-on-failure",
     "start": "electron .",
-    "package": "npm run native:build && electron-builder --publish never"
+    "package": "npm run native:build && npm run package:built",
+    "package:built": "electron-builder --publish never"
   },
   "devDependencies": {
     "electron": "^39.0.0",

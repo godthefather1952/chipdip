@@ -5,13 +5,21 @@ const {execFile}=require('node:child_process'),{promisify}=require('node:util'),
 const {validate}=require('../../packages/project-engine/project.cjs');const exec=promisify(execFile);
 const {inspectPlugin}=require('../../packages/plugin-intelligence/inspect.cjs');
 const {registry}=require('../../packages/plugin-intelligence/registry.cjs');
-let window,latest=null,busy=false,pluginStore,pluginBusy=false;
+const {presetStore}=require('../../packages/preset-engine/presets.cjs');
+const {parseProposal,proposalContract}=require('../../packages/ai-engine/proposal.cjs');
+let window,latest=null,busy=false,pluginStore,pluginBusy=false,presets;
 const library=()=>path.join(app.getPath('userData'),'intelligence-v1.json');
 async function readLibrary(){try{const a=JSON.parse(await fs.readFile(library(),'utf8'));if(!Array.isArray(a))throw Error('Invalid library');return a;}catch(e){if(e.code==='ENOENT')return [];throw e;}}
 async function writeLibrary(a){const file=library(),tmp=file+'.'+randomUUID()+'.tmp';try{await fs.writeFile(tmp,JSON.stringify(a,null,2),{mode:0o600});await fs.rename(tmp,file);}finally{await fs.rm(tmp,{force:true});}}
 function handle(name,fn){ipcMain.handle(name,async(e,...args)=>{if(!window||e.sender!==window.webContents||e.senderFrame!==window.webContents.mainFrame)throw Error('Unauthorized sender');return fn(...args);});}
 function setup(){
  pluginStore=registry(path.join(app.getPath('userData'),'plugins-v1.json'));
+ presets=presetStore(path.join(app.getPath('userData'),'presets-v1.json'));
+ handle('preset:list',()=>presets.list());
+ handle('preset:save',(name,project)=>presets.save(name,project));
+ handle('preset:remove',id=>presets.remove(id));
+ handle('proposal:parse',raw=>parseProposal(raw));
+ handle('proposal:contract',()=>proposalContract());
  async function importPlugin(selected){
   if(pluginBusy)throw Error('Plugin inspection already running');pluginBusy=true;
   try{return await pluginStore.upsert(await inspectPlugin(selected));}finally{pluginBusy=false;}
