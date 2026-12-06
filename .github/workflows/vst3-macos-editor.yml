@@ -34,7 +34,7 @@ jobs:
           cp native/export/vst3/verify_editor_macos.mm "$RUNNER_TEMP/vst3-project/"
       - name: Compile generated VST3 and Cocoa host
         run: |
-          cmake -S "$RUNNER_TEMP/vst3-project" -B "$RUNNER_TEMP/vst3-build" -DCHIPDIP_VST3_SDK="$RUNNER_TEMP/vst3sdk" -DCHIPDIP_VST3_MACOS_EDITOR_QA=ON
+          cmake -S "$RUNNER_TEMP/vst3-project" -B "$RUNNER_TEMP/vst3-build" -DCHIPDIP_VST3_SDK="$RUNNER_TEMP/vst3sdk" -DCHIPDIP_VST3_MACOS_EDITOR_QA=ON -DCMAKE_BUILD_TYPE=Release
           cmake --build "$RUNNER_TEMP/vst3-build" --config Release --target chipdip-vst3-macos-editor-verify --parallel 2
       - name: Exercise real child window and bound host gesture
         run: ctest --test-dir "$RUNNER_TEMP/vst3-build" -C Release -R native_generated_vst3_macos_editor --no-tests=error --verbose --output-on-failure
