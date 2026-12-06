@@ -2,6 +2,7 @@
 #include "generated_project.hpp"
 #include "dsp.hpp"
 #include <array>
+#include <atomic>
 #include <vector>
 #include <string_view>
 namespace standalone {
@@ -9,9 +10,14 @@ struct Device {std::string_view id;unsigned channels;};
 inline constexpr std::array<Device,1> devices{{{"null-loopback",2}}};
 class Callback {
  std::array<std::vector<chipdip::Stage>,2> chains;
+ std::array<std::atomic<double>,generated::params.size()> values{};
+ static_assert(std::atomic<double>::is_always_lock_free);
 public:
- explicit Callback(double rate){for(auto& c:chains)for(const auto& p:generated::params)c.emplace_back(p.kind,p.initial,rate);}
+ double read(unsigned i)const noexcept{return values[i].load(std::memory_order_relaxed);}
+ void set(unsigned i,double v)noexcept{if(i<values.size()&&std::isfinite(v)&&v>=generated::params[i].min&&v<=generated::params[i].max)values[i].store(v,std::memory_order_relaxed);}
+ explicit Callback(double rate){for(unsigned i=0;i<values.size();++i)values[i].store(generated::params[i].initial);for(auto& c:chains)for(const auto& p:generated::params)c.emplace_back(p.kind,p.initial,rate);}
  void process(const float* input,float* output,unsigned frames) noexcept {
+  for(auto& c:chains)for(unsigned j=0;j<values.size();++j){auto v=read(j);if(c[j].value!=v)c[j].setRealtimeValue(v);}
   for(unsigned i=0;i<frames;++i)for(unsigned c=0;c<2;++c){double y=input?input[2*i+c]:0;for(auto& s:chains[c])y=s.process(y);output[2*i+c]=std::isfinite(y)?float(std::clamp(y,-1.,1.)):0.f;}
  }
 };
