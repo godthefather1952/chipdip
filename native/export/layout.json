@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "name": "Layout fixture",
+  "toneHz": 1000,
+  "inputDb": -18,
+  "modules": [
+    {
+      "id": "first",
+      "kind": "gain",
+      "value": -6
+    },
+    {
+      "id": "second",
+      "kind": "lowpass",
+      "value": 3000
+    }
+  ],
+  "layout": {
+    "version": 1,
+    "width": 720,
+    "height": 400,
+    "background": "#202024",
+    "accent": "#dcef48",
+    "controls": [
+      {
+        "moduleId": "second",
+        "type": "knob",
+        "label": "Cutoff",
+        "x": 120,
+        "y": 80
+      },
+      {
+        "moduleId": "first",
+        "type": "slider",
+        "label": "Output Gain",
+        "x": 220,
+        "y": 80
+      }
+    ]
+  }
+}

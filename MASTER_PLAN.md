@@ -61,3 +61,6 @@ f73342c passed official Linux VST3 validator (47/47) and all standard regression
 
 ## VST3 shared DSP expansion
 2e192fb passed Linux official and independent gain audio gates (47625226262). Extend VST3 to the eleven prototype stages with the original gain fixture preserved, plus independently measured mixed and time-domain fixtures. Require all three Linux VST3 jobs and cross-platform regression before claiming expanded support. Then extend native VST3 validation to Windows/macOS, integrate exported UI and build workspace. Keep the complete 60-module target and iPlug2 requirement.
+
+## Isolated native layout track
+While cross-platform VST3 CI runs, use track/native-layout-contract from verified a461b8b. Add shared C++ layout and control interaction contract for generated CLAP/VST3 source, then connect native OS editor surfaces and format gesture adapters after integration. Do not claim a working native editor until host-attached drawing and real interactions are tested. No main changes.
