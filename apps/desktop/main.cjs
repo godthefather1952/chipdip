@@ -9,7 +9,9 @@ const {presetStore}=require('../../packages/preset-engine/presets.cjs');
 const {parseProposal,proposalContract}=require('../../packages/ai-engine/proposal.cjs');
 const {createEngine}=require('../../packages/ai-engine/engine.cjs');
 const {makeOllamaAdapter}=require('../../packages/ai-engine/ollama.cjs');
-let window,latest=null,busy=false,pluginStore,pluginBusy=false,presets,aiBusy=false;
+const {plan,exportSource}=require('../../packages/export-engine/clap.cjs');
+const {vstPlan,exportVst3}=require('../../packages/export-engine/vst3.cjs');
+let window,latest=null,busy=false,pluginStore,pluginBusy=false,presets,aiBusy=false,exportBusy=false;
 const localAI=createEngine(makeOllamaAdapter());
 const nativeBin=name=>path.join(app.isPackaged?path.join(process.resourcesPath,'native'):path.join(__dirname,'../../build/native/bin'),name+(process.platform==='win32'?'.exe':''));
 const library=()=>path.join(app.getPath('userData'),'intelligence-v1.json');
@@ -64,6 +66,22 @@ function setup(){
  handle('plugin:drop',importPlugin);
  handle('project:save',async(p)=>{p=validate(p);const r=await dialog.showSaveDialog(window,{defaultPath:'project.chipdip',filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return false;await fs.writeFile(r.filePath,JSON.stringify(p,null,2));return true;});
  handle('project:open',async()=>{const r=await dialog.showOpenDialog(window,{properties:['openFile'],filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return null;const f=r.filePaths[0];if((await fs.stat(f)).size>1e6)throw Error('Project too large');return validate(JSON.parse(await fs.readFile(f,'utf8')));});
+ handle('plugin:exportSource',async(p,format,identity,folderName)=>{
+  if(exportBusy)throw Error('Source export already running');
+  p=validate(p);
+  if(format!=='clap'&&format!=='vst3')throw Error('Select CLAP or VST3');
+  if(typeof folderName!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/.test(folderName))throw Error('Folder name must use 1–48 letters, numbers, _ or -');
+  // Reject invalid identity, unsupported DSP/layout and collisions before opening a dialog.
+  (format==='clap'?plan:vstPlan)(p,identity);
+  exportBusy=true;
+  try{
+   const selected=await dialog.showOpenDialog(window,{title:'Choose a folder for generated plugin source',properties:['openDirectory','createDirectory']});
+   if(selected.canceled)return null;
+   const destination=path.join(selected.filePaths[0],folderName);
+   try{await (format==='clap'?exportSource:exportVst3)(p,identity,destination);}catch(e){if(e.code==='EEXIST')throw Error('That source folder already exists. Choose a new folder name.');throw e;}
+   return {format,folderName,destination};
+  }finally{exportBusy=false;}
+ });
  handle('audio:render',async(p)=>{
   p=validate(p);if(busy)throw Error('Render already running');busy=true;latest=null;let dir;
   try{dir=await fs.mkdtemp(path.join(os.tmpdir(),'chipdip-'));const wav=path.join(dir,'tone.wav');

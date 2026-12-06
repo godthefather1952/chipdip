@@ -25,10 +25,10 @@ async function launch(){
  assert.equal(await page.evaluate(()=>typeof window.require),'undefined');
  const dataPath=await app.evaluate(({app})=>app.getPath('userData'));
  assert.ok(path.resolve(dataPath).startsWith(path.resolve(work)+path.sep),'QA profile must be isolated');
- await app.evaluate(({dialog},file)=>{
+ await app.evaluate(({dialog},{file,directory})=>{
   dialog.showSaveDialog=async()=>({canceled:false,filePath:file});
-  dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]});
- },path.join(work,'layout.chipdip'));
+  dialog.showOpenDialog=async(_window,options)=>({canceled:false,filePaths:[options?.properties?.includes('openDirectory')?directory:file]});
+ },{file:path.join(work,'layout.chipdip'),directory:work});
 }
 async function close(){if(app){await app.close();app=null;page=null;}}
 async function run(){
@@ -94,6 +94,32 @@ async function run(){
    assert.equal(await el('layout-type').inputValue(),'slider');assert.equal(await el('layout-label').inputValue(),'Output Gain');
    assert.equal(Number(await el('layout-value').inputValue()),-6);
    await el('layout-canvas').scrollIntoViewIfNeeded();await snap('02-designer-reopened');
+  });
+  await check('Export real CLAP and VST3 source through the desktop IPC',async()=>{
+   await el('export-identity').fill('com.chipdip.qa.layout');
+   await el('export-folder').fill('qa-clap-source');
+   await el('export-format').selectOption('clap');await el('export-source').click();
+   await waitText('export-status','Source exported to');
+   const clap=path.join(work,'qa-clap-source');
+   const clapManifest=JSON.parse(await fs.readFile(path.join(clap,'manifest.json'),'utf8'));
+   assert.equal(clapManifest.format,'clap');assert.equal(clapManifest.project.layout.controls[0].label,'Output Gain');
+   assert.match(await fs.readFile(path.join(clap,'generated_layout.hpp'),'utf8'),/array<chipdip::ui::Control,1>/);
+   await el('export-folder').fill('qa-vst3-source');
+   await el('export-format').selectOption('vst3');await el('export-source').click();
+   await waitText('export-status','qa-vst3-source');
+   const vst3=path.join(work,'qa-vst3-source');
+   const vstManifest=JSON.parse(await fs.readFile(path.join(vst3,'manifest.json'),'utf8'));
+   assert.equal(vstManifest.format,'vst3');
+   const editor=await fs.readFile(path.join(vst3,'editor.uidesc'),'utf8');
+   assert.match(editor,/class="CSlider"/);
+   const id=vstManifest.params.find(p=>p.moduleId==='gain-1').id;
+   assert.ok(editor.includes(`<control-tag name="p${id}" tag="${id}"/>`),'native editor binds exported parameter');
+   assert.ok((await fs.stat(path.join(vst3,'plugin.cpp'))).size>100);
+   await el('export-source').click();await waitText('export-status','already exists');
+   assert.equal(JSON.parse(await fs.readFile(path.join(vst3,'manifest.json'),'utf8')).format,'vst3');
+   await el('export-identity').fill('not an identity');await el('export-folder').fill('invalid-identity');
+   await el('export-source').click();await waitText('export-status','identity');
+   await assert.rejects(fs.stat(path.join(work,'invalid-identity')),{code:'ENOENT'});
   });
   await check('Deleting module removes its binding',async()=>{
    await page.locator('#chain .stage').first().getByRole('button',{name:'×',exact:true}).click();
