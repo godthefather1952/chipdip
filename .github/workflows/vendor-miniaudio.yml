@@ -11,6 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: track/standalone-device-io
       - name: Verify and vendor immutable source
         run: |
           test "$(git branch --show-current)" = track/standalone-device-io
