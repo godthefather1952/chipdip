@@ -33,7 +33,13 @@ async function compileClap(project,identity,destination,{signal,onProgress=()=>{
  await fs.cp(artifact,path.join(dest,name),{recursive:true,errorOnExist:true,force:false});
  await fs.copyFile(license,path.join(dest,'CLAP-LICENSE.txt'));
  await fs.copyFile(path.join(source,'manifest.json'),path.join(dest,'manifest.json'));
- success=true;return {ok:true,artifact:path.join(dest,name)};
+ const exported=path.join(dest,name);
+ const required=[path.join(dest,'CLAP-LICENSE.txt'),path.join(dest,'manifest.json'),process.platform==='darwin'?path.join(exported,'Contents','MacOS','chipdip-generated-clap'):exported];
+ if(process.platform==='darwin')required.push(path.join(exported,'Contents','Info.plist'));
+ for(const file of required){const st=await fs.lstat(file);if(!st.isFile()||!st.size)throw Error('Missing CLAP export content: '+file);}
+ const manifest=JSON.parse(await fs.readFile(path.join(dest,'manifest.json'),'utf8'));
+ if(manifest.format!=='clap'||manifest.identity!==identity)throw Error('CLAP manifest mismatch');
+ success=true;return {ok:true,artifact:exported};
  }finally{if(cwd)await fs.rm(cwd,{recursive:true,force:true});if(!success)await fs.rm(dest,{recursive:true,force:true});}
 }
 module.exports={compileClap};
