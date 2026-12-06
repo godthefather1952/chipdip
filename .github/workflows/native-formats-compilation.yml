@@ -55,4 +55,5 @@ jobs:
           clang++ -std=c++20 -I"$RUNNER_TEMP" native/export/auv2/verify_auv2.cpp -framework CoreFoundation -framework AudioToolbox -o "$RUNNER_TEMP/au-host"
           "$RUNNER_TEMP/au-host"
           clang++ -std=c++20 -I"$RUNNER_TEMP" native/export/auv2/verify_au_audio.cpp -framework CoreFoundation -framework AudioToolbox -o "$RUNNER_TEMP/au-audio-host"
-          "$RUNNER_TEMP/au-audio-host"
+          expected=$(node -e 'const m=require(process.argv[1]);const p=m.params.filter(p=>p.kind==="gain");if(p.length!==1)throw Error("fixture requires one gain");console.log(p[0].name)' "$RUNNER_TEMP/worker-auv2/manifest.json")
+          "$RUNNER_TEMP/au-audio-host" "$expected"

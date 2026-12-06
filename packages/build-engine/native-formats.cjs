@@ -38,12 +38,21 @@ async function compile(format,project,identity,destination,{signal,onProgress=()
  const artifact=matches[0];
  const binary=au?path.join(artifact,'Contents','MacOS',target):artifact;
  const st=await fs.lstat(binary);if(!st.isFile()||!st.size)throw Error('Missing native binary');
- if(au){for(const bin of [binary,path.join(artifact,'Contents/Resources/plugin.vst3/Contents/MacOS/chipdip-generated-vst3')]){const r=await run('validate','/usr/bin/lipo',[bin,'-verify_arch','arm64','x86_64']);if(!r.ok)return r;}for(const p of ['Contents/Resources/plugin.vst3','Contents/Resources/AudioUnitSDK-LICENSE.txt'])await fs.stat(path.join(artifact,p));}
+ if(au){
+ const required=['Contents/Info.plist','Contents/Resources/AudioUnitSDK-LICENSE.txt','Contents/Resources/plugin.vst3/Contents/Info.plist','Contents/Resources/plugin.vst3/Contents/Resources/VST3-SDK-LICENSE.txt'];
+ for(const rel of required){const st=await fs.lstat(path.join(artifact,rel));if(!st.isFile()||!st.size)throw Error('Missing AU resource: '+rel);}
+ const manifest=JSON.parse(await fs.readFile(path.join(source,'manifest-auv2.json'),'utf8'));
+ if(manifest.project.layout?.controls?.length){const expected=await fs.readFile(path.join(source,'editor.uidesc'));const actual=await fs.readFile(path.join(artifact,'Contents/Resources/plugin.vst3/Contents/Resources/editor.uidesc'));if(!actual.equals(expected))throw Error('AU embedded editor resource mismatch');}
+ for(const bin of [binary,path.join(artifact,'Contents/Resources/plugin.vst3/Contents/MacOS/chipdip-generated-vst3')]){const r=await run('validate','/usr/bin/lipo',[bin,'-verify_arch','arm64','x86_64']);if(!r.ok)return r;}for(const p of ['Contents/Resources/plugin.vst3','Contents/Resources/AudioUnitSDK-LICENSE.txt'])await fs.stat(path.join(artifact,p));}
  else {for(const args of [['--self-test'],['--session-test'],['--loopback-test','null-loopback']]){const r=await run('validate',artifact,args);if(!r.ok)return r;}}
  if(signal?.aborted)return {ok:false,reason:'cancelled'};
  onProgress('export');await fs.cp(artifact,path.join(dest,name),{recursive:true,errorOnExist:true,force:false});
  await fs.copyFile(path.join(source,au?'manifest-auv2.json':'manifest.json'),path.join(dest,'manifest.json'));
- success=true;return {ok:true,artifact:path.join(dest,name)};
+ const exported=path.join(dest,name);
+ const manifest=JSON.parse(await fs.readFile(path.join(dest,'manifest.json'),'utf8'));
+ if(manifest.format!==format||manifest.identity!==identity)throw Error('Export manifest mismatch');
+ if(!au){const st=await fs.lstat(exported);if(!st.isFile()||!st.size)throw Error('Missing exported standalone binary');}
+ success=true;return {ok:true,artifact:exported};
  }finally{if(cwd)await fs.rm(cwd,{recursive:true,force:true});if(!success)await fs.rm(dest,{recursive:true,force:true});}
 }
 module.exports={compileStandalone:(...args)=>compile('standalone',...args),compileAuv2:(...args)=>compile('auv2',...args)};
