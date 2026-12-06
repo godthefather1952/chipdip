@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,ipcMain,dialog}=require('electron');
+const {app,BrowserWindow,ipcMain,dialog,shell}=require('electron');
 const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
 const {execFile}=require('node:child_process'),{promisify}=require('node:util'),{randomUUID}=require('node:crypto');
 const {validate}=require('../../packages/project-engine/project.cjs');const exec=promisify(execFile);
@@ -18,7 +18,25 @@ const library=()=>path.join(app.getPath('userData'),'intelligence-v1.json');
 async function readLibrary(){try{const a=JSON.parse(await fs.readFile(library(),'utf8'));if(!Array.isArray(a))throw Error('Invalid library');return a;}catch(e){if(e.code==='ENOENT')return [];throw e;}}
 async function writeLibrary(a){const file=library(),tmp=file+'.'+randomUUID()+'.tmp';try{await fs.writeFile(tmp,JSON.stringify(a,null,2),{mode:0o600});await fs.rename(tmp,file);}finally{await fs.rm(tmp,{force:true});}}
 function handle(name,fn){ipcMain.handle(name,async(e,...args)=>{if(!window||e.sender!==window.webContents||e.senderFrame!==window.webContents.mainFrame)throw Error('Unauthorized sender');return fn(...args);});}
+const {compileClap}=require('../../packages/build-engine/clap.cjs');
+let buildJob=null,lastArtifact=null;
 function setup(){
+ handle('build:start',async(p,identity,folder)=>{
+  if(buildJob||exportBusy)throw Error('Export already running');
+  p=validate(p);plan(p,identity);
+  if(typeof folder!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/.test(folder))throw Error('Invalid folder name');
+  const controller=new AbortController(),owner=window;buildJob=controller;lastArtifact=null;
+  try{
+   const selected=await dialog.showOpenDialog(owner,{title:'Choose native CLAP export location',properties:['openDirectory','createDirectory']});
+   if(selected.canceled||controller.signal.aborted)return {ok:false,reason:'cancelled'};
+   const result=await compileClap(p,identity,path.join(selected.filePaths[0],folder),{signal:controller.signal,onProgress:stage=>{if(window===owner&&!owner.isDestroyed())owner.webContents.send('build:stage',stage);}});
+   if(result.ok)lastArtifact=result.artifact;
+   return result;
+  }finally{buildJob=null;}
+ });
+ handle('build:cancel',()=>{buildJob?.abort();return !!buildJob;});
+ handle('build:reveal',async()=>{if(!lastArtifact)throw Error('No successful artifact');await fs.stat(lastArtifact);shell.showItemInFolder(lastArtifact);});
+
  pluginStore=registry(path.join(app.getPath('userData'),'plugins-v1.json'));
  presets=presetStore(path.join(app.getPath('userData'),'presets-v1.json'));
  handle('preset:list',()=>presets.list());
@@ -67,7 +85,7 @@ function setup(){
  handle('project:save',async(p)=>{p=validate(p);const r=await dialog.showSaveDialog(window,{defaultPath:'project.chipdip',filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return false;await fs.writeFile(r.filePath,JSON.stringify(p,null,2));return true;});
  handle('project:open',async()=>{const r=await dialog.showOpenDialog(window,{properties:['openFile'],filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return null;const f=r.filePaths[0];if((await fs.stat(f)).size>1e6)throw Error('Project too large');return validate(JSON.parse(await fs.readFile(f,'utf8')));});
  handle('plugin:exportSource',async(p,format,identity,folderName)=>{
-  if(exportBusy)throw Error('Source export already running');
+  if(exportBusy||buildJob)throw Error('Export already running');
   p=validate(p);
   if(format!=='clap'&&format!=='vst3')throw Error('Select CLAP or VST3');
   if(typeof folderName!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/.test(folderName))throw Error('Folder name must use 1–48 letters, numbers, _ or -');
@@ -95,6 +113,6 @@ function setup(){
  handle('library:list',readLibrary);
  handle('library:save',async()=>{if(busy||!latest)throw Error('Render a tone first');busy=true;try{const records=await readLibrary();if(!records.some(r=>r.id===latest.id)){records.unshift(latest);await writeLibrary(records.slice(0,500));}return records.slice(0,500);}finally{busy=false;}});
 }
-function create(){window=new BrowserWindow({width:1200,height:820,minWidth:760,minHeight:600,backgroundColor:'#141416',webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true}});window.webContents.setWindowOpenHandler(()=>({action:'deny'}));window.webContents.on('will-navigate',e=>e.preventDefault());window.on('closed',()=>window=null);window.loadFile(path.join(__dirname,'index.html'));}
+function create(){window=new BrowserWindow({width:1200,height:820,minWidth:760,minHeight:600,backgroundColor:'#141416',webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true}});window.webContents.setWindowOpenHandler(()=>({action:'deny'}));window.webContents.on('will-navigate',e=>e.preventDefault());window.on('closed',()=>{buildJob?.abort();lastArtifact=null;window=null;});window.loadFile(path.join(__dirname,'index.html'));}
 app.whenReady().then(()=>{setup();create();app.on('activate',()=>{if(!window)create();});});
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});

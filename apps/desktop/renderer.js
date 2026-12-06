@@ -236,3 +236,19 @@ $('layout-value').oninput=()=>{
 };
 $('layout-remove').onclick=()=>{const c=bound();if(c)editLayout(()=>{layout.controls=layout.controls.filter(x=>x!==c);selectedControl=null;});};
 chain();
+
+const buildStages=['toolchain','source','configure','compile','validate','export'];
+function paintBuild(stage,done=false){$('build-stages').replaceChildren(...buildStages.map((s,i)=>{const li=document.createElement('li');li.textContent=s+' — '+(done||i<buildStages.indexOf(stage)?'complete':s===stage?'running':'pending');return li;}));}
+paintBuild('');
+api.onBuildStage(stage=>{if(buildStages.includes(stage))paintBuild(stage);});
+$('build-start').onclick=async()=>{
+ const b=$('build-start');if(b.disabled)return;b.disabled=true;$('build-cancel').disabled=false;$('build-reveal').disabled=true;$('export-source').disabled=true;$('build-errors').hidden=true;$('build-log').textContent='';paintBuild('');
+ $('build-status').textContent='Choose build destination…';
+ try{const result=await api.startBuild(project(),$('export-identity').value.trim(),$('build-folder').value);
+ if(result.ok){paintBuild('',true);$('build-status').textContent='Build complete: '+result.artifact;$('build-reveal').disabled=false;}
+ else{$('build-status').textContent='Build '+(result.reason==='cancelled'?'cancelled':'failed: '+result.reason);$('build-log').textContent=result.log||JSON.stringify(result.issues||[],null,2);$('build-errors').hidden=result.reason==='cancelled';}
+ }catch(e){$('build-status').textContent='Build failed';$('build-log').textContent=e.message;$('build-errors').hidden=false;}
+ finally{b.disabled=false;$('build-cancel').disabled=true;$('export-source').disabled=false;}
+};
+$('build-cancel').onclick=async()=>{try{await api.cancelBuild();$('build-status').textContent='Cancellation requested…';}catch(e){$('build-status').textContent=e.message;}};
+$('build-reveal').onclick=async()=>{try{await api.revealBuild();}catch(e){$('build-status').textContent=e.message;}};
