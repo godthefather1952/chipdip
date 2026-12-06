@@ -12,8 +12,8 @@ const control=()=>page.locator('#layout-canvas g[data-module="gain-1"]');
 async function position(){const v=await control().getAttribute('transform');const m=/^translate\((\d+) (\d+)\)$/.exec(v);assert.ok(m,'Unexpected transform: '+v);return [Number(m[1]),Number(m[2])];}
 async function waitText(id,text){await page.waitForFunction(({id,text})=>document.getElementById(id)?.textContent.includes(text),{id,text},{timeout:15000});}
 async function snap(name){await page.screenshot({path:path.join(out,name+'.png'),animations:'disabled'});}
-async function launch(){
- app=await electron.launch({executablePath:require('electron'),args:[path.join(root,'apps','desktop','main.cjs')],cwd:root,chromiumSandbox:true,timeout:30000,
+async function launch(appRoot=root){
+ app=await electron.launch({executablePath:require('electron'),args:[path.join(appRoot,'apps','desktop','main.cjs')],cwd:appRoot,chromiumSandbox:true,timeout:30000,
   env:{...process.env,XDG_CONFIG_HOME:path.join(work,'config')}});
  page=await app.firstWindow({timeout:30000});page.setDefaultTimeout(10000);
  page.on('pageerror',e=>pageErrors.push(String(e.message).slice(0,500)));
@@ -147,6 +147,30 @@ async function run(){
    for(let i=0;i<50;i++){if(await app.evaluate(()=>globalThis.__qaRevealed||null))break;await new Promise(r=>setTimeout(r,100));}
    assert.equal(await app.evaluate(()=>globalThis.__qaRevealed),artifact);
    await snap('03-native-build');
+  });
+  await check('Real compiler diagnostic from isolated desktop template',async()=>{
+   const fixture=path.join(work,'compiler-error-app');await fs.mkdir(fixture);
+   for(const dir of ['apps/desktop','packages','native/export','native/src','build/native/bin']){
+    await fs.mkdir(path.dirname(path.join(fixture,dir)),{recursive:true});
+    await fs.cp(path.join(root,dir),path.join(fixture,dir),{recursive:true});
+   }
+   await fs.symlink(path.join(root,'node_modules'),path.join(fixture,'node_modules'),'dir');
+   await fs.appendFile(path.join(fixture,'native/export/clap_plugin.cpp'),'\n#error CHIPDIP_INTENTIONAL_COMPILER_FAILURE\n');
+   await close();await launch(fixture);await el('open').click();await waitText('status','Project opened.');
+   await el('export-identity').fill('com.chipdip.qa.layout');await el('build-folder').fill('qa-compiler-error');
+   const before=new Set((await fs.readdir(os.tmpdir())).filter(n=>n.startsWith('chipdip-clap-')));
+   await el('build-start').click();
+   await page.waitForFunction(()=>document.getElementById('build-status').textContent.includes('Build failed'),null,{timeout:300000});
+   await el('build-errors').locator('summary').click();
+   assert.match(await el('build-log').innerText(),/CHIPDIP_INTENTIONAL_COMPILER_FAILURE/);
+   assert.equal(await el('build-reveal').isDisabled(),true);
+   await assert.rejects(fs.stat(path.join(work,'qa-compiler-error')),{code:'ENOENT'});
+   assert.deepEqual((await fs.readdir(os.tmpdir())).filter(n=>n.startsWith('chipdip-clap-')&&!before.has(n)),[]);
+   await snap('04-real-compiler-error');
+   await close();await launch();await el('open').click();await waitText('status','Project opened.');
+   await el('export-identity').fill('com.chipdip.qa.layout');await el('build-folder').fill('qa-compiler-retry');await el('build-start').click();
+   await page.waitForFunction(()=>document.getElementById('build-status').textContent.includes('Build complete:'),null,{timeout:300000});
+   assert.ok((await fs.stat(path.join(work,'qa-compiler-retry','chipdip-generated-clap.clap'))).size>0);
   });
   await check('Deleting module removes its binding',async()=>{
    await page.locator('#chain .stage').first().getByRole('button',{name:'×',exact:true}).click();
