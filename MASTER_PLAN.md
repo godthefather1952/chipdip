@@ -52,3 +52,6 @@ Gain export passed all three OS jobs on f2fc335; Linux desktop QA remained green
 
 ## Time-dependent DSP export checkpoint
 After all six jobs passed on bba1573, extend the fixed-template CLAP exporter to the four remaining prototype stages and verify the generated time-domain chain against independent reference equations. Maintain all existing tests, bounded feedback and preallocated buffers. The next format milestone is VST3/iPlug2 integration after the new gate is green; no native GUI or DAW release claim.
+
+## VST3 initial gate
+All eleven prototype CLAP stages verified on fbc07e5, with all six jobs green. Start independent headless VST3 gain-chain source generation and official Linux SDK validator gate. The direct SDK slice establishes format boundaries, without cancelling iPlug2/native GUI, all DSP export, Windows/macOS format tests or independent DAW acceptance. Do not equate a passing validator with measured gain parity or actual DAW compatibility.
