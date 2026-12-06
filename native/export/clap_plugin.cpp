@@ -11,6 +11,13 @@
 #include <cstdio>
 #include <cstring>
 #include <new>
+#ifdef CHIPDIP_COCOA_GUI
+#import <Cocoa/Cocoa.h>
+#include "generated_layout.hpp"
+@interface CHIPDIPClapView : NSView
+@property(nonatomic,assign) void* instance;
+@end
+#endif
 #ifdef _WIN32
 #define NOMINMAX
 #include <windows.h>
@@ -37,6 +44,10 @@ struct Instance{
 #ifdef CHIPDIP_X11_GUI
  Display* display=nullptr; Window window=0; GC gc=nullptr;
  clap_id timer=CLAP_INVALID_ID;
+ chipdip::ui::Surface surface{generated::canvas};
+#endif
+#ifdef CHIPDIP_COCOA_GUI
+ CHIPDIPClapView* view=nil;
  chipdip::ui::Surface surface{generated::canvas};
 #endif
 #ifdef _WIN32
@@ -114,11 +125,11 @@ bool CLAP_ABI load(const clap_plugin_t* p,const clap_istream_t* stream){
 }
 const clap_plugin_state_t state={save,load};
 bool CLAP_ABI init(const clap_plugin_t*){return true;}
- #if defined(CHIPDIP_X11_GUI) || defined(_WIN32)
+ #if defined(CHIPDIP_X11_GUI) || defined(_WIN32) || defined(CHIPDIP_COCOA_GUI)
 void CLAP_ABI guiDestroy(const clap_plugin_t* p);
 #endif
 void CLAP_ABI destroy(const clap_plugin_t* p){
-#if defined(CHIPDIP_X11_GUI) || defined(_WIN32)
+#if defined(CHIPDIP_X11_GUI) || defined(_WIN32) || defined(CHIPDIP_COCOA_GUI)
  guiDestroy(p);
 #endif
  delete &s(p);}
@@ -156,7 +167,7 @@ clap_process_status CLAP_ABI process(const clap_plugin_t* p,const clap_process_t
  out.constant_mask=0;return ok?CLAP_PROCESS_CONTINUE:CLAP_PROCESS_ERROR;
 }
 
-#if defined(CHIPDIP_X11_GUI) || defined(_WIN32)
+#if defined(CHIPDIP_X11_GUI) || defined(_WIN32) || defined(CHIPDIP_COCOA_GUI)
 using namespace chipdip::ui;
 const Control* control(clap_id id){for(const auto& q:generated::canvas.controls)if(q.id==id)return &q;return nullptr;}
 void requestEdit(Instance& x){auto* h=static_cast<const clap_host_params_t*>(x.host->get_extension(x.host,CLAP_EXT_PARAMS));if(h&&h->request_flush)h->request_flush(x.host);}
@@ -258,8 +269,43 @@ const clap_plugin_gui_t gui={guiSupported,preferred,guiCreate,guiDestroy,
  [](const clap_plugin_t*,uint32_t w,uint32_t h)->bool{return w==uint32_t(generated::canvas.width)&&h==uint32_t(generated::canvas.height);},
  guiParent,[](const clap_plugin_t*,const clap_window_t*)->bool{return false;},[](const clap_plugin_t*,const char*){},guiShow,guiHide};
 #endif
+#ifdef CHIPDIP_COCOA_GUI
+}
+@implementation CHIPDIPClapView
+- (BOOL)isFlipped{return YES;}
+- (void)drawRect:(NSRect)dirty {
+ if(!self.instance)return;auto& x=*static_cast<Instance*>(self.instance);Adapter a{x};
+ auto color=[](unsigned v){return [NSColor colorWithSRGBRed:((v>>16)&255)/255.0 green:((v>>8)&255)/255.0 blue:(v&255)/255.0 alpha:1];};
+ [color(generated::canvas.background) setFill];NSRectFill(self.bounds);
+ for(const auto& q:generated::canvas.controls){[color(generated::canvas.accent) set];double v=a.read(q.id);
+ NSBezierPath* line=[NSBezierPath bezierPath];[line setLineWidth:2];
+ if(q.kind==Kind::knob){[[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(q.x+24,q.y+12,48,48)] stroke];auto l=knobIndicator(q,v);[line moveToPoint:NSMakePoint(l.start.x,l.start.y)];[line lineToPoint:NSMakePoint(l.end.x,l.end.y)];}
+ else{[line moveToPoint:NSMakePoint(q.x+48,q.y+12)];[line lineToPoint:NSMakePoint(q.x+48,q.y+55)];NSRectFill(NSMakeRect(q.x+38,sliderThumbY(q,v)-3,20,6));}[line stroke];
+ NSString* label=[[[NSString alloc] initWithBytes:q.label.data() length:q.label.size() encoding:NSUTF8StringEncoding] autorelease];[label drawAtPoint:NSMakePoint(q.x+4,q.y+65) withAttributes:@{NSForegroundColorAttributeName:NSColor.whiteColor}];
+ }
+}
+- (void)mouseDown:(NSEvent*)e{if(!self.instance)return;auto& x=*static_cast<Instance*>(self.instance);Adapter a{x};auto p=[self convertPoint:e.locationInWindow fromView:nil];x.surface.down(a,{p.x,p.y});[self setNeedsDisplay:YES];}
+- (void)mouseDragged:(NSEvent*)e{if(!self.instance)return;auto& x=*static_cast<Instance*>(self.instance);Adapter a{x};auto p=[self convertPoint:e.locationInWindow fromView:nil];x.surface.move(a,{p.x,p.y});[self setNeedsDisplay:YES];}
+- (void)mouseUp:(NSEvent*)e{if(!self.instance)return;auto& x=*static_cast<Instance*>(self.instance);Adapter a{x};x.surface.up(a);[self setNeedsDisplay:YES];}
+@end
+namespace {
+bool CLAP_ABI guiSupported(const clap_plugin_t*,const char* api,bool floating){return generated::canvas.enabled&&!floating&&api&&!std::strcmp(api,CLAP_WINDOW_API_COCOA);}
+bool CLAP_ABI preferred(const clap_plugin_t* p,const char** api,bool* floating){if(!api||!floating||!guiSupported(p,CLAP_WINDOW_API_COCOA,false))return false;*api=CLAP_WINDOW_API_COCOA;*floating=false;return true;}
+bool CLAP_ABI guiCreate(const clap_plugin_t* p,const char* api,bool floating){auto& x=s(p);if(x.view||!guiSupported(p,api,floating)||!x.host->get_extension)return false;auto* h=static_cast<const clap_host_params_t*>(x.host->get_extension(x.host,CLAP_EXT_PARAMS));if(!h||!h->request_flush)return false;x.view=[[CHIPDIPClapView alloc] initWithFrame:NSMakeRect(0,0,generated::canvas.width,generated::canvas.height)];x.view.instance=&x;[x.view setHidden:YES];return x.view!=nil;}
+void CLAP_ABI guiDestroy(const clap_plugin_t* p){auto& x=s(p);if(!x.view)return;Adapter a{x};x.surface.cancel(a);x.view.instance=nullptr;[x.view removeFromSuperview];[x.view release];x.view=nil;}
+bool CLAP_ABI guiSize(const clap_plugin_t*,uint32_t* w,uint32_t* h){if(!w||!h||!generated::canvas.enabled)return false;*w=generated::canvas.width;*h=generated::canvas.height;return true;}
+bool CLAP_ABI guiParent(const clap_plugin_t* p,const clap_window_t* parent){auto& x=s(p);if(!x.view||x.view.superview||!parent||!parent->api||std::strcmp(parent->api,CLAP_WINDOW_API_COCOA)||!parent->cocoa)return false;[(NSView*)parent->cocoa addSubview:x.view];return true;}
+bool CLAP_ABI guiShow(const clap_plugin_t* p){auto& x=s(p);if(!x.view||!x.view.superview)return false;[x.view setHidden:NO];[x.view setNeedsDisplay:YES];return true;}
+bool CLAP_ABI guiHide(const clap_plugin_t* p){auto& x=s(p);if(!x.view)return false;Adapter a{x};x.surface.cancel(a);[x.view setHidden:YES];return true;}
+const clap_plugin_gui_t gui={guiSupported,preferred,guiCreate,guiDestroy,
+ [](const clap_plugin_t*,double scale)->bool{return scale==1.;},guiSize,
+ [](const clap_plugin_t*)->bool{return false;},[](const clap_plugin_t*,clap_gui_resize_hints_t*)->bool{return false;},
+ [](const clap_plugin_t*,uint32_t*,uint32_t*)->bool{return false;},
+ [](const clap_plugin_t*,uint32_t w,uint32_t h)->bool{return w==uint32_t(generated::canvas.width)&&h==uint32_t(generated::canvas.height);},
+ guiParent,[](const clap_plugin_t*,const clap_window_t*)->bool{return false;},[](const clap_plugin_t*,const char*){},guiShow,guiHide};
+#endif
 const void* CLAP_ABI extension(const clap_plugin_t*,const char* id){if(!id)return nullptr;
-#if defined(CHIPDIP_X11_GUI) || defined(_WIN32)
+#if defined(CHIPDIP_X11_GUI) || defined(_WIN32) || defined(CHIPDIP_COCOA_GUI)
  if(generated::canvas.enabled&&!std::strcmp(id,CLAP_EXT_GUI))return &gui;
 #endif
 #ifdef CHIPDIP_X11_GUI
