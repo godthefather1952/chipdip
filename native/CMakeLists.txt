@@ -47,4 +47,31 @@ if(CHIPDIP_CLAP_HOST_TESTS)
   add_test(NAME native_clap_fixture_host
     COMMAND "${CHIPDIP_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/host-tests/verify.cjs" "$<TARGET_FILE:chipdip-clap-worker>")
   set_tests_properties(native_clap_fixture_host PROPERTIES TIMEOUT 45)
+
+  # Export a repository-owned project through the same source generator offered by the CLI.
+  set(export_source "${CMAKE_CURRENT_BINARY_DIR}/generated-export-source")
+  file(REMOVE_RECURSE "${export_source}")
+  execute_process(COMMAND "${CHIPDIP_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/../packages/export-engine/clap.cjs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/export/project.json" com.chipdip.export.gainchain "${export_source}"
+    RESULT_VARIABLE export_result)
+  if(NOT export_result EQUAL 0)
+    message(FATAL_ERROR "CLAP export generator failed")
+  endif()
+  set(CHIPDIP_CLAP_INCLUDE_DIR "${chipdip_clap_SOURCE_DIR}/include")
+  set(CHIPDIP_CLAP_LICENSE "${chipdip_clap_SOURCE_DIR}/LICENSE")
+  add_subdirectory("${export_source}" "${CMAKE_CURRENT_BINARY_DIR}/generated-export-build")
+  add_executable(chipdip-export-verify export/verify.cpp)
+  set_target_properties(chipdip-export-verify PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/host-tests/$<CONFIG>")
+  foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
+    set_target_properties(chipdip-export-verify PROPERTIES RUNTIME_OUTPUT_DIRECTORY_${config} "${CMAKE_BINARY_DIR}/host-tests/$<CONFIG>")
+  endforeach()
+  file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>/export_path.hpp"
+    CONTENT "#pragma once\n#define CHIPDIP_EXPORT_PATH R\"export($<TARGET_FILE:chipdip-generated-clap>)export\"\n")
+  target_include_directories(chipdip-export-verify PRIVATE "${chipdip_clap_SOURCE_DIR}/include" "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>")
+  if(CMAKE_DL_LIBS)
+    target_link_libraries(chipdip-export-verify PRIVATE ${CMAKE_DL_LIBS})
+  endif()
+  add_dependencies(chipdip-export-verify chipdip-generated-clap)
+  add_test(NAME native_generated_clap_export COMMAND chipdip-export-verify)
+  set_tests_properties(native_generated_clap_export PROPERTIES TIMEOUT 20)
 endif()

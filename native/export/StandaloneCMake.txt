@@ -1,0 +1,30 @@
+cmake_minimum_required(VERSION 3.20)
+project(chipdip_generated_clap LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CHIPDIP_CLAP_INCLUDE_DIR)
+  include(FetchContent)
+  FetchContent_Declare(export_clap
+    GIT_REPOSITORY https://github.com/free-audio/clap.git
+    GIT_TAG 195b42a004144fab0b3cf95e9c067187d15365b7
+    GIT_SHALLOW FALSE
+    SOURCE_SUBDIR chipdip-headers-only)
+  FetchContent_MakeAvailable(export_clap)
+  set(CHIPDIP_CLAP_INCLUDE_DIR "${export_clap_SOURCE_DIR}/include")
+  set(CHIPDIP_CLAP_LICENSE "${export_clap_SOURCE_DIR}/LICENSE")
+endif()
+add_library(chipdip-generated-clap MODULE plugin.cpp)
+target_include_directories(chipdip-generated-clap PRIVATE "${CHIPDIP_CLAP_INCLUDE_DIR}")
+set_target_properties(chipdip-generated-clap PROPERTIES PREFIX "" SUFFIX ".clap" CXX_VISIBILITY_PRESET hidden
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/artifact/$<CONFIG>"
+  LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/artifact/$<CONFIG>"
+  ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/artifact/$<CONFIG>")
+if(APPLE)
+  # CLAP on macOS is a bundle rather than a bare dynamic library.
+  set_target_properties(chipdip-generated-clap PROPERTIES BUNDLE TRUE BUNDLE_EXTENSION clap)
+endif()
+if(NOT EXISTS "${CHIPDIP_CLAP_LICENSE}")
+  message(FATAL_ERROR "Pinned CLAP SDK license required")
+endif()
+add_custom_command(TARGET chipdip-generated-clap POST_BUILD
+ COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CHIPDIP_CLAP_LICENSE}" "$<TARGET_FILE_DIR:chipdip-generated-clap>/CLAP-LICENSE.txt")

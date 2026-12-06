@@ -1,0 +1,50 @@
+'use strict';
+// Source-only generator. Validated data enters a fixed native template, never AI code.
+const {validate}=require('../project-engine/project.cjs');
+const {createHash}=require('node:crypto'),fs=require('node:fs/promises'),path=require('node:path');
+const ROOT=path.resolve(__dirname,'../..');
+const cppString=s=>'"'+Array.from(Buffer.from(s,'utf8'),b=>'\\'+b.toString(8).padStart(3,'0')).join('')+'"';
+function plan(project,identity){
+ const p=validate(project);
+ if(!p.modules.length||p.modules.some(m=>m.kind!=='gain'))throw Error('Initial CLAP export supports one or more gain stages only');
+ if(typeof identity!=='string'||!/^com\.[a-z0-9]+(?:[.-][a-z0-9]+)+$/.test(identity)||identity.length>120)throw Error('Provide an explicit reverse-DNS plugin identity');
+ if(/[\x00-\x1f\x7f]/.test(p.name)||Buffer.byteLength(p.name)>120)throw Error('Invalid plugin display name');
+ const used=new Set(),params=p.modules.map((m,i)=>{
+  const id=createHash('sha256').update(m.id).digest().readUInt32LE(0);
+  if(id===0xffffffff||used.has(id))throw Error('Parameter ID collision');
+  used.add(id);
+  return {id,defaultValue:m.value,name:'Gain '+(i+1)+' (dB)',moduleId:m.id};
+ });
+ return {identity,project:p,params};
+}
+function header(p){
+ return '#pragma once\n#include <array>\n#include <cstdint>\nnamespace generated {\n'+
+ 'inline constexpr char identity[]='+cppString(p.identity)+';\n'+
+ 'inline constexpr char name[]='+cppString(p.project.name)+';\n'+
+ 'struct Parameter { std::uint32_t id; double initial; const char* name; };\n'+
+ 'inline constexpr std::array<Parameter,'+p.params.length+'> params{{\n'+
+ p.params.map(x=>'{'+x.id+'u,'+String(x.defaultValue)+','+cppString(x.name)+'}').join(',\n')+
+ '\n}};\n}\n';
+}
+async function exportSource(project,identity,out){
+ const p=plan(project,identity);
+ const folder=path.resolve(out);
+ // Refuse existing directories; never overwrite user data or accept arbitrary template paths.
+ await fs.mkdir(folder,{recursive:false,mode:0o700});
+ try{
+  for(const [src,dest] of [['native/export/clap_plugin.cpp','plugin.cpp'],['native/src/dsp.hpp','dsp.hpp'],['native/export/StandaloneCMake.txt','CMakeLists.txt']])
+   await fs.copyFile(path.join(ROOT,src),path.join(folder,dest),require('node:fs').constants.COPYFILE_EXCL);
+  await fs.writeFile(path.join(folder,'generated_project.hpp'),header(p),{flag:'wx'});
+  await fs.writeFile(path.join(folder,'manifest.json'),JSON.stringify({format:'clap',schema:1,identity:p.identity,project:p.project,params:p.params,limitations:['gain-only','stereo float32/float64','no custom native GUI','unsigned development build']},null,2),{flag:'wx'});
+  await fs.writeFile(path.join(folder,'README.md'),'# Generated CHIPDIP CLAP source\nBuild: cmake -S . -B build && cmake --build build --config Release\nUses C++20 and pinned CLAP headers; no CHIPDIP app, Node, or AI runtime is required by the compiled plugin. Include the CLAP SDK MIT notice when distributing. This is an unsigned development export; native DAW acceptance is pending.\n',{flag:'wx'});
+  return p;
+ }catch(e){await fs.rm(folder,{recursive:true,force:true});throw e;}
+}
+module.exports={plan,header,exportSource};
+if(require.main===module){
+ (async()=>{const [input,identity,out,...extra]=process.argv.slice(2);if(!input||!identity||!out||extra.length)throw Error('Usage: node packages/export-engine/clap.cjs project.json com.vendor.plugin new-directory');
+ const fd=await fs.open(input,'r');let raw;
+ try{const st=await fd.stat();if(!st.isFile()||st.size>1e6)throw Error('Project too large or not a regular file');const b=Buffer.alloc(st.size);let at=0;while(at<b.length){const r=await fd.read(b,at,b.length-at,at);if(!r.bytesRead)throw Error('Project changed');at+=r.bytesRead;}const x=Buffer.alloc(1);if((await fd.read(x,0,1,at)).bytesRead)throw Error('Project changed');raw=b.toString('utf8');}finally{await fd.close();}
+ await exportSource(JSON.parse(raw),identity,out);console.log('CLAP source generated (not compiled): '+identity);
+ })().catch(e=>{console.error(e.message);process.exitCode=1;});
+}

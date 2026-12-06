@@ -43,3 +43,6 @@ Commit d1cd7de passed Windows/macOS/Linux and both live AI paths (47618114002, 4
 
 ## Desktop interaction acceptance gate
 Following verified Alpha 4 regression and AI tests, use the Virtual QA Lab to test the running Linux Electron designer with synthetic projects and native measured output. Require the report and screenshots before claiming interaction acceptance; OS file chooser interaction, other desktop platforms and DAWs remain separate gates. Native plugin export is the next implementation track after this gate.
+
+## Verified Linux designer and native export slice
+3e39042 passed actual Electron designer interaction under Virtual QA Lab (47620418174), with all three regression jobs green (47620418195). Start native export with gain-only CLAP source generation, fixed template, stable parameter IDs, explicit identity, state and independent host validation. This does not waive the broader iPlug2, VST3, AU, native GUI, advanced DSP or actual DAW requirements. Windows/macOS desktop interaction remains pending.

@@ -1,0 +1,116 @@
+// Fixed generator template. All user content is represented by generated constants.
+#include <clap/clap.h>
+#include "generated_project.hpp"
+#include "dsp.hpp"
+#include <array>
+#include <atomic>
+#include <bit>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <new>
+
+namespace {
+constexpr auto N=generated::params.size();
+static_assert(N>=1&&N<=16);
+static_assert(std::atomic<double>::is_always_lock_free);
+const char* const features[]={CLAP_PLUGIN_FEATURE_AUDIO_EFFECT,CLAP_PLUGIN_FEATURE_STEREO,nullptr};
+const clap_plugin_descriptor_t desc={CLAP_VERSION,generated::identity,generated::name,"CHIPDIP","","","","0.1","Generated gain chain",features};
+struct Instance{
+ clap_plugin_t api{};
+ const clap_host_t* host=nullptr;
+ std::array<std::atomic<double>,N> values{};
+ bool active=false,processing=false;
+ uint32_t maxFrames=0;
+ Instance(){for(size_t i=0;i<N;++i)values[i].store(generated::params[i].initial,std::memory_order_relaxed);}
+};
+Instance& s(const clap_plugin_t* p){return *static_cast<Instance*>(p->plugin_data);}
+size_t index(clap_id id){for(size_t i=0;i<N;++i)if(generated::params[i].id==id)return i;return N;}
+bool valid(double v){return std::isfinite(v)&&v>=-36&&v<=12;}
+void event(Instance& x,const clap_event_header_t* h){
+ if(!h||h->space_id!=CLAP_CORE_EVENT_SPACE_ID||h->type!=CLAP_EVENT_PARAM_VALUE||h->size<sizeof(clap_event_param_value_t))return;
+ const auto& e=*reinterpret_cast<const clap_event_param_value_t*>(h);const auto i=index(e.param_id);
+ if(i<N&&e.note_id==-1&&e.port_index==-1&&e.channel==-1&&e.key==-1&&valid(e.value))x.values[i].store(e.value,std::memory_order_relaxed);
+}
+uint32_t CLAP_ABI portCount(const clap_plugin_t*,bool){return 1;}
+bool CLAP_ABI portInfo(const clap_plugin_t*,uint32_t i,bool input,clap_audio_port_info_t* p){
+ if(i||!p)return false;*p={};p->id=input?0:1;p->flags=CLAP_AUDIO_PORT_IS_MAIN|CLAP_AUDIO_PORT_SUPPORTS_64BITS|CLAP_AUDIO_PORT_REQUIRES_COMMON_SAMPLE_SIZE;
+ p->channel_count=2;p->port_type=CLAP_PORT_STEREO;p->in_place_pair=input?1:0;std::snprintf(p->name,sizeof(p->name),"%s",input?"Stereo In":"Stereo Out");return true;
+}
+const clap_plugin_audio_ports_t ports={portCount,portInfo};
+uint32_t CLAP_ABI paramCount(const clap_plugin_t*){return static_cast<uint32_t>(N);}
+bool CLAP_ABI paramInfo(const clap_plugin_t*,uint32_t i,clap_param_info_t* info){
+ if(i>=N||!info)return false;*info={};info->id=generated::params[i].id;info->flags=CLAP_PARAM_IS_AUTOMATABLE;
+ std::snprintf(info->name,sizeof(info->name),"%s",generated::params[i].name);
+ info->min_value=-36;info->max_value=12;info->default_value=generated::params[i].initial;return true;
+}
+bool CLAP_ABI getValue(const clap_plugin_t* p,clap_id id,double* v){auto i=index(id);if(i==N||!v)return false;*v=s(p).values[i].load(std::memory_order_relaxed);return true;}
+bool CLAP_ABI valueText(const clap_plugin_t*,clap_id id,double v,char* out,uint32_t n){if(index(id)==N||!valid(v)||!out||!n)return false;int r=std::snprintf(out,n,"%.2f dB",v);return r>=0&&static_cast<uint32_t>(r)<n;}
+bool CLAP_ABI textValue(const clap_plugin_t*,clap_id id,const char* text,double* v){
+ if(index(id)==N||!text||!v)return false;double x;int consumed=0;
+ if(std::sscanf(text," %lf %n",&x,&consumed)!=1||!valid(x))return false;
+ if(text[consumed]&&std::strcmp(text+consumed,"dB"))return false;*v=x;return true;
+}
+void CLAP_ABI flush(const clap_plugin_t* p,const clap_input_events_t* in,const clap_output_events_t*){if(in)for(uint32_t i=0;i<in->size(in);++i)event(s(p),in->get(in,i));}
+const clap_plugin_params_t params={paramCount,paramInfo,getValue,valueText,textValue,flush};
+// Stable portable state: magic, per-parameter ID and IEEE754 little-endian value.
+constexpr size_t stateBytes=8+N*12;
+using State=std::array<uint8_t,stateBytes>;
+void put(State& b,size_t offset,uint64_t v,size_t count){for(size_t i=0;i<count;++i)b[offset+i]=static_cast<uint8_t>(v>>(8*i));}
+uint64_t take(const State& b,size_t offset,size_t count){uint64_t v=0;for(size_t i=0;i<count;++i)v|=uint64_t(b[offset+i])<<(8*i);return v;}
+bool CLAP_ABI save(const clap_plugin_t* p,const clap_ostream_t* stream){
+ if(!stream||!stream->write)return false;State b{};put(b,0,0x31504443,4);put(b,4,N,4);
+ for(size_t i=0;i<N;++i){put(b,8+12*i,generated::params[i].id,4);put(b,12+12*i,std::bit_cast<uint64_t>(s(p).values[i].load(std::memory_order_relaxed)),8);}
+ size_t at=0;while(at<b.size()){auto n=stream->write(stream,b.data()+at,b.size()-at);if(n<=0||static_cast<uint64_t>(n)>b.size()-at)return false;at+=static_cast<size_t>(n);}return true;
+}
+bool CLAP_ABI load(const clap_plugin_t* p,const clap_istream_t* stream){
+ if(!stream||!stream->read)return false;State b{};size_t at=0;
+ while(at<b.size()){auto n=stream->read(stream,b.data()+at,b.size()-at);if(n<=0||static_cast<uint64_t>(n)>b.size()-at)return false;at+=static_cast<size_t>(n);}
+ if(take(b,0,4)!=0x31504443||take(b,4,4)!=N)return false;
+ std::array<double,N> values{};
+ for(size_t i=0;i<N;++i){if(take(b,8+12*i,4)!=generated::params[i].id)return false;values[i]=std::bit_cast<double>(take(b,12+12*i,8));if(!valid(values[i]))return false;}
+ auto& x=s(p);for(size_t i=0;i<N;++i)x.values[i].store(values[i],std::memory_order_relaxed);
+ if(x.host&&x.host->get_extension){const auto* hp=static_cast<const clap_host_params_t*>(x.host->get_extension(x.host,CLAP_EXT_PARAMS));if(hp&&hp->rescan)hp->rescan(x.host,CLAP_PARAM_RESCAN_VALUES);}
+ return true;
+}
+const clap_plugin_state_t state={save,load};
+bool CLAP_ABI init(const clap_plugin_t*){return true;}
+void CLAP_ABI destroy(const clap_plugin_t* p){delete &s(p);}
+bool CLAP_ABI activate(const clap_plugin_t* p,double sr,uint32_t min,uint32_t max){auto& x=s(p);if(x.active||!std::isfinite(sr)||sr<8000||sr>192000||!min||min>max)return false;x.maxFrames=max;x.active=true;return true;}
+void CLAP_ABI deactivate(const clap_plugin_t* p){s(p).active=false;}
+bool CLAP_ABI start(const clap_plugin_t* p){auto& x=s(p);if(!x.active||x.processing)return false;x.processing=true;return true;}
+void CLAP_ABI stop(const clap_plugin_t* p){s(p).processing=false;}
+void CLAP_ABI reset(const clap_plugin_t*){}
+double coefficient(const Instance& x){double k=1;for(const auto& v:x.values)k*=chipdip::linear(v.load(std::memory_order_relaxed));return k;}
+template<class T>bool run(Instance& x,const clap_process_t* p,T** in,T** out){
+ if(!in||!out||!in[0]||!in[1]||!out[0]||!out[1])return false;
+ double k=coefficient(x);uint32_t next=0,count=p->in_events?p->in_events->size(p->in_events):0;
+ for(uint32_t i=0;i<p->frames_count;++i){
+  bool changed=false;
+  while(next<count){const auto* h=p->in_events->get(p->in_events,next);if(h&&h->time>i)break;event(x,h);++next;changed=true;}
+  if(changed)k=coefficient(x);
+  const double l=in[0][i],r=in[1][i];out[0][i]=static_cast<T>(l*k);out[1][i]=static_cast<T>(r*k);
+ }
+ return true;
+}
+clap_process_status CLAP_ABI process(const clap_plugin_t* p,const clap_process_t* v){
+ auto& x=s(p);if(!x.processing||!v||v->frames_count>x.maxFrames||v->audio_inputs_count!=1||v->audio_outputs_count!=1||!v->audio_inputs||!v->audio_outputs)return CLAP_PROCESS_ERROR;
+ const auto& in=v->audio_inputs[0];auto& out=v->audio_outputs[0];if(in.channel_count!=2||out.channel_count!=2)return CLAP_PROCESS_ERROR;
+ const bool ok=in.data32&&out.data32?run(x,v,in.data32,out.data32):in.data64&&out.data64?run(x,v,in.data64,out.data64):false;
+ out.constant_mask=0;return ok?CLAP_PROCESS_CONTINUE:CLAP_PROCESS_ERROR;
+}
+const void* CLAP_ABI extension(const clap_plugin_t*,const char* id){if(!id)return nullptr;if(!std::strcmp(id,CLAP_EXT_AUDIO_PORTS))return &ports;if(!std::strcmp(id,CLAP_EXT_PARAMS))return &params;if(!std::strcmp(id,CLAP_EXT_STATE))return &state;return nullptr;}
+void CLAP_ABI mainThread(const clap_plugin_t*){}
+uint32_t CLAP_ABI count(const clap_plugin_factory_t*){return 1;}
+const clap_plugin_descriptor_t* CLAP_ABI describe(const clap_plugin_factory_t*,uint32_t i){return i==0?&desc:nullptr;}
+const clap_plugin_t* CLAP_ABI create(const clap_plugin_factory_t*,const clap_host_t* host,const char* id){
+ if(!host||!clap_version_is_compatible(host->clap_version)||!id||std::strcmp(id,generated::identity))return nullptr;
+ auto* x=new(std::nothrow) Instance;if(!x)return nullptr;x->host=host;x->api={&desc,x,init,destroy,activate,deactivate,start,stop,reset,process,extension,mainThread};return &x->api;
+}
+const clap_plugin_factory_t factory={count,describe,create};
+bool CLAP_ABI entryInit(const char*){return true;}
+void CLAP_ABI entryDeinit(){}
+const void* CLAP_ABI getFactory(const char* id){return id&&!std::strcmp(id,CLAP_PLUGIN_FACTORY_ID)?&factory:nullptr;}
+}
+extern "C" CLAP_EXPORT const clap_plugin_entry_t clap_entry={CLAP_VERSION,entryInit,entryDeinit,getFactory};
