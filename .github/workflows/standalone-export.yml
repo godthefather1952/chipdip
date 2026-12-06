@@ -1,7 +1,7 @@
 name: CHIPDIP standalone export
 on:
   push:
-    branches: ['track/standalone-export', 'track/standalone-device-io', 'track/standalone-gui', 'track/standalone-integration', develop]
+    branches: ['track/standalone-export', 'track/standalone-device-io', 'track/standalone-gui', 'track/standalone-integration', 'track/standalone-window', develop]
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,6 +19,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev xvfb xauth
       - name: Generate independent source
         run: node -e "require('./packages/export-engine/standalone.cjs').exportSource(require('./native/export/layout.json'),'com.chipdip.standalone.test','standalone-source').catch(e=>{console.error(e);process.exitCode=1})"
       - run: cmake -S standalone-source -B standalone-build -DCMAKE_BUILD_TYPE=Release -DCHIPDIP_PHYSICAL_AUDIO=ON
@@ -29,6 +31,7 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then binary=standalone-build/Release/chipdip-standalone.exe; else binary=standalone-build/chipdip-standalone; fi
           "$binary" --self-test
           "$binary" --session-test
+          if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a "$binary" --gui-test; fi
           "$binary" --list-devices
           "$binary" --loopback-test null-loopback
           if "$binary" --loopback-test invalid-device; then exit 1; fi
