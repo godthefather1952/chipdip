@@ -5,7 +5,7 @@ on:
     paths:
       - 'native/export/**'
       - 'packages/export-engine/clap.cjs'
-      - '.github/workflows/clap-linux-editor.yml'
+      - '.github/workflows/clap-*-editor.yml'
   workflow_dispatch:
 permissions:
   contents: read
