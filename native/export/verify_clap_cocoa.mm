@@ -35,7 +35,7 @@ static double render(const clap_plugin_t* p){
  double sum=0;for(uint32_t i=0;i<n;++i){CHECK(std::isfinite(ol[i])&&std::isfinite(orr[i]));sum+=ol[i]*ol[i];}
  return std::sqrt(sum/n);
 }
-int main(int argc,char** argv){ @autoreleasepool { [NSApplication sharedApplication];
+int main(int argc,char** argv){ @autoreleasepool { [NSApplication sharedApplication]; std::setbuf(stdout,nullptr); std::puts("Cocoa initialized");
  CHECK(argc==2);auto* lib=dlopen(argv[1],RTLD_NOW|RTLD_LOCAL);CHECK(lib);
  auto* entry=static_cast<const clap_plugin_entry_t*>(dlsym(lib,"clap_entry"));CHECK(entry&&entry->init(argv[1]));
  auto* factory=static_cast<const clap_plugin_factory_t*>(entry->get_factory(CLAP_PLUGIN_FACTORY_ID));CHECK(factory);
@@ -56,6 +56,6 @@ int main(int argc,char** argv){ @autoreleasepool { [NSApplication sharedApplicat
  CHECK(events.size()>=3&&events.front()==CLAP_EVENT_PARAM_GESTURE_BEGIN&&events.back()==CLAP_EVENT_PARAM_GESTURE_END);
  double after=0;CHECK(params->get_value(p,info.id,&after)&&after!=before&&std::abs(after-value)<1e-9);
  const double rmsAfter=render(p);CHECK(rmsAfter>rmsBefore*1.1);const double measuredDb=20*std::log10(rmsAfter/rmsBefore);CHECK(std::abs(measuredDb-(after-before))<0.1);std::printf("Audio RMS before=%.8f after=%.8f measured change=%.3f dB expected=%.3f dB\n",rmsBefore,rmsAfter,measuredDb,after-before);
- CHECK(gui->hide(p));gui->destroy(p);CHECK(parent.subviews.count==0);p->destroy(p);[window close];[window release];entry->deinit();dlclose(lib);std::puts("PASS: Cocoa embedding, gestures, parameter update and cleanup");
+ std::puts("Beginning editor cleanup"); CHECK(gui->hide(p));gui->destroy(p);CHECK(parent.subviews.count==0);p->destroy(p);[window close];[window release];entry->deinit();/* Cocoa registers Objective-C classes for process lifetime; keep bundle loaded until process exit. */ std::puts("PASS: Cocoa embedding, gestures, parameter update and cleanup");
 }
 }
