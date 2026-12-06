@@ -1,3 +1,8 @@
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#endif
 #include "generated_project.hpp"
 #include "dsp.hpp"
 #include "standalone_audio.hpp"
@@ -6,6 +11,9 @@
 #include "standalone_session.hpp"
 #ifdef CHIPDIP_STANDALONE_X11
 #include "standalone_window_x11.hpp"
+#endif
+#ifdef CHIPDIP_STANDALONE_WIN32
+#include "standalone_window_win32.hpp"
 #endif
 #endif
 #include <iostream>
@@ -40,6 +48,10 @@ static int wav(const char* src,const char* dst){
 }
 
 int main(int argc,char** argv){
+#ifdef CHIPDIP_STANDALONE_WIN32
+ if(argc==1||(argc==2&&std::string_view(argv[1])=="--gui"))return standalone::windowWin32(false);
+ if(argc==2&&std::string_view(argv[1])=="--gui-test")return standalone::windowWin32(true);
+#endif
 #ifdef CHIPDIP_STANDALONE_X11
  if(argc==1||(argc==2&&std::string_view(argv[1])=="--gui"))return standalone::windowX11(false);
  if(argc==2&&std::string_view(argv[1])=="--gui-test")return standalone::windowX11(true);

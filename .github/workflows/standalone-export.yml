@@ -1,7 +1,7 @@
 name: CHIPDIP standalone export
 on:
   push:
-    branches: ['track/standalone-export', 'track/standalone-device-io', 'track/standalone-gui', 'track/standalone-integration', 'track/standalone-window', 'track/standalone-window-integration', develop]
+    branches: ['track/standalone-export', 'track/standalone-device-io', 'track/standalone-gui', 'track/standalone-integration', 'track/standalone-window', 'track/standalone-window-integration', 'track/standalone-win32', develop]
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,6 +32,7 @@ jobs:
           "$binary" --self-test
           "$binary" --session-test
           if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a "$binary" --gui-test; fi
+          if [[ "$RUNNER_OS" == Windows ]]; then "$binary" --gui-test; fi
           "$binary" --list-devices
           "$binary" --loopback-test null-loopback
           if "$binary" --loopback-test invalid-device; then exit 1; fi
