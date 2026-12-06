@@ -11,6 +11,10 @@
 #include <cstdio>
 #include <cstring>
 #include <new>
+#ifdef CHIPDIP_X11_GUI
+#include <X11/Xlib.h>
+#include "generated_layout.hpp"
+#endif
 
 namespace {
 constexpr auto N=generated::params.size();
@@ -24,6 +28,11 @@ struct Instance{
  const clap_host_t* host=nullptr;
  std::array<std::atomic<double>,N> values{};
  std::array<std::vector<chipdip::Stage>,2> chains;
+#ifdef CHIPDIP_X11_GUI
+ Display* display=nullptr; Window window=0; GC gc=nullptr;
+ clap_id timer=CLAP_INVALID_ID;
+ chipdip::ui::Surface surface{generated::canvas};
+#endif
  bool active=false,processing=false;
  uint32_t maxFrames=0;
  Instance(){for(size_t i=0;i<N;++i)values[i].store(generated::params[i].initial,std::memory_order_relaxed);}
@@ -95,7 +104,14 @@ bool CLAP_ABI load(const clap_plugin_t* p,const clap_istream_t* stream){
 }
 const clap_plugin_state_t state={save,load};
 bool CLAP_ABI init(const clap_plugin_t*){return true;}
-void CLAP_ABI destroy(const clap_plugin_t* p){delete &s(p);}
+ #ifdef CHIPDIP_X11_GUI
+void CLAP_ABI guiDestroy(const clap_plugin_t* p);
+#endif
+void CLAP_ABI destroy(const clap_plugin_t* p){
+#ifdef CHIPDIP_X11_GUI
+ guiDestroy(p);
+#endif
+ delete &s(p);}
 bool CLAP_ABI activate(const clap_plugin_t* p,double sr,uint32_t min,uint32_t max){
  auto& x=s(p);if(x.active||!std::isfinite(sr)||sr<8000||sr>192000||!min||min>max)return false;
  for(const auto& q:generated::params)if((!std::strcmp(q.kind,"lowpass")||!std::strcmp(q.kind,"highpass"))&&q.max>=sr/2)return false;
@@ -129,7 +145,76 @@ clap_process_status CLAP_ABI process(const clap_plugin_t* p,const clap_process_t
  const bool ok=in.data32&&out.data32?run(x,v,in.data32,out.data32):in.data64&&out.data64?run(x,v,in.data64,out.data64):false;
  out.constant_mask=0;return ok?CLAP_PROCESS_CONTINUE:CLAP_PROCESS_ERROR;
 }
-const void* CLAP_ABI extension(const clap_plugin_t*,const char* id){if(!id)return nullptr;if(!std::strcmp(id,CLAP_EXT_AUDIO_PORTS))return &ports;if(!std::strcmp(id,CLAP_EXT_PARAMS))return &params;if(!std::strcmp(id,CLAP_EXT_STATE))return &state;return nullptr;}
+
+#ifdef CHIPDIP_X11_GUI
+using namespace chipdip::ui;
+const Control* control(clap_id id){for(const auto& q:generated::canvas.controls)if(q.id==id)return &q;return nullptr;}
+void requestEdit(Instance& x){auto* h=static_cast<const clap_host_params_t*>(x.host->get_extension(x.host,CLAP_EXT_PARAMS));if(h&&h->request_flush)h->request_flush(x.host);}
+struct Adapter{
+ Instance& x;
+ bool begin(clap_id id){if(!x.edits.begin(id))return false;requestEdit(x);return true;}
+ double read(clap_id id){auto* q=control(id);auto i=index(id);return q&&i<N?normalized(*q,x.values[i].load(std::memory_order_relaxed)):0;}
+ void perform(clap_id id,double v){auto* q=control(id);if(q&&x.edits.value(id,physical(*q,v)))requestEdit(x);}
+ void end(clap_id id){if(x.edits.end(id))requestEdit(x);}
+};
+void paint(Instance& x){
+ if(!x.window)return;auto* d=x.display;auto w=x.window;auto g=x.gc;Adapter a{x};
+ XSetForeground(d,g,generated::canvas.background);XFillRectangle(d,w,g,0,0,generated::canvas.width,generated::canvas.height);
+ for(const auto& q:generated::canvas.controls){
+  XSetForeground(d,g,generated::canvas.accent);double v=a.read(q.id);
+  if(q.kind==Kind::knob){XDrawArc(d,w,g,q.x+24,q.y+12,48,48,0,360*64);auto l=knobIndicator(q,v);XDrawLine(d,w,g,l.start.x,l.start.y,l.end.x,l.end.y);}
+  else{XDrawLine(d,w,g,q.x+48,q.y+12,q.x+48,q.y+55);XFillRectangle(d,w,g,q.x+38,static_cast<int>(sliderThumbY(q,v))-3,20,6);}
+  XSetForeground(d,g,0xffffff);XDrawString(d,w,g,q.x+4,q.y+80,q.label.data(),static_cast<int>(q.label.size()));
+ }XFlush(d);
+}
+bool CLAP_ABI guiSupported(const clap_plugin_t*,const char* api,bool floating){return generated::canvas.enabled&&!floating&&api&&!std::strcmp(api,CLAP_WINDOW_API_X11);}
+bool CLAP_ABI preferred(const clap_plugin_t* p,const char** api,bool* floating){if(!api||!floating||!guiSupported(p,CLAP_WINDOW_API_X11,false))return false;*api=CLAP_WINDOW_API_X11;*floating=false;return true;}
+bool CLAP_ABI guiCreate(const clap_plugin_t* p,const char* api,bool floating){
+ auto& x=s(p);if(x.display||!guiSupported(p,api,floating)||!x.host->get_extension)return false;
+ auto* t=static_cast<const clap_host_timer_support_t*>(x.host->get_extension(x.host,CLAP_EXT_TIMER_SUPPORT));
+ auto* h=static_cast<const clap_host_params_t*>(x.host->get_extension(x.host,CLAP_EXT_PARAMS));
+ if(!t||!t->register_timer||!t->unregister_timer||!h||!h->request_flush)return false;
+ x.display=XOpenDisplay(nullptr);if(!x.display)return false;
+ if(!t->register_timer(x.host,16,&x.timer)){XCloseDisplay(x.display);x.display=nullptr;return false;}return true;
+}
+void CLAP_ABI guiDestroy(const clap_plugin_t* p){
+ auto& x=s(p);if(!x.display)return;Adapter a{x};x.surface.cancel(a);
+ auto* t=static_cast<const clap_host_timer_support_t*>(x.host->get_extension(x.host,CLAP_EXT_TIMER_SUPPORT));t->unregister_timer(x.host,x.timer);x.timer=CLAP_INVALID_ID;
+ if(x.gc)XFreeGC(x.display,x.gc);if(x.window)XDestroyWindow(x.display,x.window);XCloseDisplay(x.display);x.display=nullptr;x.window=0;x.gc=nullptr;
+}
+bool CLAP_ABI guiSize(const clap_plugin_t*,uint32_t* w,uint32_t* h){if(!w||!h||!generated::canvas.enabled)return false;*w=generated::canvas.width;*h=generated::canvas.height;return true;}
+bool CLAP_ABI guiParent(const clap_plugin_t* p,const clap_window_t* parent){
+ auto& x=s(p);if(!x.display||x.window||!parent||!parent->api||std::strcmp(parent->api,CLAP_WINDOW_API_X11)||!parent->x11)return false;
+ x.window=XCreateSimpleWindow(x.display,parent->x11,0,0,generated::canvas.width,generated::canvas.height,0,0,generated::canvas.background);
+ if(!x.window)return false;x.gc=XCreateGC(x.display,x.window,0,nullptr);if(!x.gc){XDestroyWindow(x.display,x.window);x.window=0;return false;}
+ XSelectInput(x.display,x.window,ExposureMask|ButtonPressMask|ButtonReleaseMask|PointerMotionMask);XFlush(x.display);return true;
+}
+bool CLAP_ABI guiShow(const clap_plugin_t* p){auto& x=s(p);if(!x.window)return false;XMapWindow(x.display,x.window);paint(x);return true;}
+bool CLAP_ABI guiHide(const clap_plugin_t* p){auto& x=s(p);if(!x.window)return false;Adapter a{x};x.surface.cancel(a);XUnmapWindow(x.display,x.window);XFlush(x.display);return true;}
+void CLAP_ABI onTimer(const clap_plugin_t* p,clap_id id){
+ auto& x=s(p);if(!x.window||id!=x.timer)return;Adapter a{x};
+ for(int n=0;n<128&&XPending(x.display);++n){XEvent e;XNextEvent(x.display,&e);if(e.xany.window!=x.window)continue;
+ if(e.type==ButtonPress&&e.xbutton.button==Button1)x.surface.down(a,{double(e.xbutton.x),double(e.xbutton.y)});
+ else if(e.type==MotionNotify)x.surface.move(a,{double(e.xmotion.x),double(e.xmotion.y)});
+ else if(e.type==ButtonRelease&&e.xbutton.button==Button1)x.surface.up(a);
+ }paint(x);
+}
+const clap_plugin_timer_support_t timerSupport={onTimer};
+const clap_plugin_gui_t gui={guiSupported,preferred,guiCreate,guiDestroy,
+ [](const clap_plugin_t*,double scale)->bool{return scale==1.;},guiSize,
+ [](const clap_plugin_t*)->bool{return false;},
+ [](const clap_plugin_t*,clap_gui_resize_hints_t*)->bool{return false;},
+ [](const clap_plugin_t*,uint32_t*,uint32_t*)->bool{return false;},
+ [](const clap_plugin_t*,uint32_t w,uint32_t h)->bool{return w==uint32_t(generated::canvas.width)&&h==uint32_t(generated::canvas.height);},
+ guiParent,[](const clap_plugin_t*,const clap_window_t*)->bool{return false;},
+ [](const clap_plugin_t*,const char*){},guiShow,guiHide};
+#endif
+const void* CLAP_ABI extension(const clap_plugin_t*,const char* id){if(!id)return nullptr;
+#ifdef CHIPDIP_X11_GUI
+ if(generated::canvas.enabled&&!std::strcmp(id,CLAP_EXT_GUI))return &gui;
+ if(generated::canvas.enabled&&!std::strcmp(id,CLAP_EXT_TIMER_SUPPORT))return &timerSupport;
+#endif
+ if(!std::strcmp(id,CLAP_EXT_AUDIO_PORTS))return &ports;if(!std::strcmp(id,CLAP_EXT_PARAMS))return &params;if(!std::strcmp(id,CLAP_EXT_STATE))return &state;return nullptr;}
 void CLAP_ABI mainThread(const clap_plugin_t*){}
 uint32_t CLAP_ABI count(const clap_plugin_factory_t*){return 1;}
 const clap_plugin_descriptor_t* CLAP_ABI describe(const clap_plugin_factory_t*,uint32_t i){return i==0?&desc:nullptr;}
