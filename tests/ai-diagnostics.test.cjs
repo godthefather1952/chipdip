@@ -22,3 +22,25 @@ test('retry is not used on transport errors and never exceeds one correction',as
  n=0;const bad=createEngine({generateText:async()=>{n++;return 'bad';}},{repairAttempts:1});
  await assert.rejects(bad.generateProject('test'));assert.equal(n,2);
 });
+
+test('OpenCode accepts only a complete single JSON fence before strict validation',async()=>{
+ const {unwrapDraft}=require('../packages/ai-engine/opencode.cjs');
+ const {parseProposal}=require('../packages/ai-engine/proposal.cjs');
+ const {schema,project}=proposalContract(),raw=JSON.stringify({schema,project});
+ const fence=String.fromCharCode(96).repeat(3),wrapped=fence+'json\n'+raw+'\n'+fence;
+ assert.equal(unwrapDraft(wrapped),raw);assert.deepEqual(parseProposal(unwrapDraft(wrapped)),project);
+ for(const s of ['extra\n'+wrapped,wrapped+'\nextra',wrapped+'\n'+wrapped])assert.throws(()=>parseProposal(unwrapDraft(s)));
+ const bad=JSON.stringify({schema,project,command:'execute'});
+ assert.throws(()=>parseProposal(unwrapDraft(fence+'json\n'+bad+'\n'+fence)),/Unexpected proposal/);
+});
+test('compact prompt keeps ranges and avoids conflicting example values; validation diagnostics are categorical',async()=>{
+ const events=[],prompts=[];
+ const {schema,project}=proposalContract();
+ const engine=createEngine({generateText:async p=>{prompts.push(p);return prompts.length===1?'PRIVATE BAD JSON':JSON.stringify({schema,project});}},{promptStyle:'compact',repairAttempts:1,onAttempt:e=>events.push(e)});
+ assert.deepEqual(await engine.generateProject('Create a -6 dB gain'),project);
+ assert.match(prompts[0],/Supported modules and numeric ranges/);assert.match(prompts[0],/gain -36\.\.12/);
+ assert.ok(!prompts[0].includes('"toneHz":440'));assert.match(prompts[1],/JSON_SYNTAX/);
+ assert.deepEqual(events.map(e=>e.phase),['received','rejected','received','validated']);assert.equal(events[1].reason,'JSON_SYNTAX');
+ assert.ok(!JSON.stringify(events).includes('PRIVATE BAD JSON'));
+ await assert.rejects(createEngine({generateText:async()=>'{broken'}).generateProject('test'),{code:'AI_PROPOSAL_INVALID',phase:'validation',reason:'JSON_SYNTAX'});
+});

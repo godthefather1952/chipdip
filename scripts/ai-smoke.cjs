@@ -9,8 +9,10 @@ async function main(){
  const type=process.argv[2];
  const adapter=type==='ollama'?makeOllamaAdapter():type==='opencode'?makeOpenCodeAdapter({baseUrl:'http://127.0.0.1:4096',password:process.env.CHIPDIP_OPENCODE_PASSWORD}):null;
  if(!adapter)throw Error('Select ollama or opencode');
- const project=await createEngine(adapter,{repairAttempts:type==='opencode'?1:0}).generateProject('Create a project named Reference gain. Use a 1000 Hz tone at -18 dBFS peak and exactly one gain module with value -6 dB. No other modules.');
- assert.equal(project.toneHz,1000);assert.equal(project.inputDb,-18);assert.equal(project.modules.length,1);assert.equal(project.modules[0].kind,'gain');assert.equal(project.modules[0].value,-6);
+ const project=await createEngine(adapter,{repairAttempts:type==='opencode'?1:0,promptStyle:type==='opencode'?'compact':'example',onAttempt:e=>console.log('AI draft attempt',e.attempt,e.phase,e.reason||'',e.bytes??'')}).generateProject('Create a project named Reference gain. Use a 1000 Hz tone at -18 dBFS peak and exactly one gain module with value -6 dB. No other modules.');
+ const checks=[['toneHz',project.toneHz===1000],['inputDb',project.inputDb===-18],['module count',project.modules.length===1],['module kind',project.modules[0]?.kind==='gain'],['module value',project.modules[0]?.value===-6]];
+ const failed=checks.filter(c=>!c[1]).map(c=>c[0]);if(failed.length){console.error('Synthetic intent mismatch fields:',failed.join(', '));const e=new Error('Generated project did not match synthetic request');e.code='AI_INTENT_MISMATCH';e.phase='intent';throw e;}
+ console.log('Synthetic intent verified; rendering native audio.');
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'chipdip-ai-'));
  try{
   const wav=path.join(dir,'result.wav'),bin=path.resolve('build/native/bin/chipdip-render'+(process.platform==='win32'?'.exe':''));
@@ -21,4 +23,4 @@ async function main(){
   console.log(type+' live inference → validated DSP project → native WAV and -6 dB measured gain passed.');
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 }
-main().catch(e=>{console.error('AI smoke failed:',e.code||e.name,'phase:',e.phase||'unspecified','HTTP:',e.status||'n/a');process.exitCode=1;});
+main().catch(e=>{console.error('AI smoke failed:',e.code||e.name,'phase:',e.phase||'unspecified','HTTP:',e.status||'n/a','reason:',e.reason||'n/a');process.exitCode=1;});

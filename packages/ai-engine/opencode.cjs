@@ -2,6 +2,12 @@
 // Official OpenCode V2 server API, restricted to the local Ollama model.
 const {makeTransport,fail,checkPrompt}=require('./transport.cjs');
 const MODEL=Object.freeze({providerID:'ollama',id:'qwen2.5-coder:3b'});
+// Only unwrap a single complete Markdown JSON fence. No substring extraction.
+function unwrapDraft(text){
+ if(typeof text!=='string'||Buffer.byteLength(text)>32768)return text;
+ const m=text.trim().match(/^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/i);
+ return m&&!m[1].includes('```')?m[1]:text;
+}
 function makeOpenCodeAdapter({baseUrl,password,fetchImpl}={}){
  if(typeof password!=='string'||password.length<16||password.length>256||/[\r\n]/.test(password))fail('INVALID_SERVER_AUTH');
  const authorization='Basic '+Buffer.from('opencode:'+password).toString('base64');
@@ -18,7 +24,7 @@ function makeOpenCodeAdapter({baseUrl,password,fetchImpl}={}){
    if(typeof result?.data?.text!=='string')fail('AI_RESPONSE');
    // A zero-cost response is required; no alternative model or provider is attempted.
    if(result.data.cost!==0)fail('AI_NONZERO_OR_UNKNOWN_COST');
-   return result.data.text;
+   return unwrapDraft(result.data.text);
   }catch(e){primaryError=e;e.phase=phase;throw e;}
   finally{
    try{if(id)await request('DELETE','/api/session/'+id,undefined,10000);}
@@ -27,4 +33,4 @@ function makeOpenCodeAdapter({baseUrl,password,fetchImpl}={}){
   }
  }});
 }
-module.exports={makeOpenCodeAdapter,MODEL};
+module.exports={makeOpenCodeAdapter,MODEL,unwrapDraft};
