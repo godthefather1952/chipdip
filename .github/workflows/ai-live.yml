@@ -4,6 +4,8 @@ on:
     branches: [develop]
     paths:
       - 'packages/ai-engine/**'
+      - 'config/opencode-local.json'
+      - 'tests/opencode-local.test.cjs'
       - 'packages/project-engine/**'
       - 'native/src/**'
       - 'scripts/ai-smoke.cjs'
@@ -41,7 +43,7 @@ jobs:
         run: docker rm -f -v chipdip-ollama || true
   opencode:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -51,20 +53,39 @@ jobs:
           node-version: '22'
       - name: Build native render engine
         run: cmake -S native -B build/native -DCHIPDIP_CLAP_HOST_TESTS=OFF -DCMAKE_BUILD_TYPE=Release && cmake --build build/native --config Release
-      - name: Start isolated official OpenCode server and test free model
+      - name: Prepare Ollama model and isolate inference network
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker network create --internal chipdip-ai-local
+          docker run -d --name chipdip-ollama --cpus 3 --memory 8g -e OLLAMA_NO_CLOUD=1 ollama/ollama:0.13.5
+          for i in $(seq 1 60); do
+            if docker exec chipdip-ollama ollama list >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          docker exec chipdip-ollama ollama pull qwen2.5-coder:3b
+          docker exec chipdip-ollama ollama list
+          docker network connect chipdip-ai-local chipdip-ollama
+          docker network disconnect bridge chipdip-ollama
+          test "$(docker network inspect chipdip-ai-local --format '{{.Internal}}')" = true
+          test "$(docker inspect chipdip-ollama --format '{{len .NetworkSettings.Networks}}')" = 1
+      - name: Start OpenCode with local-only provider and test real inference
         shell: bash
         run: |
           set -euo pipefail
           password=$(openssl rand -hex 24)
           echo "::add-mask::$password"
           export CHIPDIP_OPENCODE_PASSWORD="$password"
-          docker run -d --name chipdip-opencode --cpus 2 --memory 4g --cap-drop ALL --security-opt no-new-privileges -e OPENCODE_PASSWORD="$password" -p 127.0.0.1:4096:4096 -w /tmp ghcr.io/anomalyco/opencode:2.4.5 serve --hostname 0.0.0.0 --port 4096
+          docker run -d --name chipdip-opencode --network chipdip-ai-local --cpus 1 --memory 4g --cap-drop ALL --security-opt no-new-privileges -e OPENCODE_PASSWORD="$password" -p 127.0.0.1:4096:4096 -v "$PWD/config/opencode-local.json:/tmp/opencode.json:ro" -w /tmp ghcr.io/anomalyco/opencode:2.4.5 serve --hostname 0.0.0.0 --port 4096
+          test "$(docker inspect chipdip-opencode --format '{{len .NetworkSettings.Networks}}')" = 1
           for i in $(seq 1 60); do
             if curl -fsS -u "opencode:$password" http://127.0.0.1:4096/api/info >/dev/null; then break; fi
             sleep 2
           done
           curl -fsS -u "opencode:$password" http://127.0.0.1:4096/api/info >/dev/null
           node scripts/ai-smoke.cjs opencode
-      - name: Remove inference server
+      - name: Remove isolated inference stack
         if: always()
-        run: docker rm -f -v chipdip-opencode || true
+        run: |
+          docker rm -f -v chipdip-opencode chipdip-ollama || true
+          docker network rm chipdip-ai-local || true

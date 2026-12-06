@@ -1,0 +1,37 @@
+{
+  "model": "ollama/qwen2.5-coder:3b",
+  "providers": {
+    "ollama": {
+      "settings": {
+        "baseURL": "http://chipdip-ollama:11434/v1"
+      }
+    }
+  },
+  "policies": [
+    {
+      "action": "provider.use",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "ollama",
+      "effect": "allow"
+    },
+    {
+      "action": "tool.use",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "mcp.use",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "websearch.use",
+      "resource": "*",
+      "effect": "deny"
+    }
+  ]
+}

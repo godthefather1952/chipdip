@@ -9,7 +9,7 @@ async function main(){
  const type=process.argv[2];
  const adapter=type==='ollama'?makeOllamaAdapter():type==='opencode'?makeOpenCodeAdapter({baseUrl:'http://127.0.0.1:4096',password:process.env.CHIPDIP_OPENCODE_PASSWORD}):null;
  if(!adapter)throw Error('Select ollama or opencode');
- const project=await createEngine(adapter).generateProject('Create a project named Reference gain. Use a 1000 Hz tone at -18 dBFS peak and exactly one gain module with value -6 dB. No other modules.');
+ const project=await createEngine(adapter,{repairAttempts:type==='opencode'?1:0}).generateProject('Create a project named Reference gain. Use a 1000 Hz tone at -18 dBFS peak and exactly one gain module with value -6 dB. No other modules.');
  assert.equal(project.toneHz,1000);assert.equal(project.inputDb,-18);assert.equal(project.modules.length,1);assert.equal(project.modules[0].kind,'gain');assert.equal(project.modules[0].value,-6);
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'chipdip-ai-'));
  try{

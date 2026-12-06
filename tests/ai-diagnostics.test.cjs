@@ -5,7 +5,7 @@ const {createEngine}=require('../packages/ai-engine/engine.cjs');
 const {proposalContract}=require('../packages/ai-engine/proposal.cjs');
 test('OpenCode reports phase and HTTP status without raw response or masking generation error',async()=>{
  const adapter=makeOpenCodeAdapter({baseUrl:'http://127.0.0.1:4096',password:'synthetic-test-password',fetchImpl:async(url,opts)=>{
-  if(url.endsWith('/api/session'))return Response.json({data:{id:'ses_test',model:{providerID:'opencode',id:'big-pickle'}}});
+  if(url.endsWith('/api/session'))return Response.json({data:{id:'ses_test',model:{providerID:'ollama',id:'qwen2.5-coder:3b'}}});
   return new Response('private diagnostic',{status:opts.method==='DELETE'?500:503});
  }});
  await assert.rejects(adapter.generateText('test'),e=>e.code==='AI_HTTP'&&e.phase==='generate'&&e.status===503&&e.message==='AI_HTTP');

@@ -26,12 +26,12 @@ test('rejects arbitrary hosts and bounded response overflow',async()=>{
  for(const baseUrl of ['https://example.com','http://localhost:11434','http://127.0.0.1:11434/path','http://127.0.0.1:11434/?x=1'])assert.throws(()=>makeOllamaAdapter({baseUrl}),{code:'INVALID_SERVER'});
  await assert.rejects(makeOllamaAdapter({fetchImpl:async()=>new Response('x'.repeat(262145))}).generateText('Test'),{code:'AI_RESPONSE_LIMIT'});
 });
-function openCodeFixture(cost=0,model={providerID:'opencode',id:'big-pickle'}){
+function openCodeFixture(cost=0,model={providerID:'ollama',id:'qwen2.5-coder:3b'}){
  const calls=[];const adapter=makeOpenCodeAdapter({baseUrl:'http://127.0.0.1:4096',password:'synthetic-test-password',fetchImpl:async(url,opts)=>{
   const route=new URL(url).pathname;calls.push([opts.method,route]);
   assert.equal(opts.headers.authorization,'Basic '+Buffer.from('opencode:synthetic-test-password').toString('base64'));
   if(opts.method==='POST'&&route==='/api/session'){
-   const body=JSON.parse(opts.body);assert.deepEqual(body.model,{providerID:'opencode',id:'big-pickle'});
+   const body=JSON.parse(opts.body);assert.deepEqual(body.model,{providerID:'ollama',id:'qwen2.5-coder:3b'});
    assert.deepEqual(body.permissions,[{action:'*',resource:'*',effect:'deny'}]);return json({data:{id:'ses_test',model}});
   }
   if(route==='/api/session/ses_test/generate'){assert.equal(opts.method,'POST');assert.equal(typeof JSON.parse(opts.body).prompt,'string');return json({data:{text:raw,cost}});}

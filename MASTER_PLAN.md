@@ -31,3 +31,6 @@ Use OpenCode Big Pickle as the first official-server integration and Ollama Qwen
 
 ## MVP batch alpha 3
 Prioritize working prompt-to-project (Ollama), reusable shared DSP modules, local WAV A/B preview, then native export and persisted layout editor. OpenCode stays an independently verified provider track; investigate HTTP failures without paid fallback or access bypass. Live model tests and actual native render checks are mandatory for claims about each provider.
+
+## Revised AI development provider
+Replace the failing promotional hosted Big Pickle path with OpenCode plus local Ollama Qwen2.5 Coder 3B. Keep direct Ollama as independent control. No paid inference or credentials. Validate both paths through native audio smoke tests before marking them working. User-selectable models and secure production deployment remain subsequent work.
