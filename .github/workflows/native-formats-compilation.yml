@@ -1,0 +1,52 @@
+name: CHIPDIP integrated standalone and AUv2 compilation
+on:
+  push:
+    branches: [develop, 'track/**']
+    paths: ['packages/build-engine/native-formats.cjs','tests/native-formats-compilation.cjs','.github/workflows/native-formats-compilation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  standalone:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev xvfb xauth
+      - if: runner.os == 'Windows'
+        run: cmake -S native -B build/native && cmake --build build/native --config Release --target chipdip-job
+      - shell: bash
+        run: |
+          node tests/native-formats-compilation.cjs standalone "$RUNNER_TEMP/worker-standalone"
+          binary="$RUNNER_TEMP/worker-standalone/chipdip-standalone"
+          if [[ "$RUNNER_OS" == Windows ]]; then binary="$binary.exe"; fi
+          "$binary" --self-test
+          "$binary" --session-test
+          if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a "$binary" --gui-test; else "$binary" --gui-test; fi
+          python native/tests/standalone_wav.py "$binary"
+  auv2:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/native-formats-compilation.cjs auv2 "$RUNNER_TEMP/worker-auv2"
+      - name: Load exact exported AU factory
+        run: |
+          node -e 'const fs=require("fs");fs.writeFileSync(process.argv[1],"#pragma once\n#define CHIPDIP_AUV2_VERIFY_PATH "+JSON.stringify(process.argv[2])+"\n")' "$RUNNER_TEMP/auv2_verify_path.hpp" "$RUNNER_TEMP/worker-auv2/chipdip-generated-auv2.component"
+          clang++ -std=c++20 -I"$RUNNER_TEMP" native/export/auv2/verify_auv2.cpp -framework CoreFoundation -framework AudioToolbox -o "$RUNNER_TEMP/au-host"
+          "$RUNNER_TEMP/au-host"

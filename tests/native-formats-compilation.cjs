@@ -1,0 +1,24 @@
+'use strict';
+const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
+(async()=>{
+ const [format,outArg]=process.argv.slice(2);assert.ok(['auv2','standalone'].includes(format));
+ const key=format==='auv2'?'compileAuv2':'compileStandalone',root=path.resolve(__dirname,'..'),project=require('../native/export/layout.json'),identity='com.chipdip.export.layout',out=path.resolve(outArg),options={manufacturer:'ChDp',subtype:'A001'};
+ const compile=require('../packages/build-engine/native-formats.cjs')[key];
+ const ac=new AbortController();ac.abort();assert.equal((await compile(project,identity,out+'-cancel',{...options,signal:ac.signal})).reason,'cancelled');
+ await assert.rejects(fs.stat(out+'-cancel'),{code:'ENOENT'});
+ const fixture=await fs.mkdtemp(path.join(os.tmpdir(),'chipdip-native-fixture-'));
+ try{
+ for(const dir of ['packages/build-engine','packages/export-engine','packages/project-engine','native/export','native/src','native/vendor/miniaudio']){
+ await fs.mkdir(path.dirname(path.join(fixture,dir)),{recursive:true});await fs.cp(path.join(root,dir),path.join(fixture,dir),{recursive:true});}
+ if(process.platform==='win32'){const helper='build/native/bin/chipdip-job.exe';await fs.mkdir(path.dirname(path.join(fixture,helper)),{recursive:true});await fs.copyFile(path.join(root,helper),path.join(fixture,helper));}
+ await fs.appendFile(path.join(fixture,format==='auv2'?'native/export/vst3/plugin.cpp':'native/export/standalone_main.cpp'),'\n#error CHIPDIP_INTENTIONAL_COMPILER_FAILURE\n');
+ const prefix='chipdip-'+format+'-',before=new Set(await fs.readdir(os.tmpdir()));
+ const failed=await require(path.join(fixture,'packages/build-engine/native-formats.cjs'))[key](project,identity,out+'-failed',options);
+ assert.equal(failed.ok,false);assert.equal(failed.stage,'compile');assert.equal(failed.reason,'exit-failed');assert.match(failed.log,/CHIPDIP_INTENTIONAL_COMPILER_FAILURE/);
+ await assert.rejects(fs.stat(out+'-failed'),{code:'ENOENT'});
+ assert.deepEqual((await fs.readdir(os.tmpdir())).filter(n=>n.startsWith(prefix)&&!before.has(n)),[]);
+ console.log('PASS forced compiler failure, workspace cleanup, no partial export');
+ }finally{await fs.rm(fixture,{recursive:true,force:true});}
+ const r=await compile(project,identity,out,{...options,onProgress:console.log});assert.ok(r.ok,JSON.stringify(r));
+ await assert.rejects(compile(project,identity,out,options),{code:'EEXIST'});console.log('PASS overwrite refusal',r.artifact);
+})().catch(e=>{console.error(e);process.exitCode=1;});
