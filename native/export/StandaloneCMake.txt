@@ -46,3 +46,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   message(STATUS "X11 unavailable: building headless CLAP")
  endif()
 endif()
+
+if(WIN32)
+ target_link_libraries(${CHIPDIP_EXPORT_TARGET} PRIVATE user32 gdi32)
+endif()
