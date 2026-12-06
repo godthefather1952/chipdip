@@ -13,18 +13,21 @@ if(NOT CHIPDIP_CLAP_INCLUDE_DIR)
   set(CHIPDIP_CLAP_INCLUDE_DIR "${export_clap_SOURCE_DIR}/include")
   set(CHIPDIP_CLAP_LICENSE "${export_clap_SOURCE_DIR}/LICENSE")
 endif()
-add_library(chipdip-generated-clap MODULE plugin.cpp)
-target_include_directories(chipdip-generated-clap PRIVATE "${CHIPDIP_CLAP_INCLUDE_DIR}")
-set_target_properties(chipdip-generated-clap PROPERTIES PREFIX "" SUFFIX ".clap" CXX_VISIBILITY_PRESET hidden
+if(NOT CHIPDIP_EXPORT_TARGET)
+  set(CHIPDIP_EXPORT_TARGET chipdip-generated-clap)
+endif()
+add_library(${CHIPDIP_EXPORT_TARGET} MODULE plugin.cpp)
+target_include_directories(${CHIPDIP_EXPORT_TARGET} PRIVATE "${CHIPDIP_CLAP_INCLUDE_DIR}")
+set_target_properties(${CHIPDIP_EXPORT_TARGET} PROPERTIES PREFIX "" SUFFIX ".clap" CXX_VISIBILITY_PRESET hidden
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/artifact/$<CONFIG>"
   LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/artifact/$<CONFIG>"
   ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/artifact/$<CONFIG>")
 if(APPLE)
   # CLAP on macOS is a bundle rather than a bare dynamic library.
-  set_target_properties(chipdip-generated-clap PROPERTIES BUNDLE TRUE BUNDLE_EXTENSION clap)
+  set_target_properties(${CHIPDIP_EXPORT_TARGET} PROPERTIES BUNDLE TRUE BUNDLE_EXTENSION clap)
 endif()
 if(NOT EXISTS "${CHIPDIP_CLAP_LICENSE}")
   message(FATAL_ERROR "Pinned CLAP SDK license required")
 endif()
-add_custom_command(TARGET chipdip-generated-clap POST_BUILD
- COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CHIPDIP_CLAP_LICENSE}" "$<TARGET_FILE_DIR:chipdip-generated-clap>/CLAP-LICENSE.txt")
+add_custom_command(TARGET ${CHIPDIP_EXPORT_TARGET} POST_BUILD
+ COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CHIPDIP_CLAP_LICENSE}" "$<TARGET_FILE_DIR:${CHIPDIP_EXPORT_TARGET}>/CLAP-LICENSE.txt")

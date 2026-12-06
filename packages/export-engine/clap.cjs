@@ -1,19 +1,21 @@
 'use strict';
 // Source-only generator. Validated data enters a fixed native template, never AI code.
-const {validate}=require('../project-engine/project.cjs');
+const {validate,kinds}=require('../project-engine/project.cjs');
+const supported=Object.freeze(['gain','lowpass','highpass','saturation','compressor','limiter','gate']);
+const units=Object.freeze({gain:'dB',lowpass:'Hz',highpass:'Hz',saturation:'drive',compressor:'dB',limiter:'dB',gate:'dB'});
 const {createHash}=require('node:crypto'),fs=require('node:fs/promises'),path=require('node:path');
 const ROOT=path.resolve(__dirname,'../..');
 const cppString=s=>'"'+Array.from(Buffer.from(s,'utf8'),b=>'\\'+b.toString(8).padStart(3,'0')).join('')+'"';
 function plan(project,identity){
  const p=validate(project);
- if(!p.modules.length||p.modules.some(m=>m.kind!=='gain'))throw Error('Initial CLAP export supports one or more gain stages only');
+ if(!p.modules.length||p.modules.some(m=>!supported.includes(m.kind)))throw Error('CLAP export requires supported stages: '+supported.join(', '));
  if(typeof identity!=='string'||!/^com\.[a-z0-9]+(?:[.-][a-z0-9]+)+$/.test(identity)||identity.length>120)throw Error('Provide an explicit reverse-DNS plugin identity');
  if(/[\x00-\x1f\x7f]/.test(p.name)||Buffer.byteLength(p.name)>120)throw Error('Invalid plugin display name');
  const used=new Set(),params=p.modules.map((m,i)=>{
   const id=createHash('sha256').update(m.id).digest().readUInt32LE(0);
   if(id===0xffffffff||used.has(id))throw Error('Parameter ID collision');
   used.add(id);
-  return {id,defaultValue:m.value,name:'Gain '+(i+1)+' (dB)',moduleId:m.id};
+  const spec=kinds[m.kind];return {id,defaultValue:m.value,name:m.kind==='gain'?'Gain '+(i+1)+' (dB)':spec.label+' '+(i+1),moduleId:m.id,kind:m.kind,min:spec.min,max:spec.max,unit:units[m.kind]};
  });
  return {identity,project:p,params};
 }
@@ -21,9 +23,9 @@ function header(p){
  return '#pragma once\n#include <array>\n#include <cstdint>\nnamespace generated {\n'+
  'inline constexpr char identity[]='+cppString(p.identity)+';\n'+
  'inline constexpr char name[]='+cppString(p.project.name)+';\n'+
- 'struct Parameter { std::uint32_t id; double initial; const char* name; };\n'+
+ 'struct Parameter { std::uint32_t id; double initial; const char* name; const char* kind; double min; double max; const char* unit; };\n'+
  'inline constexpr std::array<Parameter,'+p.params.length+'> params{{\n'+
- p.params.map(x=>'{'+x.id+'u,'+String(x.defaultValue)+','+cppString(x.name)+'}').join(',\n')+
+ p.params.map(x=>'{'+x.id+'u,'+String(x.defaultValue)+','+cppString(x.name)+','+cppString(x.kind)+','+x.min+','+x.max+','+cppString(x.unit)+'}').join(',\n')+
  '\n}};\n}\n';
 }
 async function exportSource(project,identity,out){
@@ -35,7 +37,7 @@ async function exportSource(project,identity,out){
   for(const [src,dest] of [['native/export/clap_plugin.cpp','plugin.cpp'],['native/src/dsp.hpp','dsp.hpp'],['native/export/StandaloneCMake.txt','CMakeLists.txt']])
    await fs.copyFile(path.join(ROOT,src),path.join(folder,dest),require('node:fs').constants.COPYFILE_EXCL);
   await fs.writeFile(path.join(folder,'generated_project.hpp'),header(p),{flag:'wx'});
-  await fs.writeFile(path.join(folder,'manifest.json'),JSON.stringify({format:'clap',schema:1,identity:p.identity,project:p.project,params:p.params,limitations:['gain-only','stereo float32/float64','no custom native GUI','unsigned development build']},null,2),{flag:'wx'});
+  await fs.writeFile(path.join(folder,'manifest.json'),JSON.stringify({format:'clap',schema:1,identity:p.identity,project:p.project,params:p.params,limitations:['seven supported prototype stages; no delay or modulation','filter projects require sample rates above 36 kHz','stereo float32/float64','no custom native GUI','unsigned development build']},null,2),{flag:'wx'});
   await fs.writeFile(path.join(folder,'README.md'),'# Generated CHIPDIP CLAP source\nBuild: cmake -S . -B build && cmake --build build --config Release\nUses C++20 and pinned CLAP headers; no CHIPDIP app, Node, or AI runtime is required by the compiled plugin. Include the CLAP SDK MIT notice when distributing. This is an unsigned development export; native DAW acceptance is pending.\n',{flag:'wx'});
   return p;
  }catch(e){await fs.rm(folder,{recursive:true,force:true});throw e;}

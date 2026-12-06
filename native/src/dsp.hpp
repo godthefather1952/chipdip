@@ -25,6 +25,19 @@ struct Stage{
   else if(name=="ambience"&&v>=0&&v<=.75){kind=Kind::ambience;buffer.assign(std::max<size_t>(1,std::lround(sr*.037)),0);}
   else throw std::invalid_argument("unsupported stage or range");
  }
+ // For non-buffered stages only: update coefficients without allocation or resetting history.
+ bool setRealtimeValue(double v) noexcept{
+  if(!std::isfinite(v))return false;
+  switch(kind){
+   case Kind::gain:if(v<-36||v>12)return false;coefficient=linear(v);break;
+   case Kind::lowpass:case Kind::highpass:if(v<40||v>18000||v>=rate/2)return false;coefficient=1-std::exp(-2*std::numbers::pi*v/rate);break;
+   case Kind::saturation:if(v<1||v>8)return false;coefficient=1/std::tanh(v);break;
+   case Kind::compressor:case Kind::gate:if(v<-60||v>0)return false;coefficient=linear(v);break;
+   case Kind::limiter:if(v<-24||v>0)return false;coefficient=linear(v);break;
+   default:return false;
+  }
+  value=v;return true;
+ }
  void reset()noexcept{state=envelope=phase=0;cursor=0;std::fill(buffer.begin(),buffer.end(),0);}
  double follow(double x)noexcept{const double a=std::abs(x),c=a>envelope?attack:release;envelope=c*envelope+(1-c)*a;return envelope;}
  double advancePhase()noexcept{const double p=phase;phase+=coefficient;if(phase>=2*std::numbers::pi)phase-=2*std::numbers::pi;return p;}

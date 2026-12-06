@@ -46,3 +46,6 @@ Following verified Alpha 4 regression and AI tests, use the Virtual QA Lab to te
 
 ## Verified Linux designer and native export slice
 3e39042 passed actual Electron designer interaction under Virtual QA Lab (47620418174), with all three regression jobs green (47620418195). Start native export with gain-only CLAP source generation, fixed template, stable parameter IDs, explicit identity, state and independent host validation. This does not waive the broader iPlug2, VST3, AU, native GUI, advanced DSP or actual DAW requirements. Windows/macOS desktop interaction remains pending.
+
+## Expanded export gate
+Gain export passed all three OS jobs on f2fc335; Linux desktop QA remained green. Extend the export allowlist to seven existing prototype non-buffered stages using the shared DSP implementation and a separate mixed fixture host. Do not claim VST3 or buffered stages until independently tested; keep the original gain automation and state checks.

@@ -16,22 +16,23 @@ constexpr auto N=generated::params.size();
 static_assert(N>=1&&N<=16);
 static_assert(std::atomic<double>::is_always_lock_free);
 const char* const features[]={CLAP_PLUGIN_FEATURE_AUDIO_EFFECT,CLAP_PLUGIN_FEATURE_STEREO,nullptr};
-const clap_plugin_descriptor_t desc={CLAP_VERSION,generated::identity,generated::name,"CHIPDIP","","","","0.1","Generated gain chain",features};
+const clap_plugin_descriptor_t desc={CLAP_VERSION,generated::identity,generated::name,"CHIPDIP","","","","0.1","Generated DSP chain",features};
 struct Instance{
  clap_plugin_t api{};
  const clap_host_t* host=nullptr;
  std::array<std::atomic<double>,N> values{};
+ std::array<std::vector<chipdip::Stage>,2> chains;
  bool active=false,processing=false;
  uint32_t maxFrames=0;
  Instance(){for(size_t i=0;i<N;++i)values[i].store(generated::params[i].initial,std::memory_order_relaxed);}
 };
 Instance& s(const clap_plugin_t* p){return *static_cast<Instance*>(p->plugin_data);}
 size_t index(clap_id id){for(size_t i=0;i<N;++i)if(generated::params[i].id==id)return i;return N;}
-bool valid(double v){return std::isfinite(v)&&v>=-36&&v<=12;}
+bool valid(size_t i,double v){return i<N&&std::isfinite(v)&&v>=generated::params[i].min&&v<=generated::params[i].max;}
 void event(Instance& x,const clap_event_header_t* h){
  if(!h||h->space_id!=CLAP_CORE_EVENT_SPACE_ID||h->type!=CLAP_EVENT_PARAM_VALUE||h->size<sizeof(clap_event_param_value_t))return;
  const auto& e=*reinterpret_cast<const clap_event_param_value_t*>(h);const auto i=index(e.param_id);
- if(i<N&&e.note_id==-1&&e.port_index==-1&&e.channel==-1&&e.key==-1&&valid(e.value))x.values[i].store(e.value,std::memory_order_relaxed);
+ if(i<N&&e.note_id==-1&&e.port_index==-1&&e.channel==-1&&e.key==-1&&valid(i,e.value))x.values[i].store(e.value,std::memory_order_relaxed);
 }
 uint32_t CLAP_ABI portCount(const clap_plugin_t*,bool){return 1;}
 bool CLAP_ABI portInfo(const clap_plugin_t*,uint32_t i,bool input,clap_audio_port_info_t* p){
@@ -43,14 +44,14 @@ uint32_t CLAP_ABI paramCount(const clap_plugin_t*){return static_cast<uint32_t>(
 bool CLAP_ABI paramInfo(const clap_plugin_t*,uint32_t i,clap_param_info_t* info){
  if(i>=N||!info)return false;*info={};info->id=generated::params[i].id;info->flags=CLAP_PARAM_IS_AUTOMATABLE;
  std::snprintf(info->name,sizeof(info->name),"%s",generated::params[i].name);
- info->min_value=-36;info->max_value=12;info->default_value=generated::params[i].initial;return true;
+ info->min_value=generated::params[i].min;info->max_value=generated::params[i].max;info->default_value=generated::params[i].initial;return true;
 }
 bool CLAP_ABI getValue(const clap_plugin_t* p,clap_id id,double* v){auto i=index(id);if(i==N||!v)return false;*v=s(p).values[i].load(std::memory_order_relaxed);return true;}
-bool CLAP_ABI valueText(const clap_plugin_t*,clap_id id,double v,char* out,uint32_t n){if(index(id)==N||!valid(v)||!out||!n)return false;int r=std::snprintf(out,n,"%.2f dB",v);return r>=0&&static_cast<uint32_t>(r)<n;}
+bool CLAP_ABI valueText(const clap_plugin_t*,clap_id id,double v,char* out,uint32_t n){const auto i=index(id);if(!valid(i,v)||!out||!n)return false;int r=std::snprintf(out,n,"%.2f %s",v,generated::params[i].unit);return r>=0&&static_cast<uint32_t>(r)<n;}
 bool CLAP_ABI textValue(const clap_plugin_t*,clap_id id,const char* text,double* v){
- if(index(id)==N||!text||!v)return false;double x;int consumed=0;
- if(std::sscanf(text," %lf %n",&x,&consumed)!=1||!valid(x))return false;
- if(text[consumed]&&std::strcmp(text+consumed,"dB"))return false;*v=x;return true;
+ const auto i=index(id);if(i==N||!text||!v)return false;double x;int consumed=0;
+ if(std::sscanf(text," %lf %n",&x,&consumed)!=1||!valid(i,x))return false;
+ if(text[consumed]&&std::strcmp(text+consumed,generated::params[i].unit))return false;*v=x;return true;
 }
 void CLAP_ABI flush(const clap_plugin_t* p,const clap_input_events_t* in,const clap_output_events_t*){if(in)for(uint32_t i=0;i<in->size(in);++i)event(s(p),in->get(in,i));}
 const clap_plugin_params_t params={paramCount,paramInfo,getValue,valueText,textValue,flush};
@@ -69,7 +70,7 @@ bool CLAP_ABI load(const clap_plugin_t* p,const clap_istream_t* stream){
  while(at<b.size()){auto n=stream->read(stream,b.data()+at,b.size()-at);if(n<=0||static_cast<uint64_t>(n)>b.size()-at)return false;at+=static_cast<size_t>(n);}
  if(take(b,0,4)!=0x31504443||take(b,4,4)!=N)return false;
  std::array<double,N> values{};
- for(size_t i=0;i<N;++i){if(take(b,8+12*i,4)!=generated::params[i].id)return false;values[i]=std::bit_cast<double>(take(b,12+12*i,8));if(!valid(values[i]))return false;}
+ for(size_t i=0;i<N;++i){if(take(b,8+12*i,4)!=generated::params[i].id)return false;values[i]=std::bit_cast<double>(take(b,12+12*i,8));if(!valid(i,values[i]))return false;}
  auto& x=s(p);for(size_t i=0;i<N;++i)x.values[i].store(values[i],std::memory_order_relaxed);
  if(x.host&&x.host->get_extension){const auto* hp=static_cast<const clap_host_params_t*>(x.host->get_extension(x.host,CLAP_EXT_PARAMS));if(hp&&hp->rescan)hp->rescan(x.host,CLAP_PARAM_RESCAN_VALUES);}
  return true;
@@ -77,20 +78,29 @@ bool CLAP_ABI load(const clap_plugin_t* p,const clap_istream_t* stream){
 const clap_plugin_state_t state={save,load};
 bool CLAP_ABI init(const clap_plugin_t*){return true;}
 void CLAP_ABI destroy(const clap_plugin_t* p){delete &s(p);}
-bool CLAP_ABI activate(const clap_plugin_t* p,double sr,uint32_t min,uint32_t max){auto& x=s(p);if(x.active||!std::isfinite(sr)||sr<8000||sr>192000||!min||min>max)return false;x.maxFrames=max;x.active=true;return true;}
+bool CLAP_ABI activate(const clap_plugin_t* p,double sr,uint32_t min,uint32_t max){
+ auto& x=s(p);if(x.active||!std::isfinite(sr)||sr<8000||sr>192000||!min||min>max)return false;
+ for(const auto& q:generated::params)if((!std::strcmp(q.kind,"lowpass")||!std::strcmp(q.kind,"highpass"))&&q.max>=sr/2)return false;
+ try{for(auto& chain:x.chains){chain.clear();chain.reserve(N);for(size_t i=0;i<N;++i)chain.emplace_back(generated::params[i].kind,x.values[i].load(std::memory_order_relaxed),sr);}}catch(...){for(auto& chain:x.chains)chain.clear();return false;}
+ x.maxFrames=max;x.active=true;return true;
+}
 void CLAP_ABI deactivate(const clap_plugin_t* p){s(p).active=false;}
 bool CLAP_ABI start(const clap_plugin_t* p){auto& x=s(p);if(!x.active||x.processing)return false;x.processing=true;return true;}
 void CLAP_ABI stop(const clap_plugin_t* p){s(p).processing=false;}
-void CLAP_ABI reset(const clap_plugin_t*){}
-double coefficient(const Instance& x){double k=1;for(const auto& v:x.values)k*=chipdip::linear(v.load(std::memory_order_relaxed));return k;}
+void CLAP_ABI reset(const clap_plugin_t* p){for(auto& chain:s(p).chains)for(auto& stage:chain)stage.reset();}
+bool sync(Instance& x) noexcept{
+ for(size_t i=0;i<N;++i){const double v=x.values[i].load(std::memory_order_relaxed);for(auto& chain:x.chains)if(chain[i].value!=v&&!chain[i].setRealtimeValue(v))return false;}
+ return true;
+}
 template<class T>bool run(Instance& x,const clap_process_t* p,T** in,T** out){
  if(!in||!out||!in[0]||!in[1]||!out[0]||!out[1])return false;
- double k=coefficient(x);uint32_t next=0,count=p->in_events?p->in_events->size(p->in_events):0;
+ if(!sync(x))return false;uint32_t next=0,count=p->in_events?p->in_events->size(p->in_events):0;
  for(uint32_t i=0;i<p->frames_count;++i){
   bool changed=false;
   while(next<count){const auto* h=p->in_events->get(p->in_events,next);if(h&&h->time>i)break;event(x,h);++next;changed=true;}
-  if(changed)k=coefficient(x);
-  const double l=in[0][i],r=in[1][i];out[0][i]=static_cast<T>(l*k);out[1][i]=static_cast<T>(r*k);
+  if(changed&&!sync(x))return false;
+  double l=in[0][i],r=in[1][i];for(auto& stage:x.chains[0])l=stage.process(l);for(auto& stage:x.chains[1])r=stage.process(r);
+  out[0][i]=static_cast<T>(l);out[1][i]=static_cast<T>(r);
  }
  return true;
 }

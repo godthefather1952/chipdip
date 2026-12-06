@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "name": "CHIPDIP Mixed Export",
+  "toneHz": 1000,
+  "inputDb": -18,
+  "modules": [
+    {
+      "id": "mixed-0",
+      "kind": "gain",
+      "value": -6
+    },
+    {
+      "id": "mixed-1",
+      "kind": "highpass",
+      "value": 100
+    },
+    {
+      "id": "mixed-2",
+      "kind": "lowpass",
+      "value": 3000
+    },
+    {
+      "id": "mixed-3",
+      "kind": "saturation",
+      "value": 2
+    },
+    {
+      "id": "mixed-4",
+      "kind": "compressor",
+      "value": -24
+    },
+    {
+      "id": "mixed-5",
+      "kind": "gate",
+      "value": -60
+    },
+    {
+      "id": "mixed-6",
+      "kind": "limiter",
+      "value": -9
+    }
+  ]
+}
