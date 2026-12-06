@@ -26,6 +26,7 @@
 #endif
 #ifdef CHIPDIP_X11_GUI
 #include <X11/Xlib.h>
+#include "native_ui_x11.hpp"
 #include "generated_layout.hpp"
 #endif
 
@@ -180,16 +181,7 @@ struct Adapter{
 };
 #endif
 #ifdef CHIPDIP_X11_GUI
-void paint(Instance& x){
- if(!x.window)return;auto* d=x.display;auto w=x.window;auto g=x.gc;Adapter a{x};
- XSetForeground(d,g,generated::canvas.background);XFillRectangle(d,w,g,0,0,generated::canvas.width,generated::canvas.height);
- for(const auto& q:generated::canvas.controls){
-  XSetForeground(d,g,generated::canvas.accent);double v=a.read(q.id);
-  if(q.kind==Kind::knob){XDrawArc(d,w,g,q.x+24,q.y+12,48,48,0,360*64);auto l=knobIndicator(q,v);XDrawLine(d,w,g,l.start.x,l.start.y,l.end.x,l.end.y);}
-  else{XDrawLine(d,w,g,q.x+48,q.y+12,q.x+48,q.y+55);XFillRectangle(d,w,g,q.x+38,static_cast<int>(sliderThumbY(q,v))-3,20,6);}
-  XSetForeground(d,g,0xffffff);XDrawString(d,w,g,q.x+4,q.y+80,q.label.data(),static_cast<int>(q.label.size()));
- }XFlush(d);
-}
+void paint(Instance& x){if(!x.window)return;Adapter a{x};chipdip::ui::paintX11(x.display,x.window,x.gc,generated::canvas,a);}
 bool CLAP_ABI guiSupported(const clap_plugin_t*,const char* api,bool floating){return generated::canvas.enabled&&!floating&&api&&!std::strcmp(api,CLAP_WINDOW_API_X11);}
 bool CLAP_ABI preferred(const clap_plugin_t* p,const char** api,bool* floating){if(!api||!floating||!guiSupported(p,CLAP_WINDOW_API_X11,false))return false;*api=CLAP_WINDOW_API_X11;*floating=false;return true;}
 bool CLAP_ABI guiCreate(const clap_plugin_t* p,const char* api,bool floating){
