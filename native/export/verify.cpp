@@ -31,7 +31,7 @@ int64_t CLAP_ABI write(const clap_ostream_t* st,const void* data,uint64_t n){
 int64_t CLAP_ABI read(const clap_istream_t* st,void* data,uint64_t n){
  auto& s=*static_cast<Stream*>(st->ctx);n=std::min<uint64_t>({n,3,s.bytes.size()-s.offset});std::memcpy(data,s.bytes.data()+s.offset,n);s.offset+=n;return n;
 }
-void near(double a,double b){require(std::isfinite(a)&&std::abs(a-b)<1e-6,"audio mismatch");}
+void requireAudioClose(double a,double b){require(std::isfinite(a)&&std::abs(a-b)<1e-6,"audio mismatch");}
 }
 int main(){
  try{
@@ -50,14 +50,14 @@ int main(){
   auto* ports=static_cast<const clap_plugin_audio_ports_t*>(p->get_extension(p,CLAP_EXT_AUDIO_PORTS));
   require(params&&state&&ports&&params->count(p)==2&&ports->count(p,true)==1&&ports->count(p,false)==1,"extensions");
   clap_param_info_t first{},second{};require(params->get_info(p,0,&first)&&params->get_info(p,1,&second)&&first.id!=second.id,"params");
-  near(first.default_value,-6);near(second.default_value,3);
+  requireAudioClose(first.default_value,-6);requireAudioClose(second.default_value,3);
   clap_event_param_value_t ev{};ev.header.size=sizeof(ev);ev.header.space_id=CLAP_CORE_EVENT_SPACE_ID;ev.header.type=CLAP_EVENT_PARAM_VALUE;ev.param_id=first.id;ev.note_id=ev.port_index=ev.channel=ev.key=-1;ev.value=-12;
   Events events{};clap_input_events_t ins{&events,count,get};clap_output_events_t outs{nullptr,drop};
   Stream stream;clap_ostream_t output{&stream,write};require(state->save(p,&output),"save");
   events.h=&ev.header;params->flush(p,&ins,&outs);events.h=nullptr;
-  double value=0;require(params->get_value(p,first.id,&value),"read value");near(value,-12);
-  clap_istream_t input{&stream,read};require(state->load(p,&input),"load");require(params->get_value(p,first.id,&value),"restored value");near(value,-6);
-  Stream corrupt=stream;corrupt.bytes.pop_back();corrupt.offset=0;clap_istream_t bad{&corrupt,read};require(!state->load(p,&bad),"reject truncated state");require(params->get_value(p,first.id,&value),"unchanged");near(value,-6);
+  double value=0;require(params->get_value(p,first.id,&value),"read value");requireAudioClose(value,-12);
+  clap_istream_t input{&stream,read};require(state->load(p,&input),"load");require(params->get_value(p,first.id,&value),"restored value");requireAudioClose(value,-6);
+  Stream corrupt=stream;corrupt.bytes.pop_back();corrupt.offset=0;clap_istream_t bad{&corrupt,read};require(!state->load(p,&bad),"reject truncated state");require(params->get_value(p,first.id,&value),"unchanged");requireAudioClose(value,-6);
   for(double rate:{44100.,48000.,96000.}){
    require(p->activate(p,rate,1,256)&&p->start_processing(p),"activate");p->reset(p);
    std::array<float,256> a{},b{},c{},d{};a.fill(.1f);b.fill(-.05f);
@@ -65,9 +65,9 @@ int main(){
    clap_audio_buffer_t in{},out{};in.data32=i;out.data32=o;in.channel_count=out.channel_count=2;
    clap_process_t proc{};proc.audio_inputs=&in;proc.audio_outputs=&out;proc.audio_inputs_count=proc.audio_outputs_count=1;proc.frames_count=127;proc.in_events=&ins;proc.out_events=&outs;
    ev.header.time=64;events.h=&ev.header;require(p->process(p,&proc)==CLAP_PROCESS_CONTINUE,"process");
-   for(unsigned j=0;j<127;++j){const double k=std::pow(10.,(j<64?-3.:-9.)/20.);near(c[j],.1*k);near(d[j],-.05*k);}
+   for(unsigned j=0;j<127;++j){const double k=std::pow(10.,(j<64?-3.:-9.)/20.);requireAudioClose(c[j],.1*k);requireAudioClose(d[j],-.05*k);}
    events.h=nullptr;double da[16]{},db[16]{};double* di[]={da,db};in.data32=out.data32=nullptr;in.data64=out.data64=di;proc.frames_count=16;
-   require(p->process(p,&proc)==CLAP_PROCESS_CONTINUE,"in-place 64-bit silence");for(int j=0;j<16;++j){near(da[j],0);near(db[j],0);}
+   require(p->process(p,&proc)==CLAP_PROCESS_CONTINUE,"in-place 64-bit silence");for(int j=0;j<16;++j){requireAudioClose(da[j],0);requireAudioClose(db[j],0);}
    p->stop_processing(p);p->deactivate(p);stream.offset=0;require(state->load(p,&input),"reset state");
   }
   p->destroy(p);entry->deinit();
