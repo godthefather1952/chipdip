@@ -1,0 +1,42 @@
+name: CHIPDIP AUv2 development export
+on:
+  push:
+    branches: [develop, main, 'track/**']
+    paths:
+      - 'native/export/auv2/**'
+      - 'packages/export-engine/auv2.cjs'
+      - 'tests/auv2-export.test.cjs'
+      - '.github/workflows/auv2-export.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  auv2-native:
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check AU source generator
+        run: node --test tests/auv2-export.test.cjs
+      - name: Fetch pinned official source SDKs
+        run: |
+          git clone --no-checkout https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk"
+          git -C "$RUNNER_TEMP/vst3sdk" checkout --detach 9fad9770f2ae8542ab1a548a68c1ad1ac690abe0
+          git -C "$RUNNER_TEMP/vst3sdk" submodule update --init --recursive --jobs 2
+          git clone --no-checkout https://github.com/apple/AudioUnitSDK.git "$RUNNER_TEMP/AudioUnitSDK"
+          git -C "$RUNNER_TEMP/AudioUnitSDK" checkout --detach bd98b31feff57a15989fcfab4cd86dc63382b1ac
+      - name: Generate fixed development fixture
+        run: |
+          node packages/export-engine/auv2.cjs native/export/layout.json com.chipdip.export.layout ChDp A001 "$RUNNER_TEMP/auv2-project"
+          cp native/export/auv2/verify_auv2.cpp "$RUNNER_TEMP/auv2-project/"
+      - name: Build AUv2 bundle in CI build tree
+        run: |
+          cmake -S "$RUNNER_TEMP/auv2-project" -B "$RUNNER_TEMP/auv2-build" -DCHIPDIP_VST3_SDK="$RUNNER_TEMP/vst3sdk" -DCHIPDIP_AUDIOUNIT_SDK="$RUNNER_TEMP/AudioUnitSDK" -DCMAKE_BUILD_TYPE=Release -DCHIPDIP_AUV2_FIXTURE_QA=ON
+          cmake --build "$RUNNER_TEMP/auv2-build" --config Release --target chipdip-auv2-verify --parallel 2
+      - name: Load embedded AUv2 factory without installation
+        run: ctest --test-dir "$RUNNER_TEMP/auv2-build" -C Release -R native_generated_auv2_bundle --no-tests=error --verbose --output-on-failure
