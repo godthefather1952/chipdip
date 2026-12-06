@@ -40,3 +40,6 @@ Run 47613328893 refused host loopback connection before inference. Repair the CI
 
 ## Verified AI and creation milestone
 Commit d1cd7de passed Windows/macOS/Linux and both live AI paths (47618114002, 47618113965); OpenCode repaired invalid JSON and rendered the requested measured gain. Advance the independent creation track with persisted data-only UI layouts, bound knobs/sliders and editing history. Next build track: actual native plugin export and independent host validation; do not equate desktop SVG preview with an exported plugin.
+
+## Desktop interaction acceptance gate
+Following verified Alpha 4 regression and AI tests, use the Virtual QA Lab to test the running Linux Electron designer with synthetic projects and native measured output. Require the report and screenshots before claiming interaction acceptance; OS file chooser interaction, other desktop platforms and DAWs remain separate gates. Native plugin export is the next implementation track after this gate.

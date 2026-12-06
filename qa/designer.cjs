@@ -1,0 +1,115 @@
+'use strict';
+// Test-only Electron driver. No test hook in shipped application.
+// Only native OS dialog selections are substituted; actual main IPC and file IO run.
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
+const { _electron:electron }=require('playwright');
+const root=path.resolve(__dirname,'..'),out=path.join(root,'qa-output');
+const results=[];let app,page,work,phase='startup';const pageErrors=[];
+async function check(name,fn){phase=name;const t=Date.now();try{await fn();results.push({name,status:'passed',ms:Date.now()-t});console.log('PASS '+name);}catch(e){results.push({name,status:'failed',ms:Date.now()-t,error:String(e.message).slice(0,1500)});throw e;}}
+function el(id){return page.locator('#'+id);}
+const control=()=>page.locator('#layout-canvas g[data-module="gain-1"]');
+async function position(){const v=await control().getAttribute('transform');const m=/^translate\((\d+) (\d+)\)$/.exec(v);assert.ok(m,'Unexpected transform: '+v);return [Number(m[1]),Number(m[2])];}
+async function waitText(id,text){await page.waitForFunction(({id,text})=>document.getElementById(id)?.textContent.includes(text),{id,text},{timeout:15000});}
+async function snap(name){await page.screenshot({path:path.join(out,name+'.png'),animations:'disabled'});}
+async function launch(){
+ app=await electron.launch({args:[root],cwd:root,chromiumSandbox:true,timeout:30000,
+  env:{...process.env,XDG_CONFIG_HOME:path.join(work,'config')}});
+ page=await app.firstWindow({timeout:30000});page.setDefaultTimeout(10000);
+ page.on('pageerror',e=>pageErrors.push(String(e.message).slice(0,500)));
+ await page.waitForLoadState('domcontentloaded');await el('layout-new').waitFor({state:'visible'});
+ assert.equal(await page.title(),'CHIPDIP');
+ // Keep sandbox, context isolation and Node integration settings intact.
+ const prefs=await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0],p=w.webContents.getLastWebPreferences();return {sandbox:p.sandbox,contextIsolation:p.contextIsolation,nodeIntegration:p.nodeIntegration};});
+ assert.deepEqual(prefs,{sandbox:true,contextIsolation:true,nodeIntegration:false});
+ assert.equal(await page.evaluate(()=>typeof window.require),'undefined');
+ const dataPath=await app.evaluate(({app})=>app.getPath('userData'));
+ assert.ok(path.resolve(dataPath).startsWith(path.resolve(work)+path.sep),'QA profile must be isolated');
+ await app.evaluate(({dialog},file)=>{
+  dialog.showSaveDialog=async()=>({canceled:false,filePath:file});
+  dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]});
+ },path.join(work,'layout.chipdip'));
+}
+async function close(){if(app){await app.close();app=null;page=null;}}
+async function run(){
+ await fs.mkdir(out,{recursive:true});work=await fs.mkdtemp(path.join(os.tmpdir(),'chipdip-desktop-qa-'));
+ try{
+  await check('Launch real Electron application with isolated profile',launch);
+  await check('Create canvas and resize',async()=>{
+   await el('layout-new').click();await el('layout-width').fill('720');await el('layout-height').fill('400');await el('layout-resize').click();
+   assert.equal(await el('layout-canvas').getAttribute('viewBox'),'0 0 720 400');
+  });
+  await check('Add bound knob and edit label/type',async()=>{
+   await el('layout-add').click();assert.equal(await control().count(),1);
+   await el('layout-label').fill('Output Gain');await el('layout-type').selectOption('slider');await el('layout-apply').click();
+   assert.equal(await control().getAttribute('aria-label'),'Output Gain control, select to edit');
+   assert.equal(await el('layout-type').inputValue(),'slider');
+   assert.ok(await control().locator('rect').count()>=3);
+  });
+  await check('Move control using real pointer drag and snap',async()=>{
+   await control().scrollIntoViewIfNeeded();const before=await position();
+   const box=await control().boundingBox();assert.ok(box);
+   const scale=await el('layout-canvas').evaluate(n=>n.getScreenCTM().a);
+   assert.ok(scale>0);
+   const x=box.x+box.width/2,y=box.y+box.height/2;
+   await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+120*scale,y+80*scale,{steps:12});await page.mouse.up();
+   const after=await position();assert.notDeepEqual(after,before);
+   assert.deepEqual(after,[120,80]);assert.equal(after[0]%8,0);assert.equal(after[1]%8,0);
+  });
+  await check('Undo and redo movement',async()=>{
+   await el('layout-undo').click();assert.deepEqual(await position(),[0,0]);
+   await el('layout-redo').click();assert.deepEqual(await position(),[120,80]);
+  });
+  await check('Change bound DSP value through real slider keyboard input',async()=>{
+   await control().click();const slider=el('layout-value');
+   // Native range interaction: End then ArrowLeft changes value. The range has step=any.
+   await slider.focus();await slider.press('Home');assert.equal(Number(await slider.inputValue()),-36);
+   assert.equal(Number(await page.locator('#chain input').first().inputValue()),-36);
+   // Exact -6 dB is set in the DSP numeric editor; verify reverse binding as well.
+   await page.locator('#chain input').first().fill('-6');
+   assert.equal(Number(await slider.inputValue()),-6);
+   assert.match(await el('layout-value-label').innerText(),/-6/);
+  });
+  await check('Render actual native audio and verify measured gain',async()=>{
+   await el('render').click();await waitText('status','Native render and measurement complete.');
+   const text=await el('metrics').innerText();
+   const match=/Input RMS (-?[\d.]+) dBFS \| Output RMS (-?[\d.]+) dBFS/.exec(text);
+   assert.ok(match,text.slice(0,200));assert.ok(Math.abs(Number(match[2])-Number(match[1])+6)<.02);
+   assert.match(text,/Preview-clipped frames 0/);
+   assert.match(await el('audio').getAttribute('src'),/^blob:/);
+  });
+  await check('Save project through real IPC and filesystem',async()=>{
+   await el('name').fill('QA layout');await el('save').click();await waitText('status','Project saved.');
+   const saved=JSON.parse(await fs.readFile(path.join(work,'layout.chipdip'),'utf8'));
+   assert.equal(saved.name,'QA layout');assert.equal(saved.modules[0].value,-6);
+   assert.deepEqual(saved.layout,{version:1,width:720,height:400,background:'#202024',accent:'#dcef48',
+    controls:[{moduleId:'gain-1',type:'slider',label:'Output Gain',x:120,y:80}]});
+   await el('layout-canvas').scrollIntoViewIfNeeded();await snap('01-designer-saved');
+  });
+  await check('Close and relaunch then reopen persisted layout',async()=>{
+   await close();await launch();await el('open').click();await waitText('status','Project opened.');
+   assert.equal(await el('name').inputValue(),'QA layout');
+   assert.equal(await el('layout-canvas').getAttribute('viewBox'),'0 0 720 400');
+   assert.deepEqual(await position(),[120,80]);await control().click();
+   assert.equal(await el('layout-type').inputValue(),'slider');assert.equal(await el('layout-label').inputValue(),'Output Gain');
+   assert.equal(Number(await el('layout-value').inputValue()),-6);
+   await el('layout-canvas').scrollIntoViewIfNeeded();await snap('02-designer-reopened');
+  });
+  await check('Deleting module removes its binding',async()=>{
+   await page.locator('#chain .stage').first().getByRole('button',{name:'×',exact:true}).click();
+   assert.equal(await control().count(),0);assert.equal(await el('layout-undo').isDisabled(),true);
+  });
+  await check('No uncaught renderer errors',async()=>assert.deepEqual(pageErrors,[]));
+ }catch(e){
+  console.error('Desktop QA failure at '+phase+': '+String(e.message).slice(0,1500));
+  if(page)try{await snap('failure');}catch{}
+  process.exitCode=1;
+ }finally{
+  try{await close();}catch(e){process.exitCode=1;console.error('Electron close failed: '+e.message);}
+  await fs.writeFile(path.join(out,'report.json'),JSON.stringify({commit:process.env.GITHUB_SHA||null,
+   platform:process.platform,dialogSelection:'stubbed in test driver only',results,pageErrors,
+   passed:!process.exitCode},null,2));
+  await fs.rm(work,{recursive:true,force:true});
+ }
+}
+run().catch(e=>{console.error(e);process.exitCode=1;});

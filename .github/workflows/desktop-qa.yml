@@ -1,0 +1,36 @@
+name: CHIPDIP Virtual QA Lab
+on:
+  push:
+    branches: [develop, main, 'track/**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  designer-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - name: Install pinned QA driver (not shipped)
+        run: npm install --no-save --package-lock=false playwright@1.59.1
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      - run: npm run native:build
+      - name: Verify virtual display availability
+        run: command -v xvfb-run && command -v xauth
+      - name: Run real Electron designer acceptance
+        run: xvfb-run -a -s "-screen 0 1600x1200x24" node qa/designer.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chipdip-designer-linux-evidence
+          path: qa-output/
+          if-no-files-found: warn
+          retention-days: 14
