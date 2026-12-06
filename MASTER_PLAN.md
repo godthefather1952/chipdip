@@ -37,3 +37,6 @@ Replace the failing promotional hosted Big Pickle path with OpenCode plus local 
 
 ## OpenCode local readiness gate
 Run 47613328893 refused host loopback connection before inference. Repair the CI-only network and configuration startup boundary without changing the working direct Ollama path. The combined path remains unverified until a real generated project passes native rendering and gain verification.
+
+## Verified AI and creation milestone
+Commit d1cd7de passed Windows/macOS/Linux and both live AI paths (47618114002, 47618113965); OpenCode repaired invalid JSON and rendered the requested measured gain. Advance the independent creation track with persisted data-only UI layouts, bound knobs/sliders and editing history. Next build track: actual native plugin export and independent host validation; do not equate desktop SVG preview with an exported plugin.
