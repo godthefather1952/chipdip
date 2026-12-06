@@ -1,6 +1,6 @@
 {
   "name": "chipdip",
-  "version": "0.3.0-alpha.3",
+  "version": "0.3.0-alpha.4",
   "private": true,
   "description": "Local-first audio engineering studio",
   "main": "apps/desktop/main.cjs",

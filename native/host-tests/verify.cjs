@@ -1,12 +1,12 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {spawnSync}=require('node:child_process');
+const {runTrustedMeasurement}=require('./supervisor.cjs');
 const worker=process.argv[2];
 assert.ok(worker,'worker required');
 function run(args){return spawnSync(worker,args.map(String),{encoding:'utf8',timeout:5000,maxBuffer:65536,windowsHide:true,shell:false});}
 function measure(rate,block,gain,mode='tone'){
- const r=run([rate,block,gain,mode]);assert.equal(r.error,undefined);assert.equal(r.status,0,r.stderr);
- const m=JSON.parse(r.stdout);
+ const m=runTrustedMeasurement(worker,{sampleRate:rate,blockSize:block,gainDb:gain,mode});
  assert.equal(m.protocol,'trusted-clap-tone-v1');assert.equal(m.source,'repository-fixture');
  assert.equal(m.pluginId,'com.chipdip.test.gain');assert.equal(m.sampleRate,rate);assert.equal(m.frames,rate);
  assert.equal(m.blockSize,block);assert.equal(m.channels,2);assert.equal(m.mode,mode);
@@ -28,9 +28,7 @@ for(const args of [[48000,0,0,'tone'],[48000,256,99,'tone'],['NaN',256,0,'tone']
 console.log('Trusted CLAP fixture: dynamic load, runtime parameters, stereo DSP, sample rates, block sizes, silence, deterministic process and request validation passed.');
 
 function profile(gain,block){
- const r=run([48000,block,gain,'profile']);
- assert.equal(r.error,undefined);assert.equal(r.status,0,r.stderr);
- const m=JSON.parse(r.stdout),a=m.analysis;
+ const m=runTrustedMeasurement(worker,{sampleRate:48000,blockSize:block,gainDb:gain,mode:'profile'}),a=m.analysis;
  assert.equal(m.protocol,'trusted-clap-profile-v1');assert.equal(m.source,'repository-fixture');
  assert.equal(m.parameter.after,gain);
  assert.equal(a.protocol,'trusted-clap-steady-tone-v1');assert.equal(a.sampleRate,48000);
