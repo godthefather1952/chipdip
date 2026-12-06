@@ -1,0 +1,24 @@
+'use strict';
+// Synthetic test only; do not pass user data or repository contents to providers.
+const assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
+const {execFile}=require('node:child_process'),{promisify}=require('node:util');
+const {createEngine}=require('../packages/ai-engine/engine.cjs');
+const {makeOllamaAdapter}=require('../packages/ai-engine/ollama.cjs');
+const {makeOpenCodeAdapter}=require('../packages/ai-engine/opencode.cjs');
+async function main(){
+ const type=process.argv[2];
+ const adapter=type==='ollama'?makeOllamaAdapter():type==='opencode'?makeOpenCodeAdapter({baseUrl:'http://127.0.0.1:4096',password:process.env.CHIPDIP_OPENCODE_PASSWORD}):null;
+ if(!adapter)throw Error('Select ollama or opencode');
+ const project=await createEngine(adapter).generateProject('Create a project named Reference gain. Use a 1000 Hz tone at -18 dBFS peak and exactly one gain module with value -6 dB. No other modules.');
+ assert.equal(project.toneHz,1000);assert.equal(project.inputDb,-18);assert.equal(project.modules.length,1);assert.equal(project.modules[0].kind,'gain');assert.equal(project.modules[0].value,-6);
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'chipdip-ai-'));
+ try{
+  const wav=path.join(dir,'result.wav'),bin=path.resolve('build/native/bin/chipdip-render'+(process.platform==='win32'?'.exe':''));
+  const {stdout}=await promisify(execFile)(bin,[wav,String(project.toneHz),String(project.inputDb),...project.modules.flatMap(m=>[m.kind,String(m.value)])],{timeout:10000,maxBuffer:65536,windowsHide:true});
+  const m=JSON.parse(stdout),data=await fs.readFile(wav);
+  assert.equal(data.length,384044);assert.equal(data.toString('ascii',0,4),'RIFF');
+  assert.ok(Math.abs(m.outputRmsDb-m.inputRmsDb+6)<0.001);assert.equal(m.previewClippedFrames,0);
+  console.log(type+' live inference → validated DSP project → native WAV and -6 dB measured gain passed.');
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+}
+main().catch(e=>{console.error('AI smoke failed:',e.code||e.name);process.exitCode=1;});

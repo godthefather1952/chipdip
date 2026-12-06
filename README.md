@@ -1,7 +1,7 @@
 # CHIPDIP
 AI-assisted audio plugin creation and research studio. Windows and macOS are target platforms.
 
-## Development checkpoint 0.4.0-alpha.1
+## Development checkpoint 0.4.0-alpha.2
 The initial slice is a desktop project editor, native offline DSP renderer, reproducible tone measurement and reusable local recipe library. It is not yet a VST3 host or exporter. No external plugin is executed.
 
 Prerequisites: Node.js 22+, CMake 3.20+, C++20 compiler (Visual Studio Build Tools on Windows, Xcode command line tools on macOS).
@@ -28,3 +28,6 @@ Alpha 3 connects the shared steady-tone analysis engine to actual samples return
 Alpha 4 adds a test-only trusted worker supervisor used by actual CLAP integration tests. It validates requests and measurement result schemas, rejects malformed or mismatched results, runs with an allowlisted environment and bounded time/output, and reports typed errors without returning raw diagnostics. Node tests exercise process exit, signal termination where supported, timeout, output overflow and subsequent recovery. This is not an OS sandbox or production worker service; CPU/memory and descendant-process containment are still outstanding. The desktop cannot execute imported plugins.
 
 V3 parallel plan / v0.4 alpha 1: create named local project presets, recall or remove them, drag to reorder the serial DSP chain, and import validated data-only project proposals. The proposal contract is the initial AI integration boundary; OpenCode is not connected. Presets capture user project settings, not external plugin presets or measured third-party behavior. Native external execution remains disabled. CI still compiles and tests all three operating systems; installer packaging is a separate manual checkpoint. Use the updated MASTER_PLAN.md to select independent work.
+
+## AI development integration (alpha 2)
+The provider-neutral generation engine accepts a bounded text description and validates the returned JSON through the existing project schema. The initial adapters target Ollama `qwen2.5-coder:3b` via its local structured-output API and the official OpenCode 2.4.5 server with `opencode/big-pickle`, using fresh deny-all sessions and only transient generation. No paid fallback or provider credentials are configured. `CHIPDIP AI live smoke` automatically runs on relevant develop pushes using two separate Linux runners, version-tagged Docker images and a synthetic reference gain prompt. Each job checks the actual model result, renders it using the native engine, and verifies the measured -6 dB gain. Unit tests use controlled HTTP responses; they do not prove live inference. Live jobs are separate from mandatory cross-platform regression CI and must pass before claiming a provider works. OpenCode free availability and terms may change; never bypass rejection or submit private data. No model weights or runtime binaries are committed. The live workflow is not production hosting; desktop provider controls and AI agents remain unfinished.
