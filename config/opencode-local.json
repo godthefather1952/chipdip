@@ -3,7 +3,7 @@
   "providers": {
     "ollama": {
       "settings": {
-        "baseURL": "http://chipdip-ollama:11434/v1"
+        "baseURL": "http://127.0.0.1:11434/v1"
       }
     }
   },

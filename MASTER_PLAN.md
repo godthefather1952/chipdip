@@ -34,3 +34,6 @@ Prioritize working prompt-to-project (Ollama), reusable shared DSP modules, loca
 
 ## Revised AI development provider
 Replace the failing promotional hosted Big Pickle path with OpenCode plus local Ollama Qwen2.5 Coder 3B. Keep direct Ollama as independent control. No paid inference or credentials. Validate both paths through native audio smoke tests before marking them working. User-selectable models and secure production deployment remain subsequent work.
+
+## OpenCode local readiness gate
+Run 47613328893 refused host loopback connection before inference. Repair the CI-only network and configuration startup boundary without changing the working direct Ollama path. The combined path remains unverified until a real generated project passes native rendering and gain verification.

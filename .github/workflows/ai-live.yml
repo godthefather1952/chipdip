@@ -9,6 +9,7 @@ on:
       - 'packages/project-engine/**'
       - 'native/src/**'
       - 'scripts/ai-smoke.cjs'
+      - 'scripts/ci-opencode-local.sh'
       - '.github/workflows/ai-live.yml'
   workflow_dispatch:
 permissions:
@@ -69,21 +70,9 @@ jobs:
           docker network disconnect bridge chipdip-ollama
           test "$(docker network inspect chipdip-ai-local --format '{{.Internal}}')" = true
           test "$(docker inspect chipdip-ollama --format '{{len .NetworkSettings.Networks}}')" = 1
-      - name: Start OpenCode with local-only provider and test real inference
+      - name: Start OpenCode in isolated shared namespace and verify inference
         shell: bash
-        run: |
-          set -euo pipefail
-          password=$(openssl rand -hex 24)
-          echo "::add-mask::$password"
-          export CHIPDIP_OPENCODE_PASSWORD="$password"
-          docker run -d --name chipdip-opencode --network chipdip-ai-local --cpus 1 --memory 4g --cap-drop ALL --security-opt no-new-privileges -e OPENCODE_PASSWORD="$password" -p 127.0.0.1:4096:4096 -v "$PWD/config/opencode-local.json:/tmp/opencode.json:ro" -w /tmp ghcr.io/anomalyco/opencode:2.4.5 serve --hostname 0.0.0.0 --port 4096
-          test "$(docker inspect chipdip-opencode --format '{{len .NetworkSettings.Networks}}')" = 1
-          for i in $(seq 1 60); do
-            if curl -fsS -u "opencode:$password" http://127.0.0.1:4096/api/info >/dev/null; then break; fi
-            sleep 2
-          done
-          curl -fsS -u "opencode:$password" http://127.0.0.1:4096/api/info >/dev/null
-          node scripts/ai-smoke.cjs opencode
+        run: bash scripts/ci-opencode-local.sh
       - name: Remove isolated inference stack
         if: always()
         run: |
