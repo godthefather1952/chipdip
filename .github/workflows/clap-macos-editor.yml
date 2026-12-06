@@ -1,0 +1,30 @@
+name: CHIPDIP CLAP macOS editor interaction
+on:
+  push:
+    branches: [develop, 'track/**']
+    paths: ['native/export/**', 'packages/export-engine/**', '.github/workflows/clap-*-editor.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-editor:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate and compile plugin
+        run: |
+          node packages/export-engine/clap.cjs native/export/layout.json com.chipdip.export.layout "$RUNNER_TEMP/clap-project"
+          cmake -S "$RUNNER_TEMP/clap-project" -B "$RUNNER_TEMP/clap-build" -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/clap-build" --parallel 2
+      - name: Compile independent Cocoa host and verify audio
+        run: |
+          clang++ -std=c++20 -I"$RUNNER_TEMP/clap-build/_deps/export_clap-src/include" native/export/verify_clap_cocoa.mm -framework Cocoa -o "$RUNNER_TEMP/clap-host"
+          binary=$(find "$RUNNER_TEMP/clap-build/artifact" -type f -path '*/Contents/MacOS/chipdip-generated-clap' -print -quit)
+          test -n "$binary"
+          "$RUNNER_TEMP/clap-host" "$binary"
