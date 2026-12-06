@@ -2,7 +2,7 @@ name: CHIPDIP integrated VST3 compilation
 on:
   push:
     branches: [develop, main, 'track/**']
-    paths: ['packages/build-engine/**', 'tests/vst3-compilation.cjs', '.github/workflows/vst3-compilation.yml']
+    paths: ['packages/build-engine/**', 'tests/vst3-compilation.cjs', 'tests/vst3-host-path.cjs', 'native/export/vst3/**', 'packages/export-engine/vst3.cjs', '.github/workflows/vst3-compilation.yml']
   workflow_dispatch:
 permissions:
   contents: read
