@@ -28,3 +28,4 @@ jobs:
         run: |
           if [[ "$RUNNER_OS" == Windows ]]; then binary=standalone-build/Release/chipdip-standalone.exe; else binary=standalone-build/chipdip-standalone; fi
           "$binary" --self-test
+          python native/tests/standalone_wav.py "$binary"
