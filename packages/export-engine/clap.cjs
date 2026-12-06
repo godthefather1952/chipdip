@@ -35,7 +35,7 @@ async function exportSource(project,identity,out){
  // Refuse existing directories; never overwrite user data or accept arbitrary template paths.
  await fs.mkdir(folder,{recursive:false,mode:0o700});
  try{
-  for(const [src,dest] of [['native/export/clap_plugin.cpp','plugin.cpp'],['native/src/dsp.hpp','dsp.hpp'],['native/export/ui_model.hpp','ui_model.hpp'],['native/export/clap_edit_queue.hpp','clap_edit_queue.hpp'],['native/export/StandaloneCMake.txt','CMakeLists.txt']])
+  for(const [src,dest] of [['native/export/clap_plugin.cpp','plugin.cpp'],['native/src/dsp.hpp','dsp.hpp'],['native/export/ui_model.hpp','ui_model.hpp'],['native/export/native_ui_x11.hpp','native_ui_x11.hpp'],['native/export/clap_edit_queue.hpp','clap_edit_queue.hpp'],['native/export/StandaloneCMake.txt','CMakeLists.txt']])
    await fs.copyFile(path.join(ROOT,src),path.join(folder,dest),require('node:fs').constants.COPYFILE_EXCL);
   await fs.writeFile(path.join(folder,'generated_project.hpp'),header(p),{flag:'wx'});
   await fs.writeFile(path.join(folder,'generated_layout.hpp'),layoutHeader(p),{flag:'wx'});
