@@ -23,6 +23,7 @@ class Session {
  ma_context context{};ma_device device{};
  bool contextReady=false,deviceReady=false,active=false,synthetic=false;
  std::unique_ptr<State> state;
+ std::array<double,generated::params.size()> desired=[](){std::array<double,generated::params.size()> a{};for(unsigned i=0;i<a.size();++i)a[i]=generated::params[i].initial;return a;}();
  struct Entry{ma_device_id id;std::string name;};
  std::vector<Entry> inputs,outputs;
  static void callback(ma_device* d,void* out,const void* in,ma_uint32 n){
@@ -49,7 +50,7 @@ public:
  }
  bool start(unsigned input,unsigned output){
   if(active||input>inputs.size()||output>outputs.size()||((input==0)!=(output==0)))return false;
-  state=std::make_unique<State>();synthetic=input==0;
+  state=std::make_unique<State>();for(unsigned i=0;i<desired.size();++i)state->dsp.set(i,desired[i]);synthetic=input==0;
   if(synthetic){active=true;return true;}
   if(!contextReady){state.reset();return false;}
   auto cfg=ma_device_config_init(ma_device_type_duplex);
@@ -66,6 +67,8 @@ public:
   if(deviceReady){ma_device_uninit(&device);deviceReady=false;}
   active=false;synthetic=false;state.reset();
  }
+ double read(unsigned i)const noexcept{return desired[i];}
+ void set(unsigned i,double v)noexcept{if(i>=desired.size()||!std::isfinite(v)||v<generated::params[i].min||v>generated::params[i].max)return;desired[i]=v;if(state)state->dsp.set(i,v);}
  bool running()const noexcept{return active;}
  bool tick(const float* in,float* out,unsigned n) noexcept{
   if(!active||!synthetic||!out)return false;
