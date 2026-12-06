@@ -7,6 +7,7 @@ exec > >(tee qa-output/preflight.log) 2>&1
 cat /etc/os-release
 command -v xvfb-run
 command -v xauth
+node -e "require('electron')" >&2
 electron="$(realpath "$(node -p "require('electron')")")"
 expected="$(realpath node_modules/electron/dist/electron)"
 test "$electron" = "$expected"
