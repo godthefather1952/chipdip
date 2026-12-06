@@ -3,6 +3,7 @@
 #include "standalone_audio.hpp"
 #ifdef CHIPDIP_PHYSICAL_AUDIO
 #include "standalone_device.hpp"
+#include "standalone_session.hpp"
 #endif
 #include <iostream>
 #include <array>
@@ -37,6 +38,7 @@ static int wav(const char* src,const char* dst){
 
 int main(int argc,char** argv){
 #ifdef CHIPDIP_PHYSICAL_AUDIO
+ if(argc==2&&std::string_view(argv[1])=="--session-test"){if(!standalone::sessionTest())return 1;std::cout<<"PASS persistent session, device selection, meters and restart\n";return 0;}
  if(argc==2&&std::string_view(argv[1])=="--physical-devices")return standalone::physicalDevices();
  if(argc==5&&std::string_view(argv[1])=="--stream"){try{int c=std::stoi(argv[2]),p=std::stoi(argv[3]),s=std::stoi(argv[4]);if(s<1||s>60)return 2;return standalone::physicalDevices(c,p,unsigned(s));}catch(...){return 2;}}
 #endif
