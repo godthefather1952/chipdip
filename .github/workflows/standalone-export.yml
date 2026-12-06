@@ -1,7 +1,7 @@
 name: CHIPDIP standalone export
 on:
   push:
-    branches: ['track/standalone-export']
+    branches: ['track/standalone-export', 'track/standalone-device-io']
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,7 +21,7 @@ jobs:
           node-version: '22'
       - name: Generate independent source
         run: node -e "require('./packages/export-engine/standalone.cjs').exportSource(require('./native/export/layout.json'),'com.chipdip.standalone.test','standalone-source').catch(e=>{console.error(e);process.exitCode=1})"
-      - run: cmake -S standalone-source -B standalone-build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake -S standalone-source -B standalone-build -DCMAKE_BUILD_TYPE=Release -DCHIPDIP_PHYSICAL_AUDIO=ON
       - run: cmake --build standalone-build --config Release
       - name: Run independent DSP executable
         shell: bash
