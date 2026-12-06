@@ -1,28 +1,22 @@
-name: Commit verified targeted dependency overrides
+name: Verify targeted dependency overrides
 on:
   push:
     branches: ['track/npm-moderate-remediation']
-    paths: ['.github/workflows/npm-moderate.yml']
+  workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
-  apply:
-    if: github.ref == 'refs/heads/track/npm-moderate-remediation'
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Apply and verify selected candidate
-        run: |
-          test "$(git branch --show-current)" = track/npm-moderate-remediation
-          npm pkg set 'overrides.glob=^14.0.6' 'overrides.minimatch=^11.0.8'
-          npm install --package-lock-only --ignore-scripts
-          npm audit --audit-level=low
-          npm ci
-          npm run native:build
-          npm test
-          git add package.json package-lock.json
-          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Apply verified targeted overrides with zero audit findings'
-          git push origin HEAD:refs/heads/track/npm-moderate-remediation
+      - run: npm ci
+      - run: npm audit --audit-level=low
+      - run: npm run native:build
+      - run: npm test
+      - run: git diff --exit-code -- package.json package-lock.json
