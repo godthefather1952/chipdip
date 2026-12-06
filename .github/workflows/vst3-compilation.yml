@@ -19,7 +19,7 @@ jobs:
     defaults:
       run:
         shell: bash
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,18 +30,32 @@ jobs:
       - if: runner.os == 'Windows'
         shell: pwsh
         run: cmake -S native -B build/native; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; cmake --build build/native --config Release --target chipdip-job
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libx11-xcb-dev libxcb-util-dev libxcb-cursor-dev libxcb-keysyms1-dev libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libcairo2-dev libfreetype6-dev libpango1.0-dev libwayland-dev libwayland-bin wayland-protocols libgtkmm-3.0-dev xvfb xauth
       - name: Compile and validate through controlled worker
         run: node tests/vst3-compilation.cjs "$RUNNER_TEMP/worker-vst3"
-      - name: Fetch pinned SDK for independent gain host
+      - name: Build independent gain and editor hosts against exported bundles
         run: |
-          git clone --no-checkout https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk"
-          git -C "$RUNNER_TEMP/vst3sdk" checkout --detach 9fad9770f2ae8542ab1a548a68c1ad1ac690abe0
-          git -C "$RUNNER_TEMP/vst3sdk" submodule update --init --recursive --jobs 2
-      - name: Build independent gain host against exported bundle
-        run: |
+          sdk=$(node -e 'require("./packages/build-engine/vst3-sdk.cjs").acquireSdk().then(console.log).catch(e=>{console.error(e);process.exitCode=1})')
+          sdk=$(printf '%s' "$sdk" | tr '\\' '/')
           node packages/export-engine/vst3.cjs native/export/project.json com.chipdip.export.gainchain "$RUNNER_TEMP/host-project"
           cp native/export/vst3/verify_gain.cpp "$RUNNER_TEMP/host-project/"
-          node -e 'const fs=require("fs"),p=process.argv[1],target=process.argv[2];let s=fs.readFileSync(p,"utf8");s=s.replace("R\\\"vstpath(${package})vstpath\\\"","R\\\"vstpath("+target.replaceAll("\\\\","/")+")vstpath\\\"");if(!s.includes(target.replaceAll("\\\\","/")))throw Error("host path replacement failed");fs.writeFileSync(p,s)' "$RUNNER_TEMP/host-project/CMakeLists.txt" "$RUNNER_TEMP/worker-vst3/chipdip-generated-vst3.vst3"
-          cmake -S "$RUNNER_TEMP/host-project" -B "$RUNNER_TEMP/host-build" -DCHIPDIP_VST3_SDK="$RUNNER_TEMP/vst3sdk" -DCMAKE_BUILD_TYPE=Release -DCHIPDIP_VST3_FIXTURE_QA=ON
+          node packages/export-engine/vst3.cjs native/export/layout.json com.chipdip.export.layout "$RUNNER_TEMP/editor-project"
+          cp native/export/vst3/verify_editor.cpp native/export/vst3/verify_editor_windows.cpp native/export/vst3/verify_editor_macos.mm "$RUNNER_TEMP/editor-project/"
+          node tests/vst3-host-path.cjs "$RUNNER_TEMP/host-project/CMakeLists.txt" "$RUNNER_TEMP/worker-vst3/chipdip-generated-vst3.vst3"
+          node tests/vst3-host-path.cjs "$RUNNER_TEMP/editor-project/CMakeLists.txt" "$RUNNER_TEMP/worker-vst3-editor/chipdip-generated-vst3.vst3"
+          cmake -S "$RUNNER_TEMP/host-project" -B "$RUNNER_TEMP/host-build" -DCHIPDIP_VST3_SDK="$sdk" -DCMAKE_BUILD_TYPE=Release -DCHIPDIP_VST3_FIXTURE_QA=ON
           cmake --build "$RUNNER_TEMP/host-build" --config Release --target chipdip-vst3-audio-verify --parallel 2
           ctest --test-dir "$RUNNER_TEMP/host-build" -C Release -R native_generated_vst3_audio --no-tests=error --verbose --output-on-failure
+          case "$RUNNER_OS" in
+            Linux) option=CHIPDIP_VST3_EDITOR_QA; target=chipdip-vst3-editor-verify ;;
+            Windows) option=CHIPDIP_VST3_WINDOWS_EDITOR_QA; target=chipdip-vst3-windows-editor-verify ;;
+            macOS) option=CHIPDIP_VST3_MACOS_EDITOR_QA; target=chipdip-vst3-macos-editor-verify ;;
+          esac
+          cmake -S "$RUNNER_TEMP/editor-project" -B "$RUNNER_TEMP/editor-build" -DCHIPDIP_VST3_SDK="$sdk" -DCMAKE_BUILD_TYPE=Release -D"$option"=ON
+          cmake --build "$RUNNER_TEMP/editor-build" --config Release --target "$target" --parallel 2
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a ctest --test-dir "$RUNNER_TEMP/editor-build" -C Release -R 'native_generated_vst3_.*editor' --no-tests=error --verbose --output-on-failure
+          else
+            ctest --test-dir "$RUNNER_TEMP/editor-build" -C Release -R 'native_generated_vst3_.*editor' --no-tests=error --verbose --output-on-failure
+          fi
