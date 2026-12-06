@@ -45,3 +45,24 @@ add_custom_command(TARGET chipdip-generated-vst3 POST_BUILD
 enable_testing()
 add_test(NAME native_generated_vst3_validator COMMAND $<TARGET_FILE:validator> "${package}")
 set_tests_properties(native_generated_vst3_validator PROPERTIES TIMEOUT 120)
+
+# Optional CI-only host. The exported source is unchanged for ordinary users.
+option(CHIPDIP_VST3_FIXTURE_QA "Enable fixed gain fixture independent host" OFF)
+if(CHIPDIP_VST3_FIXTURE_QA)
+  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    message(FATAL_ERROR "Initial independent host gate is Linux only")
+  endif()
+  if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/verify_gain.cpp")
+    message(FATAL_ERROR "Trusted fixture QA source missing")
+  endif()
+  file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/verify/$<CONFIG>/vst3_verify_path.hpp"
+    CONTENT "#pragma once\n#define CHIPDIP_VST3_VERIFY_PATH R\"vstpath(${package})vstpath\"\n")
+  add_executable(chipdip-vst3-audio-verify verify_gain.cpp
+    "${SDK_ROOT}/public.sdk/source/vst/hosting/module_linux.cpp"
+    "${SDK_ROOT}/public.sdk/source/common/memorystream.cpp")
+  target_include_directories(chipdip-vst3-audio-verify PRIVATE "${SDK_ROOT}" "${CMAKE_CURRENT_BINARY_DIR}/verify/$<CONFIG>")
+  target_link_libraries(chipdip-vst3-audio-verify PRIVATE sdk_hosting ${CMAKE_DL_LIBS})
+  add_dependencies(chipdip-vst3-audio-verify chipdip-generated-vst3)
+  add_test(NAME native_generated_vst3_audio COMMAND chipdip-vst3-audio-verify)
+  set_tests_properties(native_generated_vst3_audio PROPERTIES TIMEOUT 30)
+endif()

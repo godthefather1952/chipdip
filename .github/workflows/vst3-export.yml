@@ -31,15 +31,17 @@ jobs:
         run: |
           node --test tests/vst3-export.test.cjs
           node packages/export-engine/vst3.cjs native/export/project.json com.chipdip.export.gainchain "$RUNNER_TEMP/vst3-project"
+      - name: Add trusted fixture-only host
+        run: cp native/export/vst3/verify_gain.cpp "$RUNNER_TEMP/vst3-project/"
       - name: Configure and compile real VST3 bundle
         run: |
-          cmake -S "$RUNNER_TEMP/vst3-project" -B "$RUNNER_TEMP/vst3-build" -DCHIPDIP_VST3_SDK="$RUNNER_TEMP/vst3sdk" -DCMAKE_BUILD_TYPE=Release
-          cmake --build "$RUNNER_TEMP/vst3-build" --config Release --target chipdip-generated-vst3 --parallel 2
-      - name: Run independent official Steinberg validator
+          cmake -S "$RUNNER_TEMP/vst3-project" -B "$RUNNER_TEMP/vst3-build" -DCHIPDIP_VST3_SDK="$RUNNER_TEMP/vst3sdk" -DCMAKE_BUILD_TYPE=Release -DCHIPDIP_VST3_FIXTURE_QA=ON
+          cmake --build "$RUNNER_TEMP/vst3-build" --config Release --target chipdip-vst3-audio-verify --parallel 2
+      - name: Run official validator and independent audio measurement
         run: |
           set -o pipefail
           mkdir -p vst3-evidence
-          ctest --test-dir "$RUNNER_TEMP/vst3-build" -C Release --verbose --output-on-failure | tee vst3-evidence/validator.log
+          ctest --test-dir "$RUNNER_TEMP/vst3-build" -C Release --no-tests=error --verbose --output-on-failure | tee vst3-evidence/validation-and-audio.log
           cp "$RUNNER_TEMP/vst3-project/manifest.json" vst3-evidence/
       - uses: actions/upload-artifact@v4
         if: always()

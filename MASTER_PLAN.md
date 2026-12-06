@@ -55,3 +55,6 @@ After all six jobs passed on bba1573, extend the fixed-template CLAP exporter to
 
 ## VST3 initial gate
 All eleven prototype CLAP stages verified on fbc07e5, with all six jobs green. Start independent headless VST3 gain-chain source generation and official Linux SDK validator gate. The direct SDK slice establishes format boundaries, without cancelling iPlug2/native GUI, all DSP export, Windows/macOS format tests or independent DAW acceptance. Do not equate a passing validator with measured gain parity or actual DAW compatibility.
+
+## VST3 measured audio gate
+f73342c passed official Linux VST3 validator (47/47) and all standard regression and desktop gates. Add independent SDK host audio measurements for the fixed generated gain fixture; preserve validator as a separate test. After this gate, expand VST3 to shared prototype DSP stages and additional OS validation. No native UI or DAW claim.
