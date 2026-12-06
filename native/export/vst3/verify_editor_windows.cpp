@@ -67,7 +67,7 @@ int main(){try{
  auto* raw=controller->createView(ViewType::kEditor);check(raw!=nullptr,"editor exists");
  IPtr<IPlugView> view=owned(raw);
  check(view->isPlatformTypeSupported(kPlatformTypeHWND)==kResultTrue,"Win32 editor supported");
- ViewRect dimensions{};auto sizeResult=view->getSize(&dimensions);std::cerr<<"editor geometry: "<<dimensions.left<<","<<dimensions.top<<","<<dimensions.right<<","<<dimensions.bottom<<" dpi="<<GetDpiForSystem()<<" result="<<sizeResult<<"\n";check(sizeResult==kResultOk&&dimensions.right-dimensions.left==720&&dimensions.bottom-dimensions.top==400,"editor size");
+ ViewRect dimensions{};auto sizeResult=view->getSize(&dimensions);std::cerr<<"editor geometry: "<<dimensions.left<<","<<dimensions.top<<","<<dimensions.right<<","<<dimensions.bottom<<" dpi="<<GetDpiForSystem()<<" result="<<sizeResult<<"\n";check(sizeResult==kResultOk,"query editor size");
  ParameterInfo slider{};check(controller->getParameterInfo(0,slider)==kResultOk,"bound parameter");
  HWND parent=CreateWindowExW(0,L"STATIC",L"CHIPDIP fixture host",WS_OVERLAPPEDWINDOW|WS_VISIBLE,
   0,0,760,450,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
@@ -85,6 +85,7 @@ int main(){try{
   std::cerr<<"win-host: attached\n";
   pump();
   std::cerr<<"win-host: pumped\n";
+  ViewRect attachedSize{};check(view->getSize(&attachedSize)==kResultOk&&attachedSize.right-attachedSize.left==720&&attachedSize.bottom-attachedSize.top==400,"attached editor size");
   HWND child=GetWindow(parent,GW_CHILD);check(child&&IsWindowVisible(child),"visible native editor child");
   RECT rect{};check(GetClientRect(child,&rect)&&rect.right-rect.left==720&&rect.bottom-rect.top==400,"native Win32 geometry");
   InvalidateRect(child,nullptr,TRUE);UpdateWindow(child);pump();
