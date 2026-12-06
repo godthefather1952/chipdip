@@ -56,10 +56,10 @@ int windowCocoa(bool test){@autoreleasepool{
  NSWindow* w=[[NSWindow alloc] initWithContentRect:bounds styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO];
  [w setReleasedWhenClosed:NO];[w setTitle:@"CHIPDIP Standalone"];
  CHIPDIPStandaloneView* v=[[CHIPDIPStandaloneView alloc] initWithFrame:bounds];v.state=&s;[w setContentView:v];[w makeKeyAndOrderFront:nil];
- auto send=[&](NSEventType type,int x,int y){NSPoint p=[v convertPoint:NSMakePoint(x,y) toView:nil];NSEvent* e=[NSEvent mouseEventWithType:type location:p modifierFlags:0 timestamp:0 windowNumber:w.windowNumber context:nil eventNumber:1 clickCount:1 pressure:1];[w sendEvent:e];};
+ auto send=[&](NSEventType type,int x,int y){NSPoint p=[v convertPoint:NSMakePoint(x,y) toView:nil];NSEvent* e=[NSEvent mouseEventWithType:type location:p modifierFlags:0 timestamp:0 windowNumber:w.windowNumber context:nil eventNumber:1 clickCount:1 pressure:1];switch(type){case NSEventTypeLeftMouseDown:[v mouseDown:e];break;case NSEventTypeLeftMouseDragged:[v mouseDragged:e];break;case NSEventTypeLeftMouseUp:[v mouseUp:e];break;default:break;}};
  auto click=[&](){send(NSEventTypeLeftMouseDown,50,140);send(NSEventTypeLeftMouseUp,50,140);};
  bool passed=false;float before=0;unsigned ticks=0;std::array<float,512> in{},out{};for(unsigned i=0;i<256;++i){in[2*i]=.1f;in[2*i+1]=-.2f;}
- if(test)click();
+ if(test){click();if(!s.session.running()){std::cerr<<"FAIL Cocoa start event did not start session\n";[w orderOut:nil];}}
  while(w.isVisible){@autoreleasepool{
  NSEvent* e;while((e=[NSApp nextEventMatchingMask:NSEventMaskAny untilDate:[NSDate distantPast] inMode:NSDefaultRunLoopMode dequeue:YES]))[NSApp sendEvent:e];
  if(!w.isVisible)break;
@@ -67,7 +67,7 @@ int windowCocoa(bool test){@autoreleasepool{
  [v setNeedsDisplay:YES];[v displayIfNeeded];++ticks;
  if(test&&ticks==20){auto m=s.session.meters();before=m[2];passed=s.session.running()&&m[0]>.09f&&m[1]>.19f&&m[2]>.04f&&m[3]>.09f;
  for(const auto& q:generated::canvas.controls)if(q.kind==chipdip::ui::Kind::slider){int x=q.x+48,y=q.y+320;send(NSEventTypeLeftMouseDown,x,y+16);send(NSEventTypeLeftMouseDragged,x,y+12);send(NSEventTypeLeftMouseUp,x,y+12);break;}}
- if(test&&ticks==40){double change=20*std::log10(s.session.meters()[2]/before);std::cout<<"Measured gain change "<<change<<" dB\n";passed=passed&&std::abs(change-18.)<.1;click();}
+ if(test&&ticks==40){const auto after=s.session.meters()[2];double change=(before>0&&after>0)?20*std::log10(after/before):0.;std::cout<<"Cocoa peaks before="<<before<<" after="<<after<<" running="<<s.session.running()<<"\n";passed=passed&&before>0&&after>0;std::cout<<"Measured gain change "<<change<<" dB\n";passed=passed&&std::abs(change-18.)<.1;click();}
  if(test&&ticks==42){passed=passed&&!s.session.running()&&s.session.meters()==std::array<float,4>{};click();}
  if(test&&ticks==62){passed=passed&&s.session.running()&&s.session.meters()[2]>.04f;click();passed=passed&&!s.session.running();break;}
  [NSThread sleepForTimeInterval:.016];
