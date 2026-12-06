@@ -73,6 +73,13 @@ add_dependencies(chipdip-generated-vst3 validator)
 add_custom_command(TARGET chipdip-generated-vst3 POST_BUILD
   COMMAND "${CMAKE_COMMAND}" -E make_directory "${package}/Contents/Resources"
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CHIPDIP_VST3_SDK}/LICENSE.txt" "${package}/Contents/Resources/VST3-SDK-LICENSE.txt")
+# Explicitly package the fixed generated layout in the portable bundle resource directory.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/editor.uidesc")
+  add_custom_command(TARGET chipdip-generated-vst3 POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${package}/Contents/Resources"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/editor.uidesc" "${package}/Contents/Resources/editor.uidesc"
+    VERBATIM)
+endif()
 enable_testing()
 add_test(NAME native_generated_vst3_validator COMMAND $<TARGET_FILE:validator> "${package}")
 set_tests_properties(native_generated_vst3_validator PROPERTIES TIMEOUT 120)
