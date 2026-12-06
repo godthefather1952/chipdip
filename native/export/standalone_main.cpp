@@ -47,7 +47,14 @@ static int wav(const char* src,const char* dst){
  std::ofstream out(dst,std::ios::binary);if(!out)throw std::runtime_error("cannot create output");out.write("RIFF",4);writeLE(out,36+bytes+(bytes&1),4);out.write("WAVEfmt ",8);writeLE(out,16,4);writeLE(out,format,2);writeLE(out,channels,2);writeLE(out,rate,4);writeLE(out,rate*channels*width,4);writeLE(out,channels*width,2);writeLE(out,bits,2);out.write("data",4);writeLE(out,bytes,4);for(auto s:samples)writeLE(out,s,width);if(bytes&1)out.put(0);out.close();if(!out)throw std::runtime_error("output write failed");return 0;
 }
 
+#ifdef CHIPDIP_STANDALONE_COCOA
+namespace standalone {int windowCocoa(bool test);}
+#endif
 int main(int argc,char** argv){
+#ifdef CHIPDIP_STANDALONE_COCOA
+ if(argc==1||(argc==2&&std::string_view(argv[1])=="--gui"))return standalone::windowCocoa(false);
+ if(argc==2&&std::string_view(argv[1])=="--gui-test")return standalone::windowCocoa(true);
+#endif
 #ifdef CHIPDIP_STANDALONE_WIN32
  if(argc==1||(argc==2&&std::string_view(argv[1])=="--gui"))return standalone::windowWin32(false);
  if(argc==2&&std::string_view(argv[1])=="--gui-test")return standalone::windowWin32(true);
