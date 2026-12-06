@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "name": "CHIPDIP Time Export",
+  "toneHz": 1000,
+  "inputDb": -18,
+  "modules": [
+    {
+      "id": "time-0",
+      "kind": "delay",
+      "value": 10
+    },
+    {
+      "id": "time-1",
+      "kind": "tremolo",
+      "value": 3
+    },
+    {
+      "id": "time-2",
+      "kind": "chorus",
+      "value": 0.8
+    },
+    {
+      "id": "time-3",
+      "kind": "ambience",
+      "value": 0.5
+    }
+  ]
+}

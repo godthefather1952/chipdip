@@ -22,5 +22,13 @@ int main(){
   for(int i=0;i<10000;++i){double x=.2*std::sin(i*.1);double z=a.process(x);ok&=check(std::isfinite(z)&&z==b.process(x),"finite repeatable DSP");}
   a.reset();ok&=check(a.process(0)==0,"reset silence");
  }
+ // Delay time changes use a bounded history tap, not a resize.
+ Stage moving("delay",10,48000);const auto* storage=moving.buffer.data();const auto capacity=moving.buffer.size();
+ for(int i=0;i<240;++i)moving.process(i==0?1:0);
+ ok&=check(moving.setRealtimeValue(5)&&moving.buffer.data()==storage&&moving.buffer.size()==capacity,"delay allocation unchanged");
+ ok&=check(moving.process(0)==.25,"automated delay taps existing history");
+ ok&=check(!moving.setRealtimeValue(101)&&moving.value==5,"invalid delay automation");
+ for(const auto& name:{"tremolo","chorus"}){Stage mod(name,1,48000);for(int i=0;i<100;++i)mod.process(.1);double oldPhase=mod.phase;auto ptr=mod.buffer.data();ok&=check(mod.setRealtimeValue(7)&&mod.phase==oldPhase&&mod.buffer.data()==ptr,"phase and buffer preserved");}
+ Stage room("ambience",.5,48000);auto ptr=room.buffer.data();ok&=check(room.setRealtimeValue(.75)&&room.buffer.data()==ptr,"ambience coefficient update");ok&=check(!room.setRealtimeValue(.8),"reject unstable feedback");
  return ok?0:1;
 }

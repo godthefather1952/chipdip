@@ -7,7 +7,7 @@ test('stable parameter identity, explicit plugin identity and defaults',()=>{
  assert.deepEqual(a.params.map(p=>p.id),b.params.map(p=>p.id));
  assert.equal(new Set(a.params.map(p=>p.id)).size,2);assert.deepEqual(a.params.map(p=>p.defaultValue),[-6,3]);
  assert.throws(()=>plan({...fixture,modules:[]},id),/supported stages/);
- assert.throws(()=>plan({...fixture,modules:[{id:'x',kind:'delay',value:10}]},id),/supported stages/);
+ assert.throws(()=>plan({...fixture,modules:[{id:'x',kind:'unknown',value:10}]},id),/Invalid module/);
  assert.throws(()=>plan(fixture,'evil";'),/identity/);
  assert.ok(!header(plan({...fixture,name:'A"; //'},id)).includes('A"; //'));
 });
@@ -24,5 +24,6 @@ test('mixed project exports actual per-stage ranges and units, retains order',()
  const mixed=require('../native/export/mixed.json'),p=plan(mixed,'com.chipdip.export.mixed');
  assert.deepEqual(p.params.map(x=>x.kind),mixed.modules.map(x=>x.kind));
  assert.deepEqual(p.params.map(x=>[x.min,x.max,x.unit]),[[-36,12,'dB'],[40,18000,'Hz'],[40,18000,'Hz'],[1,8,'drive'],[-60,0,'dB'],[-60,0,'dB'],[-24,0,'dB']]);
- for(const [kind,value] of [['delay',10],['chorus',1],['tremolo',1],['ambience',.5]])assert.throws(()=>plan({...mixed,modules:[{id:'unsupported',kind,value}]},id),/supported stages/);
+ const time=require('../native/export/time.json'),q=plan(time,'com.chipdip.export.time');
+ assert.deepEqual(q.params.map(x=>[x.kind,x.min,x.max,x.unit]),[['delay',1,100,'ms'],['tremolo',.1,10,'Hz'],['chorus',.1,10,'Hz'],['ambience',0,.75,'feedback']]);
 });

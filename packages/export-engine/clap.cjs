@@ -1,8 +1,8 @@
 'use strict';
 // Source-only generator. Validated data enters a fixed native template, never AI code.
 const {validate,kinds}=require('../project-engine/project.cjs');
-const supported=Object.freeze(['gain','lowpass','highpass','saturation','compressor','limiter','gate']);
-const units=Object.freeze({gain:'dB',lowpass:'Hz',highpass:'Hz',saturation:'drive',compressor:'dB',limiter:'dB',gate:'dB'});
+const supported=Object.freeze(['gain','lowpass','highpass','saturation','compressor','limiter','gate','delay','tremolo','chorus','ambience']);
+const units=Object.freeze({gain:'dB',lowpass:'Hz',highpass:'Hz',saturation:'drive',compressor:'dB',limiter:'dB',gate:'dB',delay:'ms',tremolo:'Hz',chorus:'Hz',ambience:'feedback'});
 const {createHash}=require('node:crypto'),fs=require('node:fs/promises'),path=require('node:path');
 const ROOT=path.resolve(__dirname,'../..');
 const cppString=s=>'"'+Array.from(Buffer.from(s,'utf8'),b=>'\\'+b.toString(8).padStart(3,'0')).join('')+'"';
@@ -37,7 +37,7 @@ async function exportSource(project,identity,out){
   for(const [src,dest] of [['native/export/clap_plugin.cpp','plugin.cpp'],['native/src/dsp.hpp','dsp.hpp'],['native/export/StandaloneCMake.txt','CMakeLists.txt']])
    await fs.copyFile(path.join(ROOT,src),path.join(folder,dest),require('node:fs').constants.COPYFILE_EXCL);
   await fs.writeFile(path.join(folder,'generated_project.hpp'),header(p),{flag:'wx'});
-  await fs.writeFile(path.join(folder,'manifest.json'),JSON.stringify({format:'clap',schema:1,identity:p.identity,project:p.project,params:p.params,limitations:['seven supported prototype stages; no delay or modulation','filter projects require sample rates above 36 kHz','stereo float32/float64','no custom native GUI','unsigned development build']},null,2),{flag:'wx'});
+  await fs.writeFile(path.join(folder,'manifest.json'),JSON.stringify({format:'clap',schema:1,identity:p.identity,project:p.project,params:p.params,limitations:['eleven prototype stages; abrupt delay-time automation may produce audible discontinuities','filter projects require sample rates above 36 kHz','stereo float32/float64','no custom native GUI','unsigned development build']},null,2),{flag:'wx'});
   await fs.writeFile(path.join(folder,'README.md'),'# Generated CHIPDIP CLAP source\nBuild: cmake -S . -B build && cmake --build build --config Release\nUses C++20 and pinned CLAP headers; no CHIPDIP app, Node, or AI runtime is required by the compiled plugin. Include the CLAP SDK MIT notice when distributing. This is an unsigned development export; native DAW acceptance is pending.\n',{flag:'wx'});
   return p;
  }catch(e){await fs.rm(folder,{recursive:true,force:true});throw e;}

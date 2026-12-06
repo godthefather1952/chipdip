@@ -49,3 +49,6 @@ Following verified Alpha 4 regression and AI tests, use the Virtual QA Lab to te
 
 ## Expanded export gate
 Gain export passed all three OS jobs on f2fc335; Linux desktop QA remained green. Extend the export allowlist to seven existing prototype non-buffered stages using the shared DSP implementation and a separate mixed fixture host. Do not claim VST3 or buffered stages until independently tested; keep the original gain automation and state checks.
+
+## Time-dependent DSP export checkpoint
+After all six jobs passed on bba1573, extend the fixed-template CLAP exporter to the four remaining prototype stages and verify the generated time-domain chain against independent reference equations. Maintain all existing tests, bounded feedback and preallocated buffers. The next format milestone is VST3/iPlug2 integration after the new gate is green; no native GUI or DAW release claim.
