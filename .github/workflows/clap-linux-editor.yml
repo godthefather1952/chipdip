@@ -24,7 +24,7 @@ jobs:
       - name: Generate and compile trusted CLAP fixture
         run: |
           node packages/export-engine/clap.cjs native/export/layout.json com.chipdip.export.layout "$RUNNER_TEMP/clap-project"
-          cmake -S "$RUNNER_TEMP/clap-project" -B "$RUNNER_TEMP/clap-build" -DCMAKE_BUILD_TYPE=Release
+          cmake -S "$RUNNER_TEMP/clap-project" -B "$RUNNER_TEMP/clap-build" -DCMAKE_BUILD_TYPE=Release -DCHIPDIP_REQUIRE_X11_GUI=ON
           cmake --build "$RUNNER_TEMP/clap-build" --parallel 2
       - name: Compile independent host and exercise editor
         run: |
