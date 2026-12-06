@@ -54,6 +54,22 @@ jobs:
           esac
           cmake -S "$RUNNER_TEMP/editor-project" -B "$RUNNER_TEMP/editor-build" -DCHIPDIP_VST3_SDK="$sdk" -DCMAKE_BUILD_TYPE=Release -D"$option"=ON
           cmake --build "$RUNNER_TEMP/editor-build" --config Release --target "$target" --parallel 2
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            worker="$RUNNER_TEMP/worker-vst3-editor/chipdip-generated-vst3.vst3"
+            reference=$(find "$RUNNER_TEMP/editor-build" -type d -name 'chipdip-generated-vst3.vst3' -print -quit)
+            test -n "$reference"
+            for bundle in "$worker" "$reference"; do
+              echo "Bundle tree: $bundle"
+              (cd "$bundle" && find . -type f | sort)
+              (cd "$bundle" && find . -type f \( -name '*.uidesc' -o -name 'moduleinfo.json' \) -exec sha256sum {} \;)
+            done
+            diff -u <(cd "$reference" && find . -type f | sort) <(cd "$worker" && find . -type f | sort) || true
+            echo "Reference editor acceptance:"
+            host=$(find "$RUNNER_TEMP/editor-build" -name 'chipdip-vst3-windows-editor-verify.exe' -type f -print -quit)
+            test -n "$host"
+            # Compare resource discovery using the same host executable, against both bundles.
+            "$host" "$reference"
+          fi
           if [[ "$RUNNER_OS" == Linux ]]; then
             xvfb-run -a ctest --test-dir "$RUNNER_TEMP/editor-build" -C Release -R 'native_generated_vst3_.*editor' --no-tests=error --verbose --output-on-failure
           else

@@ -50,12 +50,12 @@ void pump(){
  }Sleep(10);}
 }
 }
-int main(){try{
+int main(int argc,char** argv){try{
  std::cerr<<"win-host: initialize\n";
  SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
  check(SUCCEEDED(OleInitialize(nullptr)),"initialize Win32 COM");
  auto host=owned(new HostApplication);FUnknown* context=static_cast<IHostApplication*>(host.get());
- std::string error;auto module=VST3::Hosting::Module::create(CHIPDIP_VST3_VERIFY_PATH,error);
+ std::string error;auto module=VST3::Hosting::Module::create(argc==2?argv[1]:CHIPDIP_VST3_VERIFY_PATH,error);
  check(module!=nullptr,"load fixed VST3 bundle");
  const auto& factory=module->getFactory();factory.setHostContext(context);
  IPtr<IEditController> controller;
