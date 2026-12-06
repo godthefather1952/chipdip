@@ -2,7 +2,7 @@ name: CHIPDIP integrated standalone and AUv2 compilation
 on:
   push:
     branches: [develop, 'track/**']
-    paths: ['packages/build-engine/native-formats.cjs','tests/native-formats-compilation.cjs','.github/workflows/native-formats-compilation.yml']
+    paths: ['packages/build-engine/native-formats.cjs','tests/native-formats-compilation.cjs','native/export/auv2/**','packages/build-engine/audio-unit-sdk.cjs','.github/workflows/native-formats-compilation.yml']
   workflow_dispatch:
 permissions:
   contents: read
