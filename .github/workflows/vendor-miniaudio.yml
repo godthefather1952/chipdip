@@ -1,7 +1,7 @@
 name: Verify vendored miniaudio
 on:
   push:
-    branches: ['track/standalone-device-io']
+    branches: ['track/standalone-device-io', 'track/standalone-integration', develop]
   workflow_dispatch:
 permissions:
   contents: read
