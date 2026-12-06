@@ -1,0 +1,32 @@
+name: CHIPDIP CLAP Linux editor interaction
+on:
+  push:
+    branches: ['track/**']
+    paths:
+      - 'native/export/**'
+      - 'packages/export-engine/clap.cjs'
+      - '.github/workflows/clap-linux-editor.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-editor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: sudo apt-get update && sudo apt-get install -y libx11-dev xvfb xauth
+      - name: Generate and compile trusted CLAP fixture
+        run: |
+          node packages/export-engine/clap.cjs native/export/layout.json com.chipdip.export.layout "$RUNNER_TEMP/clap-project"
+          cmake -S "$RUNNER_TEMP/clap-project" -B "$RUNNER_TEMP/clap-build" -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/clap-build" --parallel 2
+      - name: Compile independent host and exercise editor
+        run: |
+          c++ -std=c++20 -include cstring -I"$RUNNER_TEMP/clap-build/_deps/export_clap-src/include" native/export/verify_clap_x11.cpp -lX11 -ldl -o "$RUNNER_TEMP/clap-host"
+          xvfb-run -a "$RUNNER_TEMP/clap-host" "$RUNNER_TEMP/clap-build/artifact/Release/chipdip-generated-clap.clap"
