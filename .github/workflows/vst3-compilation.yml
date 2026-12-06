@@ -1,0 +1,47 @@
+name: CHIPDIP integrated VST3 compilation
+on:
+  push:
+    branches: [develop, main, 'track/**']
+    paths: ['packages/build-engine/**', 'tests/vst3-compilation.cjs', '.github/workflows/vst3-compilation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main') && github.run_id || 'latest' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main' }}
+jobs:
+  vst3-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: cmake -S native -B build/native; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; cmake --build build/native --config Release --target chipdip-job
+      - name: Compile and validate through controlled worker
+        run: node tests/vst3-compilation.cjs "$RUNNER_TEMP/worker-vst3"
+      - name: Fetch pinned SDK for independent gain host
+        run: |
+          git clone --no-checkout https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk"
+          git -C "$RUNNER_TEMP/vst3sdk" checkout --detach 9fad9770f2ae8542ab1a548a68c1ad1ac690abe0
+          git -C "$RUNNER_TEMP/vst3sdk" submodule update --init --recursive --jobs 2
+      - name: Build independent gain host against exported bundle
+        run: |
+          node packages/export-engine/vst3.cjs native/export/project.json com.chipdip.export.gainchain "$RUNNER_TEMP/host-project"
+          cp native/export/vst3/verify_gain.cpp "$RUNNER_TEMP/host-project/"
+          node -e 'const fs=require("fs"),p=process.argv[1],target=process.argv[2];let s=fs.readFileSync(p,"utf8");s=s.replace("R\\\"vstpath(${package})vstpath\\\"","R\\\"vstpath("+target.replaceAll("\\\\","/")+")vstpath\\\"");if(!s.includes(target.replaceAll("\\\\","/")))throw Error("host path replacement failed");fs.writeFileSync(p,s)' "$RUNNER_TEMP/host-project/CMakeLists.txt" "$RUNNER_TEMP/worker-vst3/chipdip-generated-vst3.vst3"
+          cmake -S "$RUNNER_TEMP/host-project" -B "$RUNNER_TEMP/host-build" -DCHIPDIP_VST3_SDK="$RUNNER_TEMP/vst3sdk" -DCMAKE_BUILD_TYPE=Release -DCHIPDIP_VST3_FIXTURE_QA=ON
+          cmake --build "$RUNNER_TEMP/host-build" --config Release --target chipdip-vst3-audio-verify --parallel 2
+          ctest --test-dir "$RUNNER_TEMP/host-build" -C Release -R native_generated_vst3_audio --no-tests=error --verbose --output-on-failure
