@@ -64,3 +64,6 @@ f73342c passed official Linux VST3 validator (47/47) and all standard regression
 
 ## Cross-platform VST3 format gate
 Expanded Linux VST3 fixtures passed official and independent gates on a461b8b (47626126949); standard regression and desktop acceptance passed. Extend the unchanged three fixture tests to Windows and macOS using the SDK native loaders. Require all nine OS/fixture jobs before claiming full cross-platform prototype VST3 coverage. Then implement native exported UI and integrated Build & Export, preserving iPlug2 and actual DAW acceptance requirements.
+
+## Isolated native layout track
+While cross-platform VST3 CI runs, use track/native-layout-contract from verified a461b8b. Add shared C++ layout and control interaction contract for generated CLAP/VST3 source, then connect native OS editor surfaces and format gesture adapters after integration. Do not claim a working native editor until host-attached drawing and real interactions are tested. No main changes.

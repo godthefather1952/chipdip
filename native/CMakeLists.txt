@@ -127,3 +127,19 @@ if(CHIPDIP_CLAP_HOST_TESTS)
   add_test(NAME native_generated_time_clap COMMAND chipdip-time-verify)
   set_tests_properties(native_generated_time_clap PROPERTIES TIMEOUT 20)
 endif()
+
+# Test the same native layout contract emitted by both real format generators,
+# independently of any platform editor/SDK GUI.
+find_program(CHIPDIP_LAYOUT_NODE NAMES node node.exe REQUIRED)
+foreach(format clap vst3)
+  set(layout_dir "${CMAKE_CURRENT_BINARY_DIR}/layout-${format}")
+  file(REMOVE_RECURSE "${layout_dir}")
+  execute_process(COMMAND "${CHIPDIP_LAYOUT_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/../packages/export-engine/${format}.cjs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/export/layout.json" com.chipdip.export.layout "${layout_dir}" RESULT_VARIABLE layout_result)
+  if(NOT layout_result EQUAL 0)
+    message(FATAL_ERROR "Native layout source generation failed")
+  endif()
+  add_executable(chipdip-layout-${format}-test export/verify_layout.cpp)
+  target_include_directories(chipdip-layout-${format}-test PRIVATE "${layout_dir}")
+  add_test(NAME native_generated_${format}_layout COMMAND chipdip-layout-${format}-test)
+endforeach()
