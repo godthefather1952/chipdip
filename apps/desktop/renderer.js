@@ -30,6 +30,13 @@ for(const id of ['name','hz','db'])$(id).oninput=invalidate;
 $('add').onclick=()=>{if(modules.length>=16){status('Maximum 16 modules.');return;}const k=$('kind').value;modules.push({id:crypto.randomUUID(),kind:k,value:config[k].value});invalidate();chain();};
 $('save').onclick=()=>run(async()=>{if(await api.save(project()))status('Project saved.');});
 $('open').onclick=()=>run(async()=>{const p=await api.open();if(p){load(p);status('Project opened.');}});
+$('export-source').onclick=async()=>{
+ const b=$('export-source');if(b.disabled)return;b.disabled=true;
+ $('export-status').textContent='Choose a destination for generated source…';
+ try{const r=await api.exportSource(project(),$('export-format').value,$('export-identity').value.trim(),$('export-folder').value);
+  $('export-status').textContent=r?'Source exported to '+r.destination+'. Build instructions are inside the folder.':'Export canceled.';
+ }catch(e){$('export-status').textContent=e.message||'Source export failed.';}finally{b.disabled=false;}
+};
 $('render').onclick=()=>run(async()=>{const p=project();invalidate();$('render').disabled=true;status('Rendering native DSP…');try{const r=await api.render(p);if(JSON.stringify(p)!==JSON.stringify(project())){status('Project changed; render again.');return;}url=URL.createObjectURL(new Blob([r.bytes],{type:'audio/wav'}));$('audio').src=url;const m=r.metrics;$('metrics').textContent='Input RMS '+m.inputRmsDb.toFixed(2)+' dBFS | Output RMS '+m.outputRmsDb.toFixed(2)+' dBFS | Pre-protection peak '+m.outputPeakDb.toFixed(2)+' dBFS | Preview-clipped frames '+m.previewClippedFrames;showAnalysis(m);$('remember').disabled=false;status('Native render and measurement complete.');}finally{$('render').disabled=false;}});
 $('remember').onclick=()=>run(async()=>{showLibrary(await api.saveMeasurement());status('Measurement saved locally.');});
 run(async()=>showLibrary(await api.library()));

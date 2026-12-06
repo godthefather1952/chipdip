@@ -21,6 +21,12 @@
     "files": [
       "apps/desktop/**/*",
       "packages/**/*",
+      "native/export/StandaloneCMake.txt",
+      "native/export/clap_plugin.cpp",
+      "native/export/ui_model.hpp",
+      "native/export/vst3/StandaloneCMake.txt",
+      "native/export/vst3/plugin.cpp",
+      "native/src/dsp.hpp",
       "package.json"
     ],
     "extraResources": [

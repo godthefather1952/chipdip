@@ -1,8 +1,8 @@
 # CHIPDIP
 AI-assisted audio plugin creation and research studio. Windows and macOS are target platforms.
 
-## Development checkpoint 0.4.0-alpha.3
-The initial slice is a desktop project editor, native offline DSP renderer, reproducible tone measurement and reusable local recipe library. It is not yet a VST3 host or exporter. No external plugin is executed.
+## Development checkpoint 0.4.0-alpha.4
+The desktop includes a project editor, native offline DSP renderer, repeatable tone measurement, local recipe library, and source-only CLAP/VST3 exporters. External plugins are never executed by the application.
 
 Prerequisites: Node.js 22+, CMake 3.20+, C++20 compiler (Visual Studio Build Tools on Windows, Xcode command line tools on macOS).
 ```sh
@@ -15,7 +15,7 @@ Use the project editor to arrange gain, low-pass and saturation stages, render a
 
 `npm run package` creates an unsigned installer on the current OS after building the native engine. GitHub Actions validates Windows, macOS and Linux builds on routine commits. Installer packaging runs on manual workflow dispatch and main; artifacts are unsigned development builds, not signed releases.
 
-See MASTER_PLAN.md, ARCHITECTURE.md, AGENTS.md and SECURITY.md. OpenCode, third-party hosting, user audio input, native plugin export, advanced matching and signed production packaging are planned, not implemented.
+See MASTER_PLAN.md, ARCHITECTURE.md, AGENTS.md and SECURITY.md. Native third-party hosting, advanced matching and signed production packaging remain planned.
 
 The second checkpoint adds native steady-tone measurement: 18 frequency points (fundamental gain and phase), 1 kHz harmonics H1–H8 and partial THD, and an eight-level input/output curve. The protocol and measurements are saved with the existing local recipe record. Measurements characterize built-in stages only, at 48 kHz; no external plugin hosting or algorithm inference yet.
 
@@ -76,3 +76,6 @@ On a461b8b all three Linux generated VST3 fixtures passed (141 official tests, 3
 
 ## Native layout contract (isolated track)
 This increment converts the persisted version-1 designer layout to native C++ constants for both format exporters, binding controls by module ID to each format's final parameter ID. It includes an allocation-free UI-thread gesture and geometry model with normalized/physical conversion, deterministic overlapping hit tests, balanced host edit gestures and input validation. Actual OS window creation, painting and DAW/controller adapters are not implemented; generated plugins remain headless. Standard native tests compile generated layout headers for both formats from a synthetic knob/slider project. Source tests cover legacy layouts, invalid bindings and escaped labels. Integration requires green track and develop CI.
+
+## Desktop source export
+Build & Export accepts the current validated project, an explicit reverse-DNS plugin ID, a new folder name and either CLAP or VST3. The main process uses a user-selected parent directory and the existing fixed source generators. It refuses existing output folders and never invokes a compiler, installs a plugin or executes user code. The packaged desktop includes the trusted generator templates. The Virtual QA Lab checks real desktop IPC, filesystem output and rejection of duplicate folders and invalid identities. Compilation and actual DAW interaction remain separate gates.
