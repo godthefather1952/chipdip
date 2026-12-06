@@ -1,7 +1,6 @@
 'use strict';
 const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
 const {vstPlan:plan,exportVst3:exportSource}=require('../export-engine/vst3.cjs');
-const {findExecutable}=require('./toolchain.cjs');
 const {detectToolchain}=require('./toolchain.cjs');
 const {runStage}=require('./supervisor.cjs');
 async function compileVst3(project,identity,destination,{signal,onProgress=()=>{}}={}){
@@ -21,11 +20,8 @@ async function compileVst3(project,identity,destination,{signal,onProgress=()=>{
  if(t.tools.visualStudio){const v=t.tools.visualStudio;opts.push('-G',Number(v.version.split('.')[0])===17?'Visual Studio 17 2022':'Visual Studio 18 2026','-A',process.arch==='arm64'?'ARM64':process.arch==='ia32'?'Win32':'x64','-DCMAKE_GENERATOR_INSTANCE='+v.path);}
  if(t.tools.compiler)opts.push('-DCMAKE_CXX_COMPILER='+t.tools.compiler.path);
  if(t.tools.sdk)opts.push('-DCMAKE_OSX_SYSROOT='+t.tools.sdk.path);
- const git=await findExecutable('git',(process.env.PATH||'').split(path.delimiter),process.platform);
- if(!git)return {ok:false,reason:'missing-git',stage:'configure'};
- const sdk=path.join(cwd,'sdk');
- for(const args of [['clone','--no-checkout','https://github.com/steinbergmedia/vst3sdk.git',sdk],['-C',sdk,'checkout','--detach','9fad9770f2ae8542ab1a548a68c1ad1ac690abe0'],['-C',sdk,'submodule','update','--init','--recursive','--jobs','2']]){
- const r=await runStage(git,args,{cwd,signal,timeout:300000,limit:262144});if(!r.ok)return {...r,stage:'sdk'};}
+ let sdk;
+ try{sdk=await require('./vst3-sdk.cjs').acquireSdk({signal});}catch(e){return {ok:false,stage:'sdk',reason:signal?.aborted?'cancelled':'sdk-verification-failed',log:e.message};}
  opts.push('-DCHIPDIP_VST3_SDK='+sdk);
  // Fixed host fixture only when the project matches the trusted gain fixture.
  // Production compilation never accepts a host source or CMake arguments.

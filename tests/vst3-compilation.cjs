@@ -34,6 +34,13 @@ const {compileVst3}=require('../packages/build-engine/vst3.cjs');
  assert.deepEqual(leaked,[],'temporary compilation workspace leaked');
  console.log('PASS forced compiler failure: structured error, temporary workspace removed, no partial export');
  }finally{await fs.rm(fixture,{recursive:true,force:true});}
+ const {acquireSdk}=require('../packages/build-engine/vst3-sdk.cjs');
+ const sdk=await acquireSdk();const beforeSdk=await fs.stat(sdk);
+ assert.equal(await acquireSdk(),sdk);assert.equal((await fs.stat(sdk)).mtimeMs,beforeSdk.mtimeMs);
+ const extra=path.join(sdk,'CHIPDIP_TEST_UNTRACKED');
+ await fs.writeFile(extra,'test',{flag:'wx'});
+ try{await assert.rejects(acquireSdk(),/modified or extra/);}finally{await fs.unlink(extra);}
+ console.log('PASS verified SDK cache reuse and tamper rejection');
  const r=await compileVst3(project,'com.chipdip.export.gainchain',out,{onProgress:s=>{stages.push(s);console.log(s);}});
  assert.ok(r.ok,JSON.stringify(r));assert.deepEqual(stages,['toolchain','source','configure','compile','validate','export']);
  await assert.rejects(compileVst3(project,'com.chipdip.export.gainchain',out),{code:'EEXIST'});
