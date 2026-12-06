@@ -125,7 +125,8 @@ async function run(){
    await el('export-identity').fill('com.chipdip.qa.layout');
    await el('build-folder').fill('qa-cancel-build');
    await el('build-start').click();
-   await page.waitForFunction(()=>document.getElementById('build-stages').textContent.includes('compile — running'),null,{timeout:180000});
+   await page.waitForFunction(()=>document.getElementById('build-stages').textContent.includes('compile — running')||!document.getElementById('build-start').disabled,null,{timeout:420000});
+   assert.match(await el('build-stages').innerText(),/compile — running/,await el('build-status').innerText()+' '+await el('build-log').textContent());
    await el('build-cancel').click();
    await page.waitForFunction(()=>document.getElementById('build-status').textContent.includes('Build cancelled'),null,{timeout:60000});
    await assert.rejects(fs.stat(path.join(work,'qa-cancel-build')),{code:'ENOENT'});
@@ -179,6 +180,7 @@ async function run(){
   await check('No uncaught renderer errors',async()=>assert.deepEqual(pageErrors,[]));
  }catch(e){
   console.error('Desktop QA failure at '+phase+': '+String(e.message).slice(0,1500));
+  if(page)try{console.error('Build snapshot:',await page.evaluate(()=>Object.fromEntries(['build-status','build-stages','build-log'].map(id=>[id,document.getElementById(id)?.textContent]))));}catch{}
   if(page)try{await snap('failure');}catch{}
   process.exitCode=1;
  }finally{

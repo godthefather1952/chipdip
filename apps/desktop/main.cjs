@@ -29,7 +29,8 @@ function setup(){
   try{
    const selected=await dialog.showOpenDialog(owner,{title:'Choose native CLAP export location',properties:['openDirectory','createDirectory']});
    if(selected.canceled||controller.signal.aborted)return {ok:false,reason:'cancelled'};
-   const result=await compileClap(p,identity,path.join(selected.filePaths[0],folder),{signal:controller.signal,onProgress:stage=>{if(window===owner&&!owner.isDestroyed())owner.webContents.send('build:stage',stage);}});
+   const result=await compileClap(p,identity,path.join(selected.filePaths[0],folder),{signal:controller.signal,onProgress:stage=>{console.info('[native-build] stage:',stage);if(window===owner&&!owner.isDestroyed())owner.webContents.send('build:stage',stage);}});
+   console.info('[native-build] result:',result.ok?'success':result.reason,'stage:',result.stage||'none');
    if(result.ok)lastArtifact=result.artifact;
    return result;
   }finally{buildJob=null;}
