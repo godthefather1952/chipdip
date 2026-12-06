@@ -2,6 +2,7 @@
 #include "public.sdk/source/vst/hosting/module.h"
 #include "public.sdk/source/vst/hosting/hostclasses.h"
 #include "pluginterfaces/gui/iplugview.h"
+#include "pluginterfaces/gui/iplugviewcontentscalesupport.h"
 #include "pluginterfaces/vst/ivsteditcontroller.h"
 #include "vst3_verify_path.hpp"
 #include <Windows.h>
@@ -16,6 +17,7 @@ namespace {
 void check(bool value,const char* error){if(!value)throw std::runtime_error(error);}
 class Frame final:public IPlugFrame{
 public:
+ int width=720,height=400;
  tresult PLUGIN_API queryInterface(const TUID id,void** out)override{
   if(!out)return kInvalidArgument;
   if(FUnknownPrivate::iidEqual(id,IPlugFrame::iid)||FUnknownPrivate::iidEqual(id,FUnknown::iid)){
@@ -24,8 +26,9 @@ public:
  }
  uint32 PLUGIN_API addRef()override{return 1;}
  uint32 PLUGIN_API release()override{return 1;}
- tresult PLUGIN_API resizeView(IPlugView*,ViewRect* r)override{
-  return r&&r->right-r->left==720&&r->bottom-r->top==400?kResultTrue:kResultFalse;
+ tresult PLUGIN_API resizeView(IPlugView* v,ViewRect* r)override{
+  if(!r||r->right-r->left!=width||r->bottom-r->top!=height)return kResultFalse;
+  return v->onSize(r);
  }
 };
 class Edits final:public IComponentHandler{
@@ -50,7 +53,7 @@ void pump(){
  }Sleep(10);}
 }
 }
-int main(){try{
+int main(int argc,char** argv){try{
  std::cerr<<"win-host: initialize\n";
  SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
  check(SUCCEEDED(OleInitialize(nullptr)),"initialize Win32 COM");
@@ -97,6 +100,26 @@ int main(){try{
   check(edits.begins==1&&edits.performs>=1&&edits.ends==1&&edits.id==slider.id,"balanced host gesture with bound ID");
   check(std::isfinite(edits.value)&&edits.value>=0&&edits.value<=1&&std::abs(before-edits.value)>.05,"normalized value changed");
   check(std::abs(controller->getParamNormalized(slider.id)-edits.value)<1e-6,"controller reflects edit");
+  if(argc>1&&std::string(argv[1])=="--hidpi"){
+   IPlugViewContentScaleSupport* scaleRaw=nullptr;
+   check(view->queryInterface(IPlugViewContentScaleSupport::iid,reinterpret_cast<void**>(&scaleRaw))==kResultOk&&scaleRaw,"content scale interface");
+   auto scaleSupport=owned(scaleRaw);
+   for(float scale:{1.5f,2.f,1.f}){
+    frame.width=int(720*scale);frame.height=int(400*scale);
+    SetWindowPos(parent,nullptr,0,0,frame.width+40,frame.height+60,SWP_NOMOVE|SWP_NOZORDER);
+    check(scaleSupport->setContentScaleFactor(scale)==kResultOk,"set content scale");pump();
+    ViewRect scaled{};check(view->getSize(&scaled)==kResultOk,"scaled host rect");
+    check(scaled.right-scaled.left==frame.width&&scaled.bottom-scaled.top==frame.height,"physical host geometry");
+    RECT physical{};check(GetClientRect(child,&physical)&&physical.right==frame.width&&physical.bottom==frame.height,"physical child geometry");
+    check(std::abs(physical.right/scale-720)<1&&std::abs(physical.bottom/scale-400)<1,"logical geometry");
+    edits.begins=edits.performs=edits.ends=0;
+    SendMessageW(child,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(int(266*scale),int(93*scale)));
+    SendMessageW(child,WM_MOUSEMOVE,MK_LBUTTON,MAKELPARAM(int(266*scale),int(137*scale)));
+    SendMessageW(child,WM_LBUTTONUP,0,MAKELPARAM(int(266*scale),int(137*scale)));pump();
+    check(edits.begins==1&&edits.performs>=1&&edits.ends==1&&edits.id==slider.id,"scaled gesture");
+    std::cout<<"PASS scale "<<scale<<" logical 720x400 physical "<<physical.right<<"x"<<physical.bottom<<"\n";
+   }
+  }
   cleanup();attached=false;
   std::cerr<<"win-host: removed\n";
  }catch(...){cleanup();throw;}

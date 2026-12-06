@@ -57,7 +57,7 @@ void mouse(NSWindow* window, NSView* parent, NSEventType type, CGFloat y){
  [window sendEvent:event];
 }
 }
-int main(){ @autoreleasepool {try{
+int main(int argc,char** argv){ @autoreleasepool {try{
  [NSApplication sharedApplication];
  [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
  [NSApp finishLaunching];
@@ -95,6 +95,28 @@ int main(){ @autoreleasepool {try{
   check(edits.begins==1&&edits.performs>=1&&edits.ends==1&&edits.id==slider.id,"balanced bound gesture");
   check(std::isfinite(edits.value)&&edits.value>=0&&edits.value<=1&&std::abs(before-edits.value)>.05,"normalized value changed");
   check(std::abs(controller->getParamNormalized(slider.id)-edits.value)<1e-6,"controller reflects edit");
+  if(argc>1&&std::string(argv[1])=="--hidpi"){
+   const auto actual=window.backingScaleFactor;
+   NSRect backing=[child convertRectToBacking:child.bounds];
+   check(std::abs(backing.size.width-720*actual)<1&&std::abs(backing.size.height-400*actual)<1,"actual backing geometry");
+   std::cout<<"Actual Cocoa backing scale "<<actual<<"\n";
+   for(CGFloat scale:{1.5,2.0}){
+    // Offscreen bitmap context forces raster scale without changing monitor settings.
+    const size_t width=size_t(720*scale),height=size_t(400*scale);
+    auto color=CGColorSpaceCreateDeviceRGB();
+    auto ctx=CGBitmapContextCreate(nullptr,width,height,8,width*4,color,kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(color);check(ctx!=nullptr,"scaled bitmap");
+    CGContextScaleCTM(ctx,scale,scale);
+    [NSGraphicsContext saveGraphicsState];
+    [NSGraphicsContext setCurrentContext:[NSGraphicsContext graphicsContextWithCGContext:ctx flipped:child.isFlipped]];
+    [child displayRectIgnoringOpacity:child.bounds inContext:[NSGraphicsContext currentContext]];
+    [NSGraphicsContext restoreGraphicsState];
+    check(CGBitmapContextGetWidth(ctx)==width&&CGBitmapContextGetHeight(ctx)==height,"forced raster size");
+    CGContextRelease(ctx);
+    ViewRect logical{};check(view->getSize(&logical)==kResultOk&&logical.right-logical.left==720&&logical.bottom-logical.top==400,"logical Cocoa geometry");
+    std::cout<<"PASS offscreen raster scale "<<scale<<" "<<width<<"x"<<height<<"\n";
+   }
+  }
   cleanup();
  }catch(...){cleanup();throw;}
  view=nullptr;check(controller->terminate()==kResultOk,"terminate controller");controller=nullptr;module.reset();host=nullptr;
