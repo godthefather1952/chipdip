@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <bit>
 static uint32_t readLE(std::istream& in,int n){uint32_t v=0;for(int i=0;i<n;++i){int c=in.get();if(c<0)throw std::runtime_error("truncated WAV");v|=uint32_t(c)<<(8*i);}return v;}
 static void writeLE(std::ostream& out,uint32_t v,int n){for(int i=0;i<n;++i)out.put(char((v>>(8*i))&255));}
 static void tag(std::istream& in,const char* expected){char b[4];if(!in.read(b,4)||std::memcmp(b,expected,4))throw std::runtime_error("unsupported WAV header");}
@@ -18,16 +19,16 @@ static int wav(const char* src,const char* dst){
  std::ifstream in(src,std::ios::binary);if(!in)throw std::runtime_error("cannot open input");
  const auto length=fs::file_size(src);if(length>512ull*1024*1024||length<44)throw std::runtime_error("invalid WAV size");
  tag(in,"RIFF");auto riff=readLE(in,4);tag(in,"WAVE");if(uint64_t(riff)+8!=length)throw std::runtime_error("invalid RIFF length");
- uint32_t rate=0,channels=0,bytes=0;bool fmt=false;std::streampos data{};
+ uint32_t rate=0,channels=0,bytes=0,format=0,bits=0,width=0;bool fmt=false;std::streampos data{};
  while(uint64_t(in.tellg())+8<=length){char id[4];in.read(id,4);auto n=readLE(in,4);auto start=in.tellg();if(uint64_t(start)+n+(n&1)>length)throw std::runtime_error("invalid chunk size");
- if(!std::memcmp(id,"fmt ",4)){if(fmt||n<16||readLE(in,2)!=1)throw std::runtime_error("PCM16 required");channels=readLE(in,2);rate=readLE(in,4);auto byteRate=readLE(in,4),align=readLE(in,2),bits=readLE(in,2);if((channels!=1&&channels!=2)||rate<8000||rate>192000||bits!=16||align!=channels*2||byteRate!=rate*align)throw std::runtime_error("unsupported PCM format");fmt=true;}
+ if(!std::memcmp(id,"fmt ",4)){if(fmt||n<16)throw std::runtime_error("invalid format");format=readLE(in,2);channels=readLE(in,2);rate=readLE(in,4);auto byteRate=readLE(in,4),align=readLE(in,2);bits=readLE(in,2);width=bits/8;if((channels!=1&&channels!=2)||rate<8000||rate>192000||!((format==1&&(bits==16||bits==24))||(format==3&&bits==32))||align!=channels*width||byteRate!=rate*align)throw std::runtime_error("unsupported PCM format");fmt=true;}
  else if(!std::memcmp(id,"data",4)){if(data!=std::streampos{})throw std::runtime_error("duplicate data");data=start;bytes=n;}
  in.seekg(start+std::streamoff(n+(n&1)));}
- if(!fmt||data==std::streampos{}||!bytes||bytes%(channels*2))throw std::runtime_error("missing or invalid PCM data");
+ if(!fmt||data==std::streampos{}||!bytes||bytes%(channels*width))throw std::runtime_error("missing or invalid PCM data");
  std::array<std::vector<chipdip::Stage>,2> chains;for(auto& chain:chains)for(const auto& p:generated::params)chain.emplace_back(p.kind,p.initial,rate);
- in.seekg(data);std::vector<int16_t> samples; samples.reserve(bytes/2);
- for(uint32_t i=0;i<bytes/2;++i){auto raw=readLE(in,2);double y=(raw>=32768?int(raw)-65536:int(raw))/32768.;for(auto& s:chains[i%channels])y=s.process(y);if(!std::isfinite(y))throw std::runtime_error("nonfinite output");samples.push_back(int16_t(std::lround(std::clamp(y,-1.,32767./32768.)*32768.)));}
- std::ofstream out(dst,std::ios::binary);if(!out)throw std::runtime_error("cannot create output");out.write("RIFF",4);writeLE(out,36+bytes,4);out.write("WAVEfmt ",8);writeLE(out,16,4);writeLE(out,1,2);writeLE(out,channels,2);writeLE(out,rate,4);writeLE(out,rate*channels*2,4);writeLE(out,channels*2,2);writeLE(out,16,2);out.write("data",4);writeLE(out,bytes,4);for(auto s:samples)writeLE(out,uint16_t(s),2);out.close();if(!out)throw std::runtime_error("output write failed");return 0;
+ in.seekg(data);std::vector<uint32_t> samples; samples.reserve(bytes/width);
+ for(uint32_t i=0;i<bytes/width;++i){auto raw=readLE(in,width);const double scale=bits==24?8388608.:32768.;double y=format==3?double(std::bit_cast<float>(raw)):(raw>=scale?double(raw)-2*scale:double(raw))/scale;if(!std::isfinite(y))throw std::runtime_error("nonfinite input");for(auto& s:chains[i%channels])y=s.process(y);if(!std::isfinite(y))throw std::runtime_error("nonfinite output");if(format==3){float v=static_cast<float>(y);if(!std::isfinite(v))throw std::runtime_error("float overflow");samples.push_back(std::bit_cast<uint32_t>(v));}else samples.push_back(uint32_t(int32_t(std::lround(std::clamp(y,-1.,1.-1./scale)*scale))));}
+ std::ofstream out(dst,std::ios::binary);if(!out)throw std::runtime_error("cannot create output");out.write("RIFF",4);writeLE(out,36+bytes,4);out.write("WAVEfmt ",8);writeLE(out,16,4);writeLE(out,format,2);writeLE(out,channels,2);writeLE(out,rate,4);writeLE(out,rate*channels*width,4);writeLE(out,channels*width,2);writeLE(out,bits,2);out.write("data",4);writeLE(out,bytes,4);for(auto s:samples)writeLE(out,s,width);out.close();if(!out)throw std::runtime_error("output write failed");return 0;
 }
 
 int main(int argc,char** argv){
