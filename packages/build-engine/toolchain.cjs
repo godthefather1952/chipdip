@@ -4,7 +4,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
 const {execFile}=require('node:child_process');
 const {promisify}=require('node:util');
 const exec=promisify(execFile);
-const guidance={win32:'Install Visual Studio 2022 Build Tools with Desktop development with C++ and Windows SDK.',darwin:'Install Xcode Command Line Tools (xcode-select --install).',linux:'Install GCC or Clang and the distribution C++ development packages.'};
+const guidance={win32:'Install Visual Studio 2022 or 2026 Build Tools with Desktop development with C++ and Windows SDK.',darwin:'Install Xcode Command Line Tools (xcode-select --install).',linux:'Install GCC or Clang and the distribution C++ development packages.'};
 async function findExecutable(name,dirs,platform){
  for(const dir of dirs){if(!path.isAbsolute(dir))continue;const candidate=path.join(dir,name+(platform==='win32'?'.exe':''));
  try{const real=await fs.realpath(candidate);if(!(await fs.stat(real)).isFile())continue;await fs.access(real,platform==='win32'?0:1);return real;}catch{}}
@@ -24,7 +24,7 @@ async function detectToolchain(){
  let compiler=null, generator=[];
  if(platform==='win32'){
  const root=process.env['ProgramFiles(x86)'];const vs=root&&path.join(root,'Microsoft Visual Studio','Installer','vswhere.exe');
- try{if(!vs||!path.isAbsolute(vs))throw Error('missing');const v=await run(vs,['-latest','-version','[17.0,18.0)','-products','*','-requires','Microsoft.VisualStudio.Component.VC.Tools.x86.x64','-property','installationPath']);const install=v.stdout.trim();if(!path.isAbsolute(install))throw Error('missing');result.tools.visualStudio={path:install};generator=['-G','Visual Studio 17 2022','-A',arch==='arm64'?'ARM64':'x64','-DCMAKE_GENERATOR_INSTANCE='+install];}catch{result.issues.push({code:'missing-msvc',message:guidance[platform]});return result;}
+ try{if(!vs||!path.isAbsolute(vs))throw Error('missing vswhere');const v=await run(vs,['-latest','-products','*','-requires','Microsoft.VisualStudio.Component.VC.Tools.x86.x64','-format','json','-utf8']);const install=JSON.parse(v.stdout.replace(/^\uFEFF/,''))[0];if(!install||!path.isAbsolute(install.installationPath))throw Error('no C++ installation');const major=Number(install.installationVersion.split('.')[0]);const name=major===17?'Visual Studio 17 2022':major===18?'Visual Studio 18 2026':null;if(!name)throw Error('Unsupported Visual Studio major '+major);result.tools.visualStudio={path:install.installationPath,version:install.installationVersion};generator=['-G',name,'-A',arch==='arm64'?'ARM64':arch==='ia32'?'Win32':'x64','-DCMAKE_GENERATOR_INSTANCE='+install.installationPath];}catch(e){result.issues.push({code:'missing-msvc',message:guidance[platform],diagnostic:String(e.stderr||e.message).slice(0,2000)});return result;}
  }else if(platform==='darwin'){
  try{const c=await run('/usr/bin/xcrun',['--find','clang++']);compiler=c.stdout.trim();if(!path.isAbsolute(compiler))throw Error('missing');const sdk=await run('/usr/bin/xcrun',['--show-sdk-path']);const sdkPath=sdk.stdout.trim();if(!path.isAbsolute(sdkPath))throw Error('missing');result.tools.sdk={path:sdkPath};generator=['-DCMAKE_OSX_SYSROOT='+sdkPath];}catch{result.issues.push({code:'missing-apple-sdk',message:guidance[platform]});return result;}
  }else{compiler=await findExecutable('g++',dirs,platform)||await findExecutable('clang++',dirs,platform);if(!compiler){result.issues.push({code:'missing-compiler',message:guidance[platform]});return result;}}
