@@ -13,6 +13,19 @@ permissions:
   contents: read
 jobs:
   vst3-linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - fixture: gain
+            project: project
+            identity: gainchain
+          - fixture: mixed
+            project: mixed
+            identity: mixed
+          - fixture: time
+            project: time
+            identity: time
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -30,12 +43,12 @@ jobs:
       - name: Generate portable VST3 project and verify contract
         run: |
           node --test tests/vst3-export.test.cjs
-          node packages/export-engine/vst3.cjs native/export/project.json com.chipdip.export.gainchain "$RUNNER_TEMP/vst3-project"
+          node packages/export-engine/vst3.cjs native/export/${{ matrix.project }}.json com.chipdip.export.${{ matrix.identity }} "$RUNNER_TEMP/vst3-project"
       - name: Add trusted fixture-only host
-        run: cp native/export/vst3/verify_gain.cpp "$RUNNER_TEMP/vst3-project/"
+        run: cp native/export/vst3/verify_gain.cpp native/export/vst3/verify_effects.cpp "$RUNNER_TEMP/vst3-project/"
       - name: Configure and compile real VST3 bundle
         run: |
-          cmake -S "$RUNNER_TEMP/vst3-project" -B "$RUNNER_TEMP/vst3-build" -DCHIPDIP_VST3_SDK="$RUNNER_TEMP/vst3sdk" -DCMAKE_BUILD_TYPE=Release -DCHIPDIP_VST3_FIXTURE_QA=ON
+          cmake -S "$RUNNER_TEMP/vst3-project" -B "$RUNNER_TEMP/vst3-build" -DCHIPDIP_VST3_SDK="$RUNNER_TEMP/vst3sdk" -DCMAKE_BUILD_TYPE=Release -DCHIPDIP_VST3_FIXTURE_QA=ON -DCHIPDIP_QA_FIXTURE=${{ matrix.fixture }}
           cmake --build "$RUNNER_TEMP/vst3-build" --config Release --target chipdip-vst3-audio-verify --parallel 2
       - name: Run official validator and independent audio measurement
         run: |
@@ -46,7 +59,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: vst3-linux-evidence
+          name: vst3-linux-${{ matrix.fixture }}-evidence
           path: vst3-evidence/
           if-no-files-found: warn
           retention-days: 14

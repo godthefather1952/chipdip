@@ -58,3 +58,6 @@ All eleven prototype CLAP stages verified on fbc07e5, with all six jobs green. S
 
 ## VST3 measured audio gate
 f73342c passed official Linux VST3 validator (47/47) and all standard regression and desktop gates. Add independent SDK host audio measurements for the fixed generated gain fixture; preserve validator as a separate test. After this gate, expand VST3 to shared prototype DSP stages and additional OS validation. No native UI or DAW claim.
+
+## VST3 shared DSP expansion
+2e192fb passed Linux official and independent gain audio gates (47625226262). Extend VST3 to the eleven prototype stages with the original gain fixture preserved, plus independently measured mixed and time-domain fixtures. Require all three Linux VST3 jobs and cross-platform regression before claiming expanded support. Then extend native VST3 validation to Windows/macOS, integrate exported UI and build workspace. Keep the complete 60-module target and iPlug2 requirement.

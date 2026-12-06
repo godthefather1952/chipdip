@@ -8,7 +8,9 @@ test('VST3 stable independent class IDs, reserved ID exclusion and gain range',(
  assert.notDeepEqual(a.processorUid,vstPlan(fixture,'com.chipdip.export.other').processorUid);
  assert.deepEqual(a.params.map(p=>p.defaultValue),[-6,3]);assert.ok(a.params.every(p=>p.id>=0&&p.id<0x7fffffff));
  assert.equal(new Set(a.params.map(p=>p.id)).size,2);
- assert.throws(()=>vstPlan({...fixture,modules:[{id:'x',kind:'delay',value:20}]},id),/gain stages/);
+ const mixed=vstPlan(require('../native/export/mixed.json'),'com.chipdip.export.mixed'),time=vstPlan(require('../native/export/time.json'),'com.chipdip.export.time');
+ assert.equal(mixed.params.length,7);assert.equal(time.params.length,4);assert.deepEqual(time.params.map(x=>x.unit),['ms','Hz','Hz','feedback']);
+ assert.throws(()=>vstPlan({...fixture,modules:[{id:'x',kind:'unknown',value:20}]},id),/Invalid module/);
  assert.throws(()=>vstPlan({...fixture,name:'a'.repeat(64)},id),/ASCII display name/);
  assert.match(vstHeader(a),/#define CHIPDIP_PROCESSOR_UID 0x/);
 });

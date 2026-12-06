@@ -1,4 +1,4 @@
-// Fixed headless VST3 gain-chain adapter. No generated executable code.
+// Fixed headless VST3 shared DSP adapter. No generated executable code.
 #include "generated_project.hpp"
 #include "dsp.hpp"
 #include "public.sdk/source/vst/vstaudioeffect.h"
@@ -13,6 +13,8 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
+#include <vector>
 
 using namespace Steinberg;
 using namespace Steinberg::Vst;
@@ -23,7 +25,11 @@ constexpr ParamID bypassId=0x7fffffffu;
 static_assert(N>=1&&N<=16);
 static_assert(std::atomic<double>::is_always_lock_free);
 using Values=std::array<double,N+1>;
-Values defaults(){Values v{};for(size_t i=0;i<N;++i)v[i]=(generated::params[i].initial+36.)/48.;return v;}
+double plain(size_t i,double v){const auto& q=generated::params[i];return std::clamp(q.min+(q.max-q.min)*v,q.min,q.max);}
+Values defaults(){Values v{};for(size_t i=0;i<N;++i){const auto& q=generated::params[i];v[i]=(q.initial-q.min)/(q.max-q.min);}return v;}
+bool gainOnly(){for(const auto& q:generated::params)if(std::strcmp(q.kind,"gain"))return false;return true;}
+bool hasTail(){for(const auto& q:generated::params)if(!std::strcmp(q.kind,"lowpass")||!std::strcmp(q.kind,"highpass")||!std::strcmp(q.kind,"delay")||!std::strcmp(q.kind,"chorus")||!std::strcmp(q.kind,"ambience"))return true;return false;}
+double effective(size_t i,double v,double sr){double x=plain(i,v);const auto& q=generated::params[i];if(!std::strcmp(q.kind,"lowpass")||!std::strcmp(q.kind,"highpass"))x=std::min(x,std::nextafter(sr/2.,0.));return x;}
 bool valid(double v){return std::isfinite(v)&&v>=0&&v<=1;}
 size_t index(ParamID id){if(id==bypassId)return N;for(size_t i=0;i<N;++i)if(generated::params[i].id==id)return i;return N+1;}
 constexpr size_t bytes=8+(N+1)*12;
@@ -44,6 +50,9 @@ bool restore(IBStream* stream,Values& v){
 }
 class Processor final:public AudioEffect{
  std::array<std::atomic<double>,N+1> values{};
+ std::array<std::vector<chipdip::Stage>,2> chains;
+ double rate=44100.;bool active=false;
+ bool direct=gainOnly();
  Values snapshot()const{Values v{};for(size_t i=0;i<=N;++i)v[i]=values[i].load(std::memory_order_relaxed);return v;}
  void apply(const Values& v){for(size_t i=0;i<=N;++i)values[i].store(v[i],std::memory_order_relaxed);}
  // Each queue is traversed once per block. Sample offsets are honored; continuous
@@ -62,9 +71,10 @@ class Processor final:public AudioEffect{
  template<class T>void render(ProcessData& d,std::array<Cursor,N+1>& c,Values& v,T** in,T** out,int32 channels){
   uint64 silent=0;for(int32 k=0;k<channels;++k)silent|=uint64(1)<<k;
   for(int32 j=0;j<d.numSamples;++j){
-   double gain=1;for(size_t i=0;i<N;++i){v[i]=c[i].at(j,false);gain*=chipdip::linear(-36.+48.*v[i]);}
-   v[N]=c[N].at(j,true);if(v[N]>=.5)gain=1;
-   for(int32 k=0;k<channels;++k){const double x=(d.inputs[0].silenceFlags&(uint64(1)<<k))?0.:in[k][j];const T y=static_cast<T>(x*gain);out[k][j]=y;if(y!=0)silent&=~(uint64(1)<<k);}
+   double gain=1;
+   for(size_t i=0;i<N;++i){v[i]=c[i].at(j,false);if(direct)gain*=chipdip::linear(plain(i,v[i]));else{const double x=effective(i,v[i],rate);for(auto& chain:chains)if(chain[i].value!=x)chain[i].setRealtimeValue(x);}}
+   v[N]=c[N].at(j,true);
+   for(int32 k=0;k<channels;++k){const double x=(d.inputs[0].silenceFlags&(uint64(1)<<k))?0.:in[k][j];double wet=x;if(direct)wet*=gain;else for(auto& stage:chains[k])wet=stage.process(wet);const T y=static_cast<T>(v[N]>=.5?x:wet);out[k][j]=y;if(y!=0)silent&=~(uint64(1)<<k);}
   }
   d.outputs[0].silenceFlags=silent;
  }
@@ -79,6 +89,16 @@ public:
   if(!in||!out||ni!=1||no!=1||in[0]!=out[0]||(in[0]!=SpeakerArr::kStereo&&in[0]!=SpeakerArr::kMono))return kResultFalse;
   return AudioEffect::setBusArrangements(in,ni,out,no);
  }
+ tresult PLUGIN_API setupProcessing(ProcessSetup& setup)override{
+  if(!std::isfinite(setup.sampleRate)||setup.sampleRate<=0||(!direct&&(setup.sampleRate<8000||setup.sampleRate>192000)))return kResultFalse;
+  auto r=AudioEffect::setupProcessing(setup);if(r==kResultOk)rate=setup.sampleRate;return r;
+ }
+ tresult PLUGIN_API setActive(TBool state)override{
+  if(state&&!active&&!direct){auto v=snapshot();try{for(auto& chain:chains){chain.clear();chain.reserve(N);for(size_t i=0;i<N;++i)chain.emplace_back(generated::params[i].kind,effective(i,v[i],rate),rate);}}catch(...){for(auto& chain:chains)chain.clear();return kResultFalse;}}
+  if(!state){for(auto& chain:chains)chain.clear();}active=state!=0;return kResultOk;
+ }
+ tresult PLUGIN_API setProcessing(TBool state)override{if(state)for(auto& chain:chains)for(auto& stage:chain)stage.reset();return kResultOk;}
+ uint32 PLUGIN_API getTailSamples()override{return hasTail()?kInfiniteTail:kNoTail;}
  tresult PLUGIN_API canProcessSampleSize(int32 size)override{return size==kSample32||size==kSample64?kResultTrue:kResultFalse;}
  tresult PLUGIN_API setState(IBStream* stream)override{Values v{};if(!restore(stream,v))return kResultFalse;apply(v);return kResultOk;}
  tresult PLUGIN_API getState(IBStream* stream)override{return store(stream,snapshot())?kResultOk:kResultFalse;}
@@ -92,7 +112,7 @@ public:
    for(size_t i=0;i<=N;++i)if(c[i].queue){int32 o=0;ParamValue q=0;const auto n=c[i].queue->getPointCount();if(n>0&&c[i].queue->getPoint(n-1,o,q)==kResultTrue&&valid(q))v[i]=q;}
    apply(v);return kResultOk;
   }
-  if(!d.inputs||!d.outputs||d.numInputs!=1||d.numOutputs!=1)return kResultFalse;
+  if(!d.inputs||!d.outputs||d.numInputs!=1||d.numOutputs!=1||(!direct&&!active))return kResultFalse;
   const int32 ch=d.inputs[0].numChannels;if(ch<1||ch>2||d.outputs[0].numChannels!=ch)return kResultFalse;
   if(d.symbolicSampleSize==kSample32){auto in=d.inputs[0].channelBuffers32,out=d.outputs[0].channelBuffers32;if(!in||!out)return kResultFalse;for(int32 k=0;k<ch;++k)if(!in[k]||!out[k])return kResultFalse;render(d,c,v,in,out,ch);}
   else if(d.symbolicSampleSize==kSample64){auto in=d.inputs[0].channelBuffers64,out=d.outputs[0].channelBuffers64;if(!in||!out)return kResultFalse;for(int32 k=0;k<ch;++k)if(!in[k]||!out[k])return kResultFalse;render(d,c,v,in,out,ch);}
@@ -105,7 +125,7 @@ public:
  static FUnknown* createInstance(void*){return static_cast<IEditController*>(new Controller);}
  tresult PLUGIN_API initialize(FUnknown* ctx)override{
   auto r=EditController::initialize(ctx);if(r!=kResultOk)return r;
-  for(const auto& q:generated::params){String128 title{};UString(title,128).fromAscii(q.name);parameters.addParameter(new RangeParameter(title,q.id,STR16("dB"),-36.,12.,q.initial));}
+  for(const auto& q:generated::params){String128 title{},unit{};UString(title,128).fromAscii(q.name);UString(unit,128).fromAscii(q.unit);parameters.addParameter(new RangeParameter(title,q.id,unit,q.min,q.max,q.initial));}
   parameters.addParameter(STR16("Bypass"),nullptr,1,0.,ParameterInfo::kCanAutomate|ParameterInfo::kIsBypass,bypassId);
   return kResultOk;
  }
