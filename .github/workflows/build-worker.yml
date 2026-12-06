@@ -1,0 +1,28 @@
+name: CHIPDIP controlled build worker
+on:
+  push:
+    branches: [develop, 'track/**']
+    paths: ['packages/build-engine/**', 'tests/build-worker.test.cjs', '.github/workflows/build-worker.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main') && github.run_id || 'latest' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main' }}
+jobs:
+  worker:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - if: runner.os == 'Windows'
+        run: cmake -S native -B build/native && cmake --build build/native --config Release --target chipdip-job
+      - run: node --test tests/build-worker.test.cjs
