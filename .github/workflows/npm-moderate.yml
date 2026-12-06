@@ -1,44 +1,28 @@
-name: Evaluate moderate dependency remediation
+name: Commit verified targeted dependency overrides
 on:
   push:
     branches: ['track/npm-moderate-remediation']
+    paths: ['.github/workflows/npm-moderate.yml']
 permissions:
-  contents: read
+  contents: write
 jobs:
-  evaluate:
+  apply:
+    if: github.ref == 'refs/heads/track/npm-moderate-remediation'
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        candidate: [overrides, builder-downgrade]
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Evaluate candidate without committing
-        env:
-          CANDIDATE: ${{ matrix.candidate }}
+      - name: Apply and verify selected candidate
         run: |
-          if [ "$CANDIDATE" = overrides ]; then
-            npm pkg set 'overrides.glob=^14.0.6' 'overrides.minimatch=^11.0.8'
-          else
-            npm pkg set 'devDependencies.electron-builder=24.13.3'
-          fi
+          test "$(git branch --show-current)" = track/npm-moderate-remediation
+          npm pkg set 'overrides.glob=^14.0.6' 'overrides.minimatch=^11.0.8'
           npm install --package-lock-only --ignore-scripts
-          npm audit --json > candidate-audit.json || true
-          node -e 'console.log(JSON.stringify(require("./candidate-audit.json").metadata,null,2))'
+          npm audit --audit-level=low
           npm ci
           npm run native:build
           npm test
-          npx --no-install electron-builder --version
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: moderate-${{ matrix.candidate }}
-          path: |
-            package.json
-            package-lock.json
-            candidate-audit.json
+          git add package.json package-lock.json
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Apply verified targeted overrides with zero audit findings'
+          git push origin HEAD:refs/heads/track/npm-moderate-remediation
