@@ -34,6 +34,12 @@ async function compileVst3(project,identity,destination,{signal,onProgress=()=>{
  const matches=await locate(build);if(matches.length!==1)throw Error('Expected exactly one VST3 bundle');
  const artifact=matches[0],license=path.join(artifact,'Contents','Resources','VST3-SDK-LICENSE.txt');
  if(!(await fs.stat(license)).isFile())throw Error('Missing VST3 license');
+ const generated=await fs.readFile(path.join(source,'manifest.json'),'utf8');
+ if(JSON.parse(generated).project.layout?.controls?.length){
+  const expected=await fs.readFile(path.join(source,'editor.uidesc'));
+  const actual=await fs.readFile(path.join(artifact,'Contents','Resources','editor.uidesc'));
+  if(!actual.equals(expected))throw Error('VST3 editor resource mismatch');
+ }
  const contents=path.join(artifact,'Contents');if(!(await fs.stat(contents)).isDirectory())throw Error('Invalid VST3 bundle');
  // Run the official validator against the actual built bundle before export.
  const ctest=path.join(path.dirname(t.tools.cmake.path),process.platform==='win32'?'ctest.exe':'ctest');

@@ -5,6 +5,8 @@
 #include <cstdlib>
 #include <vector>
 #include <cmath>
+#include <chrono>
+#include <thread>
 #define CHECK(x) do{if(!(x)){std::fprintf(stderr,"FAIL line %d: %s\n",__LINE__,#x);std::exit(1);}}while(0)
 static bool requested=false,registered=false;
 static bool reg(const clap_host_t*,uint32_t,clap_id* id){registered=true;*id=7;return true;}
@@ -47,7 +49,7 @@ int main(int argc,char** argv){
  CHECK(gui->is_api_supported(p,CLAP_WINDOW_API_X11,false));CHECK(gui->create(p,CLAP_WINDOW_API_X11,false)&&registered);
  uint32_t w=0,h=0;CHECK(gui->get_size(p,&w,&h)&&w==720&&h==400);
  clap_window_t win{};win.api=CLAP_WINDOW_API_X11;win.x11=parent;CHECK(gui->set_parent(p,&win)&&gui->show(p));
- Window rr,pp,*children=nullptr;unsigned count=0;CHECK(XQueryTree(d,parent,&rr,&pp,&children,&count)&&count==1);auto child=children[0];XFree(children);
+ Window rr,pp,*children=nullptr;unsigned count=0;for(int attempt=0;attempt<100;++attempt){CHECK(XQueryTree(d,parent,&rr,&pp,&children,&count));if(count==1)break;if(children)XFree(children);children=nullptr;timer->on_timer(p,7);std::this_thread::sleep_for(std::chrono::milliseconds(10));}CHECK(count==1&&children);auto child=children[0];XFree(children);
  clap_param_info_t info{};CHECK(params->get_info(p,0,&info));double before=0;CHECK(params->get_value(p,info.id,&before));
  const double rmsBefore=render(p);CHECK(rmsBefore>1e-6);
  auto send=[&](int type,int y){XEvent e{};e.xany.type=type;e.xany.display=d;e.xany.window=child;if(type==MotionNotify){e.xmotion.x=266;e.xmotion.y=y;e.xmotion.state=Button1Mask;}else{e.xbutton.x=266;e.xbutton.y=y;e.xbutton.button=Button1;}CHECK(XSendEvent(d,child,False,type==MotionNotify?PointerMotionMask:type==ButtonPress?ButtonPressMask:ButtonReleaseMask,&e));XSync(d,False);timer->on_timer(p,7);};

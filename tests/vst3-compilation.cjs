@@ -48,5 +48,8 @@ const {compileVst3}=require('../packages/build-engine/vst3.cjs');
  const editor=await compileVst3(layout,'com.chipdip.export.layout',out+'-editor');
  assert.ok(editor.ok,JSON.stringify(editor));
  assert.ok((await fs.stat(editor.artifact)).isDirectory());
+ const resource=path.join(editor.artifact,'Contents','Resources','editor.uidesc');
+ const expected=await require('../packages/export-engine/vstgui.cjs').editorXml(require('../packages/export-engine/vst3.cjs').vstPlan(layout,'com.chipdip.export.layout'));
+ assert.equal(await fs.readFile(resource,'utf8'),expected,'exported editor resource must match generated layout');
  assert.ok((await fs.stat(r.artifact)));console.log('PASS controlled VST3 compilation, cancellation cleanup and overwrite refusal');
 })().catch(e=>{console.error(e);process.exitCode=1;});
