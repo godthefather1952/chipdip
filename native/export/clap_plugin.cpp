@@ -13,6 +13,7 @@
 #include <new>
 #ifdef CHIPDIP_COCOA_GUI
 #import <Cocoa/Cocoa.h>
+#include "native_ui_cocoa.hpp"
 #include "generated_layout.hpp"
 @interface CHIPDIPClapView : NSView
 @property(nonatomic,assign) void* instance;
@@ -22,10 +23,12 @@
 #define NOMINMAX
 #include <windows.h>
 #include <windowsx.h>
+#include "native_ui_win32.hpp"
 #include "generated_layout.hpp"
 #endif
 #ifdef CHIPDIP_X11_GUI
 #include <X11/Xlib.h>
+#include "native_ui_x11.hpp"
 #include "generated_layout.hpp"
 #endif
 
@@ -180,16 +183,7 @@ struct Adapter{
 };
 #endif
 #ifdef CHIPDIP_X11_GUI
-void paint(Instance& x){
- if(!x.window)return;auto* d=x.display;auto w=x.window;auto g=x.gc;Adapter a{x};
- XSetForeground(d,g,generated::canvas.background);XFillRectangle(d,w,g,0,0,generated::canvas.width,generated::canvas.height);
- for(const auto& q:generated::canvas.controls){
-  XSetForeground(d,g,generated::canvas.accent);double v=a.read(q.id);
-  if(q.kind==Kind::knob){XDrawArc(d,w,g,q.x+24,q.y+12,48,48,0,360*64);auto l=knobIndicator(q,v);XDrawLine(d,w,g,l.start.x,l.start.y,l.end.x,l.end.y);}
-  else{XDrawLine(d,w,g,q.x+48,q.y+12,q.x+48,q.y+55);XFillRectangle(d,w,g,q.x+38,static_cast<int>(sliderThumbY(q,v))-3,20,6);}
-  XSetForeground(d,g,0xffffff);XDrawString(d,w,g,q.x+4,q.y+80,q.label.data(),static_cast<int>(q.label.size()));
- }XFlush(d);
-}
+void paint(Instance& x){if(!x.window)return;Adapter a{x};chipdip::ui::paintX11(x.display,x.window,x.gc,generated::canvas,a);}
 bool CLAP_ABI guiSupported(const clap_plugin_t*,const char* api,bool floating){return generated::canvas.enabled&&!floating&&api&&!std::strcmp(api,CLAP_WINDOW_API_X11);}
 bool CLAP_ABI preferred(const clap_plugin_t* p,const char** api,bool* floating){if(!api||!floating||!guiSupported(p,CLAP_WINDOW_API_X11,false))return false;*api=CLAP_WINDOW_API_X11;*floating=false;return true;}
 bool CLAP_ABI guiCreate(const clap_plugin_t* p,const char* api,bool floating){
@@ -239,10 +233,7 @@ LRESULT CALLBACK editorProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
  if(msg==WM_NCCREATE){auto* cs=reinterpret_cast<CREATESTRUCTW*>(lp);SetWindowLongPtrW(w,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(cs->lpCreateParams));}
  auto* x=reinterpret_cast<Instance*>(GetWindowLongPtrW(w,GWLP_USERDATA));if(!x)return DefWindowProcW(w,msg,wp,lp);Adapter a{*x};
  switch(msg){
- case WM_PAINT:{PAINTSTRUCT ps;auto dc=BeginPaint(w,&ps);RECT rc;GetClientRect(w,&rc);auto bg=CreateSolidBrush(rgb(generated::canvas.background));FillRect(dc,&rc,bg);DeleteObject(bg);
- auto pen=CreatePen(PS_SOLID,2,rgb(generated::canvas.accent));auto old=SelectObject(dc,pen);auto brush=SelectObject(dc,GetStockObject(NULL_BRUSH));SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(255,255,255));
- for(const auto& q:generated::canvas.controls){double v=a.read(q.id);if(q.kind==Kind::knob){Ellipse(dc,q.x+24,q.y+12,q.x+72,q.y+60);auto l=knobIndicator(q,v);MoveToEx(dc,int(l.start.x),int(l.start.y),nullptr);LineTo(dc,int(l.end.x),int(l.end.y));}else{MoveToEx(dc,q.x+48,q.y+12,nullptr);LineTo(dc,q.x+48,q.y+55);int y=int(sliderThumbY(q,v));Rectangle(dc,q.x+38,y-3,q.x+58,y+3);}TextOutA(dc,q.x+4,q.y+65,q.label.data(),int(q.label.size()));}
- SelectObject(dc,brush);SelectObject(dc,old);DeleteObject(pen);EndPaint(w,&ps);return 0;}
+ case WM_PAINT:{PAINTSTRUCT ps;auto dc=BeginPaint(w,&ps);chipdip::ui::paintWin32(w,dc,generated::canvas,a);EndPaint(w,&ps);return 0;}
  case WM_LBUTTONDOWN:SetCapture(w);x->surface.down(a,{double(GET_X_LPARAM(lp)),double(GET_Y_LPARAM(lp))});return 0;
  case WM_MOUSEMOVE:if(wp&MK_LBUTTON)x->surface.move(a,{double(GET_X_LPARAM(lp)),double(GET_Y_LPARAM(lp))});return 0;
  case WM_LBUTTONUP:x->surface.up(a);if(GetCapture()==w)ReleaseCapture();return 0;
@@ -273,17 +264,7 @@ const clap_plugin_gui_t gui={guiSupported,preferred,guiCreate,guiDestroy,
 }
 @implementation CHIPDIPClapView
 - (BOOL)isFlipped{return YES;}
-- (void)drawRect:(NSRect)dirty {
- if(!self.instance)return;auto& x=*static_cast<Instance*>(self.instance);Adapter a{x};
- auto color=[](unsigned v){return [NSColor colorWithSRGBRed:((v>>16)&255)/255.0 green:((v>>8)&255)/255.0 blue:(v&255)/255.0 alpha:1];};
- [color(generated::canvas.background) setFill];NSRectFill(self.bounds);
- for(const auto& q:generated::canvas.controls){[color(generated::canvas.accent) set];double v=a.read(q.id);
- NSBezierPath* line=[NSBezierPath bezierPath];[line setLineWidth:2];
- if(q.kind==Kind::knob){[[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(q.x+24,q.y+12,48,48)] stroke];auto l=knobIndicator(q,v);[line moveToPoint:NSMakePoint(l.start.x,l.start.y)];[line lineToPoint:NSMakePoint(l.end.x,l.end.y)];}
- else{[line moveToPoint:NSMakePoint(q.x+48,q.y+12)];[line lineToPoint:NSMakePoint(q.x+48,q.y+55)];NSRectFill(NSMakeRect(q.x+38,sliderThumbY(q,v)-3,20,6));}[line stroke];
- NSString* label=[[[NSString alloc] initWithBytes:q.label.data() length:q.label.size() encoding:NSUTF8StringEncoding] autorelease];[label drawAtPoint:NSMakePoint(q.x+4,q.y+65) withAttributes:@{NSForegroundColorAttributeName:NSColor.whiteColor}];
- }
-}
+- (void)drawRect:(NSRect)dirty {if(!self.instance)return;auto& x=*static_cast<Instance*>(self.instance);Adapter a{x};chipdip::ui::paintCocoa(self.bounds,generated::canvas,a);}
 - (void)mouseDown:(NSEvent*)e{if(!self.instance)return;auto& x=*static_cast<Instance*>(self.instance);Adapter a{x};auto p=[self convertPoint:e.locationInWindow fromView:nil];x.surface.down(a,{p.x,p.y});[self setNeedsDisplay:YES];}
 - (void)mouseDragged:(NSEvent*)e{if(!self.instance)return;auto& x=*static_cast<Instance*>(self.instance);Adapter a{x};auto p=[self convertPoint:e.locationInWindow fromView:nil];x.surface.move(a,{p.x,p.y});[self setNeedsDisplay:YES];}
 - (void)mouseUp:(NSEvent*)e{if(!self.instance)return;auto& x=*static_cast<Instance*>(self.instance);Adapter a{x};x.surface.up(a);[self setNeedsDisplay:YES];}
