@@ -61,3 +61,6 @@ f73342c passed official Linux VST3 validator (47/47) and all standard regression
 
 ## VST3 shared DSP expansion
 2e192fb passed Linux official and independent gain audio gates (47625226262). Extend VST3 to the eleven prototype stages with the original gain fixture preserved, plus independently measured mixed and time-domain fixtures. Require all three Linux VST3 jobs and cross-platform regression before claiming expanded support. Then extend native VST3 validation to Windows/macOS, integrate exported UI and build workspace. Keep the complete 60-module target and iPlug2 requirement.
+
+## Cross-platform VST3 format gate
+Expanded Linux VST3 fixtures passed official and independent gates on a461b8b (47626126949); standard regression and desktop acceptance passed. Extend the unchanged three fixture tests to Windows and macOS using the SDK native loaders. Require all nine OS/fixture jobs before claiming full cross-platform prototype VST3 coverage. Then implement native exported UI and integrated Build & Export, preserving iPlug2 and actual DAW acceptance requirements.
