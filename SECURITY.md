@@ -39,3 +39,5 @@ The native VST3 editor resource is generated from the bounded validated layout, 
 The X11 editor interaction host runs only in CI against a repository-generated synthetic bundle at a fixed build path, inside Xvfb. The lightweight event loop and host frame are fixture-only; they do not expose arbitrary plugin loading in the desktop app or claim a security sandbox for third-party binaries.
 
 The Win32 editor interaction host likewise loads only the fixed CI-generated VST3 bundle at a compile-time path and creates no plugin installation link. It is test code, not an application-facing third-party plugin host or sandbox.
+
+The isolated AUv2 source track reuses validated VST3 source and requires explicit four-character manufacturer/subtype values. Its pinned official AudioUnitSDK source is compiled only on the macOS CI runner. The generated wrapper copies its VST3 dependency into a local .component bundle and does not install, sign, notarize or run a downloaded binary. The fixed CI inspection host loads only that generated fixture at a compile-time path. Manufacturer-code ownership and real AU audio/DAW acceptance remain separate gates.
