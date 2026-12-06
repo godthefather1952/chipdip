@@ -99,7 +99,12 @@ int main(){try{
   cleanup();attached=false;
   std::cerr<<"win-host: removed\n";
  }catch(...){cleanup();throw;}
- view=nullptr;check(controller->terminate()==kResultOk,"terminate controller");
- OleUninitialize();
+ view=nullptr;std::cerr<<"win-host: view released\n";
+ check(controller->terminate()==kResultOk,"terminate controller");
+ std::cerr<<"win-host: controller terminated\n";
+ controller=nullptr;std::cerr<<"win-host: controller released\n";
+ module.reset();std::cerr<<"win-host: module released\n";
+ host=nullptr;std::cerr<<"win-host: host released\n";
+ OleUninitialize();std::cerr<<"win-host: COM released\n";
  std::cout<<"Win32 native editor child and parameter gesture verified.\n";return 0;
  }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}
