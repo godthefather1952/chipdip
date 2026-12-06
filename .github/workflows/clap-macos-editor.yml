@@ -1,7 +1,7 @@
 name: CHIPDIP CLAP macOS editor interaction
 on:
   push:
-    branches: ['track/clap-macos-editor']
+    branches: [develop, 'track/**']
     paths: ['native/export/**', '.github/workflows/clap-macos-editor.yml']
   workflow_dispatch:
 permissions:
