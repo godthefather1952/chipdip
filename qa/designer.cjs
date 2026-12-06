@@ -121,6 +121,33 @@ async function run(){
    await el('export-source').click();await waitText('export-status','identity');
    await assert.rejects(fs.stat(path.join(work,'invalid-identity')),{code:'ENOENT'});
   });
+  await check('Native CLAP build cancel during compile, error log, retry and reveal',async()=>{
+   await el('export-identity').fill('com.chipdip.qa.layout');
+   await el('build-folder').fill('qa-cancel-build');
+   await el('build-start').click();
+   await page.waitForFunction(()=>document.getElementById('build-stages').textContent.includes('compile — running'),null,{timeout:180000});
+   await el('build-cancel').click();
+   await page.waitForFunction(()=>document.getElementById('build-status').textContent.includes('Build cancelled'),null,{timeout:60000});
+   await assert.rejects(fs.stat(path.join(work,'qa-cancel-build')),{code:'ENOENT'});
+   // Existing directory forces real export failure without modifying trusted templates.
+   await fs.mkdir(path.join(work,'qa-existing-build'));await fs.writeFile(path.join(work,'qa-existing-build','sentinel'),'preserve');
+   await el('build-folder').fill('qa-existing-build');await el('build-start').click();
+   await waitText('build-status','Build failed');await el('build-errors').locator('summary').click();
+   assert.match(await el('build-log').innerText(),/EEXIST|exist/i);
+   assert.equal(await fs.readFile(path.join(work,'qa-existing-build','sentinel'),'utf8'),'preserve');
+   await el('build-folder').fill('qa-retry-build');await el('build-start').click();
+   await page.waitForFunction(()=>document.getElementById('build-status').textContent.includes('Build complete:'),null,{timeout:300000});
+   const artifact=path.join(work,'qa-retry-build','chipdip-generated-clap.clap');
+   assert.ok((await fs.stat(artifact)).size>0);
+   assert.equal(await el('build-stages').locator('li').count(),6);
+   assert.ok((await el('build-stages').locator('li').allTextContents()).every(s=>s.endsWith('complete')));
+   // Intercept only OS shell launch; verify the actual IPC supplies the exported artifact.
+   await app.evaluate(({shell})=>{shell.showItemInFolder=p=>{globalThis.__qaRevealed=p;};});
+   await el('build-reveal').click();
+   for(let i=0;i<50;i++){if(await app.evaluate(()=>globalThis.__qaRevealed||null))break;await new Promise(r=>setTimeout(r,100));}
+   assert.equal(await app.evaluate(()=>globalThis.__qaRevealed),artifact);
+   await snap('03-native-build');
+  });
   await check('Deleting module removes its binding',async()=>{
    await page.locator('#chain .stage').first().getByRole('button',{name:'×',exact:true}).click();
    assert.equal(await control().count(),0);assert.equal(await el('layout-undo').isDisabled(),true);
