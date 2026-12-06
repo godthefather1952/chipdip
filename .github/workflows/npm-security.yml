@@ -1,5 +1,6 @@
 name: CHIPDIP npm security audit
 on:
+  workflow_dispatch:
   push:
     branches: ['track/npm-security']
 permissions:
