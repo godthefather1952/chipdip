@@ -103,7 +103,21 @@ void testNativeWindow(TestHost& host,IEditController* controller,IPlugView* view
  Window root=0,grandparent=0,*children=nullptr;unsigned int count=0;
  check(XQueryTree(display,parent,&root,&grandparent,&children,&count)!=0&&count>0,"native child window created");
  Window child=children[count-1];XFree(children);
- XWindowAttributes attrs{};check(XGetWindowAttributes(display,child,&attrs)!=0&&attrs.map_state==IsViewable&&attrs.width==720&&attrs.height==400,"host embedded editor window");
+ // The XEmbed host must send EMBEDDED_NOTIFY. VSTGUI creates the child on
+ // attached(), but deliberately maps it only after that protocol message.
+ XEvent embedded{};embedded.xclient.type=ClientMessage;embedded.xclient.display=display;
+ embedded.xclient.window=child;embedded.xclient.message_type=XInternAtom(display,"_XEMBED",False);
+ embedded.xclient.format=32;embedded.xclient.data.l[0]=CurrentTime;
+ embedded.xclient.data.l[1]=0;embedded.xclient.data.l[2]=0;embedded.xclient.data.l[3]=parent;
+ check(XSendEvent(display,child,False,NoEventMask,&embedded)!=0,"send XEmbed notification");
+ XFlush(display);host.pump(300);XSync(display,False);
+ XWindowAttributes attrs{};
+ if(!XGetWindowAttributes(display,child,&attrs)||attrs.map_state!=IsViewable||attrs.width!=720||attrs.height!=400){
+  std::cerr<<"XEmbed child geometry/state: "<<attrs.width<<"x"<<attrs.height<<" map="<<attrs.map_state<<"\n";
+  view->removed();view->setFrame(nullptr);controller->setComponentHandler(nullptr);
+  XDestroyWindow(display,parent);XCloseDisplay(display);
+  throw std::runtime_error("host embedded editor window");
+ }
  auto* image=XGetImage(display,child,0,0,720,400,AllPlanes,ZPixmap);
  check(image!=nullptr,"native editor pixel buffer");
  const auto background=XGetPixel(image,10,10);bool drawn=false;
