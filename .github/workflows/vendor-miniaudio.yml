@@ -1,26 +1,20 @@
-name: Vendor pinned miniaudio
+name: Verify vendored miniaudio
 on:
   push:
     branches: ['track/standalone-device-io']
-    paths: ['.github/workflows/vendor-miniaudio.yml']
+  workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
-  vendor:
-    if: github.ref == 'refs/heads/track/standalone-device-io'
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: track/standalone-device-io
-      - name: Verify and vendor immutable source
+          persist-credentials: false
+      - name: Compare SHA-256 against official release source
         run: |
-          test "$(git branch --show-current)" = track/standalone-device-io
-          mkdir -p native/vendor/miniaudio
-          curl --fail --silent --show-error --location https://raw.githubusercontent.com/mackron/miniaudio/f40cf03f80cdb7e741d43e53b7e706e8c1394bcf/miniaudio.h -o native/vendor/miniaudio/miniaudio.h
-          test "$(git hash-object native/vendor/miniaudio/miniaudio.h)" = 1e4e2c655cd43257d50593f0e3aac086d34ae9cf
-          git add native/vendor/miniaudio/miniaudio.h
-          if ! git diff --cached --quiet; then
-            git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Vendor verified miniaudio 0.11.23 header'
-            git push origin HEAD:refs/heads/track/standalone-device-io
-          fi
+          curl --fail --silent --show-error --location https://raw.githubusercontent.com/mackron/miniaudio/f40cf03f80cdb7e741d43e53b7e706e8c1394bcf/miniaudio.h -o "$RUNNER_TEMP/miniaudio.h"
+          test "$(git hash-object "$RUNNER_TEMP/miniaudio.h")" = 1e4e2c655cd43257d50593f0e3aac086d34ae9cf
+          sha256sum "$RUNNER_TEMP/miniaudio.h" native/vendor/miniaudio/miniaudio.h
+          cmp "$RUNNER_TEMP/miniaudio.h" native/vendor/miniaudio/miniaudio.h
