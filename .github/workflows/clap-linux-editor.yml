@@ -1,11 +1,11 @@
 name: CHIPDIP CLAP Linux editor interaction
 on:
   push:
-    branches: ['track/**']
+    branches: [develop, 'track/**']
     paths:
       - 'native/export/**'
-      - 'packages/export-engine/clap.cjs'
-      - '.github/workflows/clap-linux-editor.yml'
+      - 'packages/export-engine/**'
+      - '.github/workflows/clap-*-editor.yml'
   workflow_dispatch:
 permissions:
   contents: read
