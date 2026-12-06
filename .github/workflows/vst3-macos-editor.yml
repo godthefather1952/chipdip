@@ -1,0 +1,40 @@
+name: CHIPDIP VST3 macOS editor interaction
+on:
+  push:
+    branches: [develop, main, 'track/**']
+    paths:
+      - 'native/export/vst3/verify_editor_macos.mm'
+      - 'native/export/vst3/StandaloneCMake.txt'
+      - '.github/workflows/vst3-macos-editor.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  macos-editor-host:
+    runs-on: macos-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fetch exact official SDK and submodules
+        run: |
+          git clone --no-checkout https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk"
+          git -C "$RUNNER_TEMP/vst3sdk" checkout --detach 9fad9770f2ae8542ab1a548a68c1ad1ac690abe0
+          git -C "$RUNNER_TEMP/vst3sdk" submodule update --init --recursive --jobs 2
+      - name: Generate trusted editor fixture
+        run: |
+          node packages/export-engine/vst3.cjs native/export/layout.json com.chipdip.export.layout "$RUNNER_TEMP/vst3-project"
+          cp native/export/vst3/verify_editor_macos.mm "$RUNNER_TEMP/vst3-project/"
+      - name: Compile generated VST3 and Cocoa host
+        run: |
+          cmake -S "$RUNNER_TEMP/vst3-project" -B "$RUNNER_TEMP/vst3-build" -DCHIPDIP_VST3_SDK="$RUNNER_TEMP/vst3sdk" -DCHIPDIP_VST3_MACOS_EDITOR_QA=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/vst3-build" --config Release --target chipdip-vst3-macos-editor-verify --parallel 2
+      - name: Exercise real child window and bound host gesture
+        run: ctest --test-dir "$RUNNER_TEMP/vst3-build" -C Release -R native_generated_vst3_macos_editor --no-tests=error --verbose --output-on-failure
