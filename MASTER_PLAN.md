@@ -28,3 +28,6 @@ Release acceptance: prompt-to-plugin, manual design, native processing, repeatab
 
 ## AI testing decision
 Use OpenCode Big Pickle as the first official-server integration and Ollama Qwen2.5 Coder 3B as an independent local-inference test path. Do not assume promotional free access is guaranteed; if unavailable, report the blocker without paid fallback. Both use the same data-only project generation interface. Cloud CI exercises synthetic prompts only, then validates and renders actual model output. Provider selection and real customer consent/authentication are later checkpoints.
+
+## MVP batch alpha 3
+Prioritize working prompt-to-project (Ollama), reusable shared DSP modules, local WAV A/B preview, then native export and persisted layout editor. OpenCode stays an independently verified provider track; investigate HTTP failures without paid fallback or access bypass. Live model tests and actual native render checks are mandatory for claims about each provider.

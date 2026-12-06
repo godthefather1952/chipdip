@@ -29,7 +29,7 @@ struct CoherentProbe {
 };
 inline Probe probe(std::vector<Stage> chain,double hz,double level){
  const double amp=linear(level),w=2*std::numbers::pi*hz/measurementRate;
- for(auto& s:chain)s.state=0;
+ for(auto& s:chain)s.reset();
  CoherentProbe capture(hz);
  for(int i=0;i<2*measurementFrames;++i){
   double y=amp*std::sin(w*i);for(auto& s:chain)y=s.process(y);capture.push(y,i);
@@ -54,6 +54,7 @@ void writeAnalysisWith(std::ostream& o,Measure measure,double level,const char* 
  o<<"]}";
 }
 inline void writeAnalysis(std::ostream& o,const std::vector<Stage>& chain,double level){
- writeAnalysisWith(o,[&](double hz,double db){return probe(chain,hz,db);},level,"builtin-steady-tone-v1");
+ const bool timeVarying=std::any_of(chain.begin(),chain.end(),[](const Stage& s){return s.kind==Stage::Kind::tremolo||s.kind==Stage::Kind::chorus||s.kind==Stage::Kind::delay||s.kind==Stage::Kind::ambience;});
+ writeAnalysisWith(o,[&](double hz,double db){return probe(chain,hz,db);},level,timeVarying?"builtin-fixed-window-tone-v1":"builtin-steady-tone-v1");
 }
 }

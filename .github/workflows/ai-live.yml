@@ -4,6 +4,8 @@ on:
     branches: [develop]
     paths:
       - 'packages/ai-engine/**'
+      - 'packages/project-engine/**'
+      - 'native/src/**'
       - 'scripts/ai-smoke.cjs'
       - '.github/workflows/ai-live.yml'
   workflow_dispatch:

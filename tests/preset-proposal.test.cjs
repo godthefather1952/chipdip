@@ -25,7 +25,7 @@ test('invalid preset does not replace existing data',()=>fixture(async file=>{
 test('data-only project proposal round trips and advertises supported modules',()=>{
  const {schema,project,supportedModules}=proposalContract();
  assert.deepEqual(parseProposal(JSON.stringify({schema,project})),freshExample());
- assert.deepEqual(supportedModules.map(x=>x.kind),['gain','lowpass','saturation']);
+ assert.deepEqual(supportedModules.map(x=>x.kind),["gain","lowpass","saturation","highpass","compressor","limiter","gate","delay","tremolo","chorus","ambience"]);
  function freshExample(){return {...fresh(),name:'Example'};}
 });
 test('rejects arbitrary commands, unknown keys, unsupported DSP, invalid values and oversized proposals',()=>{

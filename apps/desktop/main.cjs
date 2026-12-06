@@ -7,7 +7,11 @@ const {inspectPlugin}=require('../../packages/plugin-intelligence/inspect.cjs');
 const {registry}=require('../../packages/plugin-intelligence/registry.cjs');
 const {presetStore}=require('../../packages/preset-engine/presets.cjs');
 const {parseProposal,proposalContract}=require('../../packages/ai-engine/proposal.cjs');
-let window,latest=null,busy=false,pluginStore,pluginBusy=false,presets;
+const {createEngine}=require('../../packages/ai-engine/engine.cjs');
+const {makeOllamaAdapter}=require('../../packages/ai-engine/ollama.cjs');
+let window,latest=null,busy=false,pluginStore,pluginBusy=false,presets,aiBusy=false;
+const localAI=createEngine(makeOllamaAdapter());
+const nativeBin=name=>path.join(app.isPackaged?path.join(process.resourcesPath,'native'):path.join(__dirname,'../../build/native/bin'),name+(process.platform==='win32'?'.exe':''));
 const library=()=>path.join(app.getPath('userData'),'intelligence-v1.json');
 async function readLibrary(){try{const a=JSON.parse(await fs.readFile(library(),'utf8'));if(!Array.isArray(a))throw Error('Invalid library');return a;}catch(e){if(e.code==='ENOENT')return [];throw e;}}
 async function writeLibrary(a){const file=library(),tmp=file+'.'+randomUUID()+'.tmp';try{await fs.writeFile(tmp,JSON.stringify(a,null,2),{mode:0o600});await fs.rename(tmp,file);}finally{await fs.rm(tmp,{force:true});}}
@@ -20,6 +24,30 @@ function setup(){
  handle('preset:remove',id=>presets.remove(id));
  handle('proposal:parse',raw=>parseProposal(raw));
  handle('proposal:contract',()=>proposalContract());
+ handle('ai:generate',async(description)=>{
+  if(aiBusy)throw Error('AI generation already running');aiBusy=true;
+  try{return await localAI.generateProject(description);}finally{aiBusy=false;}
+ });
+ handle('audio:processFile',async(p)=>{
+  p=validate(p);if(busy)throw Error('Audio processing already running');busy=true;let dir;
+  try{
+   const selected=await dialog.showOpenDialog(window,{properties:['openFile'],filters:[{name:'PCM16 WAV audio',extensions:['wav']}]});
+   if(selected.canceled)return null;
+   const source=await fs.open(selected.filePaths[0],'r');let dry;
+   try{
+    const stat=await source.stat();if(!stat.isFile()||stat.size<44||stat.size>12*1024*1024)throw Error('WAV must be 12 MiB or less');
+    dry=Buffer.alloc(stat.size);let offset=0;
+    while(offset<dry.length){const r=await source.read(dry,offset,dry.length-offset,offset);if(!r.bytesRead)throw Error('File changed during read');offset+=r.bytesRead;}
+    const extra=Buffer.alloc(1);if((await source.read(extra,0,1,offset)).bytesRead)throw Error('File changed during read');
+   }finally{await source.close();}
+   dir=await fs.mkdtemp(path.join(os.tmpdir(),'chipdip-wav-'));const input=path.join(dir,'input.wav'),output=path.join(dir,'output.wav');
+   await fs.writeFile(input,dry,{mode:0o600,flag:'wx'});
+   let result;try{result=await exec(nativeBin('chipdip-wav-process'),[input,output,...p.modules.flatMap(m=>[m.kind,String(m.value)])],{timeout:30000,maxBuffer:65536,windowsHide:true});}catch{throw Error('WAV processing failed. Use PCM16 mono/stereo, 44.1/48/96 kHz, up to 30 seconds.');}
+   const metrics=JSON.parse(result.stdout);
+   const size=await fs.stat(output);if(size.size<44||size.size>12*1024*1024)throw Error('Invalid processed WAV');
+   return {metrics,dry:Uint8Array.from(dry),wet:Uint8Array.from(await fs.readFile(output))};
+  }finally{busy=false;if(dir)await fs.rm(dir,{recursive:true,force:true});}
+ });
  async function importPlugin(selected){
   if(pluginBusy)throw Error('Plugin inspection already running');pluginBusy=true;
   try{return await pluginStore.upsert(await inspectPlugin(selected));}finally{pluginBusy=false;}

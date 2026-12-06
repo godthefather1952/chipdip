@@ -21,4 +21,4 @@ async function main(){
   console.log(type+' live inference → validated DSP project → native WAV and -6 dB measured gain passed.');
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 }
-main().catch(e=>{console.error('AI smoke failed:',e.code||e.name);process.exitCode=1;});
+main().catch(e=>{console.error('AI smoke failed:',e.code||e.name,'phase:',e.phase||'unspecified','HTTP:',e.status||'n/a');process.exitCode=1;});
