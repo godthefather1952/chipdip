@@ -1,5 +1,6 @@
 #include "generated_project.hpp"
 #include "dsp.hpp"
+#include "standalone_audio.hpp"
 #include <iostream>
 #include <array>
 #include <cmath>
@@ -32,6 +33,8 @@ static int wav(const char* src,const char* dst){
 }
 
 int main(int argc,char** argv){
+ if(argc==2&&std::string_view(argv[1])=="--list-devices"){for(auto d:standalone::devices)std::cout<<d.id<<"\\n";return 0;}
+ if(argc==3&&std::string_view(argv[1])=="--loopback-test"){try{if(!standalone::loopback(argv[2]))return 1;std::cout<<"PASS null-loopback callback reference\\n";return 0;}catch(...){return 1;}}
  if(argc==3){try{return wav(argv[1],argv[2]);}catch(const std::exception& e){std::cerr<<e.what()<<"\\n";return 1;}}
  if(argc!=2||std::string(argv[1])!="--self-test"){std::cerr<<"Usage: standalone input.wav output.wav or --self-test\n";return 2;}
  try{
