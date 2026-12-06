@@ -2,7 +2,7 @@ name: CHIPDIP CLAP Windows editor interaction
 on:
   push:
     branches: [develop, 'track/**']
-    paths: ['native/export/**', '.github/workflows/clap-windows-editor.yml']
+    paths: ['native/export/**', 'packages/export-engine/**', '.github/workflows/clap-*-editor.yml']
   workflow_dispatch:
 permissions:
   contents: read
