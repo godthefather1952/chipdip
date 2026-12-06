@@ -15,6 +15,7 @@ test('AUv2 source wraps a validated VST3 layout with explicit unique AU codes',a
   assert.match(plist,/<string>ChDp<\/string>/);
   assert.match(plist,/<string>A001<\/string>/);
   assert.match(await fs.readFile(path.join(out,'CMakeLists.txt'),'utf8'),/include\("\$\{CMAKE_CURRENT_SOURCE_DIR\}\/auv2.cmake"\)/);
+  assert.match(await fs.readFile(path.join(out,'CMakeLists.txt'),'utf8'),/set\(XCODE_VERSION 14\)/);
   assert.match(await fs.readFile(path.join(out,'editor.uidesc'),'utf8'),/<vstgui-ui-description/);
   const manifest=JSON.parse(await fs.readFile(path.join(out,'manifest-auv2.json'),'utf8'));
   assert.equal(manifest.underlyingFormat,'vst3');

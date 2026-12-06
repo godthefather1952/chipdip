@@ -23,6 +23,7 @@ add_library(chipdip-generated-auv2 MODULE "${au_wrapper}/auwrapper.mm"
   "${au_wrapper}/aucocoaview.mm" "${au_wrapper}/NSDataIBStream.mm")
 set_target_properties(chipdip-generated-auv2 PROPERTIES BUNDLE TRUE BUNDLE_EXTENSION component
   PREFIX "" OUTPUT_NAME "chipdip-generated-auv2"
+  OBJCXX_STANDARD 23 OBJCXX_STANDARD_REQUIRED ON
   MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist")
 target_compile_features(chipdip-generated-auv2 PRIVATE cxx_std_23)
 target_compile_definitions(chipdip-generated-auv2 PRIVATE

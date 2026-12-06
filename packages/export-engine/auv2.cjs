@@ -24,14 +24,24 @@ async function exportAuv2(project,identity,manufacturer,subtype,out){
  try{
   await fs.copyFile(path.join(ROOT,'native/export/auv2/Bundle.cmake'),path.join(folder,'auv2.cmake'));
   await fs.writeFile(path.join(folder,'Info.plist'),infoPlist(p),{flag:'wx'});
-  await fs.appendFile(path.join(folder,'CMakeLists.txt'),'\ninclude("${CMAKE_CURRENT_SOURCE_DIR}/auv2.cmake")\n');
+  const cmakePath=path.join(folder,'CMakeLists.txt');
+  const cmake=await fs.readFile(cmakePath,'utf8');
+  const call='smtg_add_vst3plugin(chipdip-generated-vst3 plugin.cpp)';
+  if(!cmake.includes(call))throw Error('Pinned VST3 build template changed');
+  // This pinned SDK unconditionally runs an ad hoc codesign POST_BUILD step
+  // for Xcode >=15, even outside the Xcode generator. Disable that step for
+  // this unsigned Intel development fixture, then restore the real version.
+  await fs.writeFile(cmakePath,cmake.replace(call,
+   'set(CHIPDIP_REAL_XCODE_VERSION "${XCODE_VERSION}")\nset(XCODE_VERSION 14)\n'+call+
+   '\nset(XCODE_VERSION "${CHIPDIP_REAL_XCODE_VERSION}")')+
+   '\ninclude("${CMAKE_CURRENT_SOURCE_DIR}/auv2.cmake")\n');
   await fs.writeFile(path.join(folder,'manifest-auv2.json'),JSON.stringify({format:'auv2',schema:1,
    identity:p.identity,manufacturer:p.manufacturer,subtype:p.subtype,project:p.project,params:p.params,
    audioUnitSdkCommit:sdk,underlyingFormat:'vst3',limitations:['macOS development source only',
     'manufacturer/subtype codes require ownership checks before distribution','no installation or signing',
     'independent AU audio and DAW host acceptance pending']},null,2),{flag:'wx'});
   await fs.writeFile(path.join(folder,'README-AUv2.md'),
-   `# CHIPDIP AUv2 development source\nRequires the complete pinned VST3 SDK and Apple AudioUnitSDK at ${sdk}. Configure with -DCHIPDIP_VST3_SDK=/absolute/vst3sdk -DCHIPDIP_AUDIOUNIT_SDK=/absolute/AudioUnitSDK on macOS; build target chipdip-generated-auv2. This copies the generated VST3 into the local .component bundle. No installation, signing or notarization occurs. Include both SDK license notices in distribution and verify ownership of the explicit four-character AU codes before release. The bundle is unvalidated development output.\n`,{flag:'wx'});
+   `# CHIPDIP AUv2 development source\nRequires the complete pinned VST3 SDK and Apple AudioUnitSDK at ${sdk}. Configure with -DCHIPDIP_VST3_SDK=/absolute/vst3sdk -DCHIPDIP_AUDIOUNIT_SDK=/absolute/AudioUnitSDK on macOS Intel; build target chipdip-generated-auv2. This copies the generated VST3 into the local .component bundle. The pinned SDK's Xcode 15 ad hoc signing workaround is disabled for this unsigned build; do not use a signing-enabled generator. No installation or notarization occurs. Include both SDK license notices in distribution and verify ownership of the explicit four-character AU codes before release. The bundle is unvalidated development output.\n`,{flag:'wx'});
   return p;
  }catch(e){await fs.rm(folder,{recursive:true,force:true});throw e;}
 }
