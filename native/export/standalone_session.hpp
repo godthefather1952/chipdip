@@ -1,0 +1,87 @@
+#pragma once
+#include "standalone_device.hpp"
+#include <atomic>
+#include <memory>
+#include <string>
+#include <utility>
+namespace standalone {
+class Session {
+ struct State {
+  Callback dsp{48000};
+  std::array<std::atomic<float>,4> peaks{};
+  void process(const float* in,float* out,unsigned n) noexcept {
+   dsp.process(in,out,n);
+   float p[4]{};
+   for(unsigned i=0;i<n;++i)for(unsigned c=0;c<2;++c){
+    if(in&&std::isfinite(in[2*i+c]))p[c]=std::max(p[c],std::abs(in[2*i+c]));
+    p[2+c]=std::max(p[2+c],std::abs(out[2*i+c]));
+   }
+   for(unsigned i=0;i<4;++i)peaks[i].store(p[i],std::memory_order_relaxed);
+  }
+ };
+ static_assert(std::atomic<float>::is_always_lock_free);
+ ma_context context{};ma_device device{};
+ bool contextReady=false,deviceReady=false,active=false,synthetic=false;
+ std::unique_ptr<State> state;
+ struct Entry{ma_device_id id;std::string name;};
+ std::vector<Entry> inputs,outputs;
+ static void callback(ma_device* d,void* out,const void* in,ma_uint32 n){
+  static_cast<State*>(d->pUserData)->process(static_cast<const float*>(in),static_cast<float*>(out),n);
+ }
+public:
+ Session()=default;
+ Session(const Session&)=delete;Session& operator=(const Session&)=delete;
+ ~Session(){stop();if(contextReady)ma_context_uninit(&context);}
+ bool enumerate(){
+  if(active)return false;
+  inputs.clear();outputs.clear();
+  if(!contextReady){if(ma_context_init(nullptr,0,nullptr,&context)!=MA_SUCCESS)return false;contextReady=true;}
+  ma_device_info *p=nullptr,*c=nullptr;ma_uint32 np=0,nc=0;
+  if(ma_context_get_devices(&context,&p,&np,&c,&nc)!=MA_SUCCESS)return false;
+  for(unsigned i=0;i<nc;++i)inputs.push_back({c[i].id,c[i].name});
+  for(unsigned i=0;i<np;++i)outputs.push_back({p[i].id,p[i].name});
+  return true;
+ }
+ std::vector<std::string> names(bool capture)const{
+  std::vector<std::string> result{"null-loopback"};
+  for(const auto& e:capture?inputs:outputs)result.push_back(e.name);
+  return result;
+ }
+ bool start(unsigned input,unsigned output){
+  if(active||input>inputs.size()||output>outputs.size()||((input==0)!=(output==0)))return false;
+  state=std::make_unique<State>();synthetic=input==0;
+  if(synthetic){active=true;return true;}
+  if(!contextReady){state.reset();return false;}
+  auto cfg=ma_device_config_init(ma_device_type_duplex);
+  cfg.capture.pDeviceID=&inputs[input-1].id;cfg.playback.pDeviceID=&outputs[output-1].id;
+  cfg.capture.format=cfg.playback.format=ma_format_f32;
+  cfg.capture.channels=cfg.playback.channels=2;cfg.sampleRate=48000;
+  cfg.dataCallback=callback;cfg.pUserData=state.get();
+  if(ma_device_init(&context,&cfg,&device)!=MA_SUCCESS){state.reset();return false;}
+  deviceReady=true;
+  if(ma_device_start(&device)!=MA_SUCCESS){stop();return false;}
+  active=true;return true;
+ }
+ void stop() noexcept{
+  if(deviceReady){ma_device_uninit(&device);deviceReady=false;}
+  active=false;synthetic=false;state.reset();
+ }
+ bool running()const noexcept{return active;}
+ bool tick(const float* in,float* out,unsigned n) noexcept{
+  if(!active||!synthetic||!out)return false;
+  state->process(in,out,n);return true;
+ }
+ std::array<float,4> meters()const noexcept{
+  std::array<float,4> p{};if(state)for(unsigned i=0;i<4;++i)p[i]=state->peaks[i].load(std::memory_order_relaxed);return p;
+ }
+};
+inline bool sessionTest(){
+ Session s;std::array<float,512> in{},out{};
+ if(s.names(true).at(0)!="null-loopback"||s.start(0,1)||!s.start(0,0)||s.start(0,0))return false;
+ for(unsigned i=0;i<256;++i){in[2*i]=.1f;in[2*i+1]=-.2f;}
+ for(int i=0;i<20;++i)if(!s.tick(in.data(),out.data(),256))return false;
+ auto m=s.meters();if(std::abs(m[0]-.1f)>1e-6||std::abs(m[1]-.2f)>1e-6||std::abs(m[2]-.1f*chipdip::linear(-6))>1e-5||std::abs(m[3]-.2f*chipdip::linear(-6))>1e-5)return false;
+ s.stop();if(s.running()||s.tick(in.data(),out.data(),256)||s.meters()!=std::array<float,4>{})return false;
+ if(!s.start(0,0))return false;s.stop();return true;
+}
+}

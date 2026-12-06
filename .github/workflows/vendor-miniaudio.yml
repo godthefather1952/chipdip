@@ -1,0 +1,20 @@
+name: Verify vendored miniaudio
+on:
+  push:
+    branches: ['track/standalone-device-io']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare SHA-256 against official release source
+        run: |
+          curl --fail --silent --show-error --location https://raw.githubusercontent.com/mackron/miniaudio/f40cf03f80cdb7e741d43e53b7e706e8c1394bcf/miniaudio.h -o "$RUNNER_TEMP/miniaudio.h"
+          test "$(git hash-object "$RUNNER_TEMP/miniaudio.h")" = 1e4e2c655cd43257d50593f0e3aac086d34ae9cf
+          sha256sum "$RUNNER_TEMP/miniaudio.h" native/vendor/miniaudio/miniaudio.h
+          cmp "$RUNNER_TEMP/miniaudio.h" native/vendor/miniaudio/miniaudio.h

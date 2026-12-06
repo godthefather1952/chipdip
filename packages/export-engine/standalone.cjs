@@ -1,0 +1,16 @@
+'use strict';
+const fs=require('node:fs/promises'),path=require('node:path');
+const {plan,header}=require('./clap.cjs');
+async function exportSource(project,identity,out){
+ const p=plan(project,identity),root=path.resolve(__dirname,'../..'),folder=path.resolve(out);
+ await fs.mkdir(folder,{recursive:false,mode:0o700});
+ try{
+ for(const [src,dest] of [['native/export/standalone_main.cpp','main.cpp'],['native/src/dsp.hpp','dsp.hpp'],['native/export/standalone_audio.hpp','standalone_audio.hpp'],['native/export/standalone_device.hpp','standalone_device.hpp'],['native/export/standalone_session.hpp','standalone_session.hpp'],['native/vendor/miniaudio/miniaudio.h','miniaudio.h']])await fs.copyFile(path.join(root,src),path.join(folder,dest),require('node:fs').constants.COPYFILE_EXCL);
+ await fs.writeFile(path.join(folder,'generated_project.hpp'),header(p),{flag:'wx'});
+ await fs.writeFile(path.join(folder,'CMakeLists.txt'),'cmake_minimum_required(VERSION 3.20)\nproject(chipdip_standalone LANGUAGES C CXX)\nadd_executable(chipdip-standalone main.cpp)\ntarget_compile_features(chipdip-standalone PRIVATE cxx_std_20)\noption(CHIPDIP_PHYSICAL_AUDIO "Enable miniaudio device backend" ON)\nif(CHIPDIP_PHYSICAL_AUDIO)\n target_sources(chipdip-standalone PRIVATE miniaudio_impl.c)\n target_compile_definitions(chipdip-standalone PRIVATE CHIPDIP_PHYSICAL_AUDIO=1)\n if(UNIX)\n  find_package(Threads REQUIRED)\n  target_link_libraries(chipdip-standalone PRIVATE Threads::Threads ${CMAKE_DL_LIBS} m)\n endif()\n if(APPLE)\n  target_link_libraries(chipdip-standalone PRIVATE "-framework CoreAudio" "-framework AudioToolbox" "-framework CoreFoundation")\n endif()\nendif()\n',{flag:'wx'});
+ await fs.writeFile(path.join(folder,'miniaudio_impl.c'),'#define MINIAUDIO_IMPLEMENTATION\n#include "miniaudio.h"\n',{flag:'wx'});
+ await fs.writeFile(path.join(folder,'manifest.json'),JSON.stringify({format:'standalone',schema:1,...p,limitations:['offline WAV, synthetic loopback and experimental physical duplex; hardware acceptance and GUI pending']},null,2),{flag:'wx'});
+ return p;
+ }catch(e){await fs.rm(folder,{recursive:true,force:true});throw e;}
+}
+module.exports={exportSource};
