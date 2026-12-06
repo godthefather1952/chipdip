@@ -6,7 +6,36 @@ on:
 permissions:
   contents: read
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: scope
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch || "$GITHUB_REF_NAME" == develop || "$GITHUB_REF_NAME" == *-integration ]]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif [[ ! "$BEFORE" =~ ^[0-9a-f]{40}$ ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif ! git diff --name-only "$BEFORE" "$AFTER" > "$RUNNER_TEMP/native-changes"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif grep -Eq '^(packages/build-engine/(native-formats|audio-unit-sdk|vst3-sdk|vst3|toolchain|supervisor)\.cjs$|packages/(export-engine|project-engine)/|tests/native-formats-compilation\.cjs$|native/(export|src|vendor/miniaudio)/|\.github/workflows/native-formats-compilation\.yml$)' "$RUNNER_TEMP/native-changes"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
   standalone:
+    if: ${{ needs.scope.outputs.run == 'true' }}
+    needs: scope
+
     strategy:
       fail-fast: false
       matrix:
@@ -34,6 +63,8 @@ jobs:
           if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a "$binary" --gui-test; else "$binary" --gui-test; fi
           python native/tests/standalone_wav.py "$binary"
   auv2:
+    if: ${{ needs.scope.outputs.run == 'true' }}
+    needs: scope
     strategy:
       fail-fast: false
       matrix:
