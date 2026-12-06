@@ -11,6 +11,12 @@
 #include <cstdio>
 #include <cstring>
 #include <new>
+#ifdef _WIN32
+#define NOMINMAX
+#include <windows.h>
+#include <windowsx.h>
+#include "generated_layout.hpp"
+#endif
 #ifdef CHIPDIP_X11_GUI
 #include <X11/Xlib.h>
 #include "generated_layout.hpp"
@@ -31,6 +37,10 @@ struct Instance{
 #ifdef CHIPDIP_X11_GUI
  Display* display=nullptr; Window window=0; GC gc=nullptr;
  clap_id timer=CLAP_INVALID_ID;
+ chipdip::ui::Surface surface{generated::canvas};
+#endif
+#ifdef _WIN32
+ HWND hwnd=nullptr; bool guiCreated=false;
  chipdip::ui::Surface surface{generated::canvas};
 #endif
  bool active=false,processing=false;
@@ -104,11 +114,11 @@ bool CLAP_ABI load(const clap_plugin_t* p,const clap_istream_t* stream){
 }
 const clap_plugin_state_t state={save,load};
 bool CLAP_ABI init(const clap_plugin_t*){return true;}
- #ifdef CHIPDIP_X11_GUI
+ #if defined(CHIPDIP_X11_GUI) || defined(_WIN32)
 void CLAP_ABI guiDestroy(const clap_plugin_t* p);
 #endif
 void CLAP_ABI destroy(const clap_plugin_t* p){
-#ifdef CHIPDIP_X11_GUI
+#if defined(CHIPDIP_X11_GUI) || defined(_WIN32)
  guiDestroy(p);
 #endif
  delete &s(p);}
@@ -146,7 +156,7 @@ clap_process_status CLAP_ABI process(const clap_plugin_t* p,const clap_process_t
  out.constant_mask=0;return ok?CLAP_PROCESS_CONTINUE:CLAP_PROCESS_ERROR;
 }
 
-#ifdef CHIPDIP_X11_GUI
+#if defined(CHIPDIP_X11_GUI) || defined(_WIN32)
 using namespace chipdip::ui;
 const Control* control(clap_id id){for(const auto& q:generated::canvas.controls)if(q.id==id)return &q;return nullptr;}
 void requestEdit(Instance& x){auto* h=static_cast<const clap_host_params_t*>(x.host->get_extension(x.host,CLAP_EXT_PARAMS));if(h&&h->request_flush)h->request_flush(x.host);}
@@ -157,6 +167,8 @@ struct Adapter{
  void perform(clap_id id,double v){auto* q=control(id);if(q&&x.edits.value(id,physical(*q,v)))requestEdit(x);}
  void end(clap_id id){if(x.edits.end(id))requestEdit(x);}
 };
+#endif
+#ifdef CHIPDIP_X11_GUI
 void paint(Instance& x){
  if(!x.window)return;auto* d=x.display;auto w=x.window;auto g=x.gc;Adapter a{x};
  XSetForeground(d,g,generated::canvas.background);XFillRectangle(d,w,g,0,0,generated::canvas.width,generated::canvas.height);
@@ -209,9 +221,48 @@ const clap_plugin_gui_t gui={guiSupported,preferred,guiCreate,guiDestroy,
  guiParent,[](const clap_plugin_t*,const clap_window_t*)->bool{return false;},
  [](const clap_plugin_t*,const char*){},guiShow,guiHide};
 #endif
+
+#ifdef _WIN32
+COLORREF rgb(unsigned v){return RGB((v>>16)&255,(v>>8)&255,v&255);}
+LRESULT CALLBACK editorProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
+ if(msg==WM_NCCREATE){auto* cs=reinterpret_cast<CREATESTRUCTW*>(lp);SetWindowLongPtrW(w,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(cs->lpCreateParams));}
+ auto* x=reinterpret_cast<Instance*>(GetWindowLongPtrW(w,GWLP_USERDATA));if(!x)return DefWindowProcW(w,msg,wp,lp);Adapter a{*x};
+ switch(msg){
+ case WM_PAINT:{PAINTSTRUCT ps;auto dc=BeginPaint(w,&ps);RECT rc;GetClientRect(w,&rc);auto bg=CreateSolidBrush(rgb(generated::canvas.background));FillRect(dc,&rc,bg);DeleteObject(bg);
+ auto pen=CreatePen(PS_SOLID,2,rgb(generated::canvas.accent));auto old=SelectObject(dc,pen);auto brush=SelectObject(dc,GetStockObject(NULL_BRUSH));SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(255,255,255));
+ for(const auto& q:generated::canvas.controls){double v=a.read(q.id);if(q.kind==Kind::knob){Ellipse(dc,q.x+24,q.y+12,q.x+72,q.y+60);auto l=knobIndicator(q,v);MoveToEx(dc,int(l.start.x),int(l.start.y),nullptr);LineTo(dc,int(l.end.x),int(l.end.y));}else{MoveToEx(dc,q.x+48,q.y+12,nullptr);LineTo(dc,q.x+48,q.y+55);int y=int(sliderThumbY(q,v));Rectangle(dc,q.x+38,y-3,q.x+58,y+3);}TextOutA(dc,q.x+4,q.y+65,q.label.data(),int(q.label.size()));}
+ SelectObject(dc,brush);SelectObject(dc,old);DeleteObject(pen);EndPaint(w,&ps);return 0;}
+ case WM_LBUTTONDOWN:SetCapture(w);x->surface.down(a,{double(GET_X_LPARAM(lp)),double(GET_Y_LPARAM(lp))});return 0;
+ case WM_MOUSEMOVE:if(wp&MK_LBUTTON)x->surface.move(a,{double(GET_X_LPARAM(lp)),double(GET_Y_LPARAM(lp))});return 0;
+ case WM_LBUTTONUP:x->surface.up(a);if(GetCapture()==w)ReleaseCapture();return 0;
+ case WM_CAPTURECHANGED:case WM_CANCELMODE:x->surface.cancel(a);return 0;
+ case WM_TIMER:InvalidateRect(w,nullptr,FALSE);return 0;
+ case WM_NCDESTROY:KillTimer(w,1);x->surface.cancel(a);x->hwnd=nullptr;SetWindowLongPtrW(w,GWLP_USERDATA,0);break;
+ }return DefWindowProcW(w,msg,wp,lp);
+}
+bool CLAP_ABI guiSupported(const clap_plugin_t*,const char* api,bool floating){return generated::canvas.enabled&&!floating&&api&&!std::strcmp(api,CLAP_WINDOW_API_WIN32);}
+bool CLAP_ABI preferred(const clap_plugin_t* p,const char** api,bool* floating){if(!api||!floating||!guiSupported(p,CLAP_WINDOW_API_WIN32,false))return false;*api=CLAP_WINDOW_API_WIN32;*floating=false;return true;}
+bool CLAP_ABI guiCreate(const clap_plugin_t* p,const char* api,bool floating){auto& x=s(p);if(x.guiCreated||!guiSupported(p,api,floating)||!x.host->get_extension)return false;auto* h=static_cast<const clap_host_params_t*>(x.host->get_extension(x.host,CLAP_EXT_PARAMS));if(!h||!h->request_flush)return false;x.guiCreated=true;return true;}
+void CLAP_ABI guiDestroy(const clap_plugin_t* p){auto& x=s(p);if(x.hwnd)DestroyWindow(x.hwnd);x.guiCreated=false;}
+bool CLAP_ABI guiSize(const clap_plugin_t*,uint32_t* w,uint32_t* h){if(!w||!h||!generated::canvas.enabled)return false;*w=generated::canvas.width;*h=generated::canvas.height;return true;}
+bool CLAP_ABI guiParent(const clap_plugin_t* p,const clap_window_t* parent){auto& x=s(p);if(!x.guiCreated||x.hwnd||!parent||!parent->api||std::strcmp(parent->api,CLAP_WINDOW_API_WIN32)||!IsWindow(static_cast<HWND>(parent->win32)))return false;
+ HMODULE module=nullptr;if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,reinterpret_cast<LPCWSTR>(&editorProc),&module))return false;
+ WNDCLASSW wc{};wc.lpfnWndProc=editorProc;wc.hInstance=module;wc.lpszClassName=L"CHIPDIP_CLAP_EDITOR";wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);if(!RegisterClassW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return false;
+ x.hwnd=CreateWindowExW(0,wc.lpszClassName,L"",WS_CHILD,0,0,generated::canvas.width,generated::canvas.height,static_cast<HWND>(parent->win32),nullptr,module,&x);if(!x.hwnd)return false;if(!SetTimer(x.hwnd,1,16,nullptr)){DestroyWindow(x.hwnd);return false;}return true;}
+bool CLAP_ABI guiShow(const clap_plugin_t* p){auto& x=s(p);if(!x.hwnd)return false;ShowWindow(x.hwnd,SW_SHOW);UpdateWindow(x.hwnd);return true;}
+bool CLAP_ABI guiHide(const clap_plugin_t* p){auto& x=s(p);if(!x.hwnd)return false;Adapter a{x};x.surface.cancel(a);if(GetCapture()==x.hwnd)ReleaseCapture();ShowWindow(x.hwnd,SW_HIDE);return true;}
+const clap_plugin_gui_t gui={guiSupported,preferred,guiCreate,guiDestroy,
+ [](const clap_plugin_t*,double scale)->bool{return scale==1.;},guiSize,
+ [](const clap_plugin_t*)->bool{return false;},[](const clap_plugin_t*,clap_gui_resize_hints_t*)->bool{return false;},
+ [](const clap_plugin_t*,uint32_t*,uint32_t*)->bool{return false;},
+ [](const clap_plugin_t*,uint32_t w,uint32_t h)->bool{return w==uint32_t(generated::canvas.width)&&h==uint32_t(generated::canvas.height);},
+ guiParent,[](const clap_plugin_t*,const clap_window_t*)->bool{return false;},[](const clap_plugin_t*,const char*){},guiShow,guiHide};
+#endif
 const void* CLAP_ABI extension(const clap_plugin_t*,const char* id){if(!id)return nullptr;
-#ifdef CHIPDIP_X11_GUI
+#if defined(CHIPDIP_X11_GUI) || defined(_WIN32)
  if(generated::canvas.enabled&&!std::strcmp(id,CLAP_EXT_GUI))return &gui;
+#endif
+#ifdef CHIPDIP_X11_GUI
  if(generated::canvas.enabled&&!std::strcmp(id,CLAP_EXT_TIMER_SUPPORT))return &timerSupport;
 #endif
  if(!std::strcmp(id,CLAP_EXT_AUDIO_PORTS))return &ports;if(!std::strcmp(id,CLAP_EXT_PARAMS))return &params;if(!std::strcmp(id,CLAP_EXT_STATE))return &state;return nullptr;}
