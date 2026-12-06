@@ -2,6 +2,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
 const {plan,exportSource}=require('../packages/export-engine/clap.cjs'),{vstPlan,exportVst3}=require('../packages/export-engine/vst3.cjs');
 const {layoutPlan,layoutHeader}=require('../packages/export-engine/layout.cjs');
+const {editorXml}=require('../packages/export-engine/vstgui.cjs');
 const project=require('../native/export/layout.json'),identity='com.chipdip.export.layout';
 test('layout keeps designer geometry and maps by module ID to format-specific parameter IDs',()=>{
  for(const make of [plan,vstPlan]){
@@ -27,4 +28,22 @@ test('both standalone source exports include layout and reusable interaction mod
    assert.match(await fs.readFile(path.join(out,'ui_model.hpp'),'utf8'),/class Surface/);
   }
  }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
+test('VST3 editor resource binds stable parameter IDs, draws validated controls and escapes labels',async()=>{
+ const p=vstPlan(project,identity),q=layoutPlan(p),xml=editorXml(p);
+ assert.match(xml,/<template[^>]*size="720, 400"/);
+ assert.match(xml,/rgba="#202024ff"/);assert.match(xml,/rgba="#dcef48ff"/);
+ assert.match(xml,new RegExp(`<control-tag name="p${q.controls[0].paramId}" tag="${q.controls[0].paramId}"`));
+ assert.match(xml,new RegExp(`<control-tag name="p${q.controls[1].paramId}" tag="${q.controls[1].paramId}"`));
+ assert.match(xml,/class="CKnob"/);assert.match(xml,/class="CSlider"/);
+ assert.equal(editorXml(vstPlan(require('../native/export/project.json'),identity)),null);
+ const temp=await fs.mkdtemp(path.join(os.tmpdir(),'chipdip-vstgui-'));
+ try{
+  await exportVst3(project,identity,path.join(temp,'with-layout'));
+  assert.equal(await fs.readFile(path.join(temp,'with-layout','editor.uidesc'),'utf8'),xml);
+  await exportVst3(require('../native/export/project.json'),identity,path.join(temp,'legacy'));
+  await assert.rejects(fs.stat(path.join(temp,'legacy','editor.uidesc')),{code:'ENOENT'});
+ }finally{await fs.rm(temp,{recursive:true,force:true});}
+ const copy=structuredClone(project);copy.layout.controls[0].label='A & <B> "quoted"';
+ assert.match(editorXml(vstPlan(copy,identity)),/A &amp; &lt;B&gt; &quot;quoted&quot;/);
 });

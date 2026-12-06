@@ -1,5 +1,6 @@
-// Fixed headless VST3 shared DSP adapter. No generated executable code.
+// Fixed VST3 shared DSP adapter. Optional VSTGUI editor uses validated data only.
 #include "generated_project.hpp"
+#include "generated_layout.hpp"
 #include "dsp.hpp"
 #include "public.sdk/source/vst/vstaudioeffect.h"
 #include "public.sdk/source/vst/vsteditcontroller.h"
@@ -8,6 +9,9 @@
 #include "pluginterfaces/base/ibstream.h"
 #include "pluginterfaces/base/ustring.h"
 #include "pluginterfaces/vst/ivstparameterchanges.h"
+#if defined(CHIPDIP_HAS_EDITOR)
+#include "vstgui/plugin-bindings/vst3editor.h"
+#endif
 #include <array>
 #include <atomic>
 #include <bit>
@@ -123,6 +127,13 @@ public:
 class Controller final:public EditController{
 public:
  static FUnknown* createInstance(void*){return static_cast<IEditController*>(new Controller);}
+#if defined(CHIPDIP_HAS_EDITOR)
+ IPlugView* PLUGIN_API createView(FIDString name)override{
+  if(name&&std::strcmp(name,ViewType::kEditor)==0&&generated::canvas.enabled)
+   return new VSTGUI::VST3Editor(this,"view","editor.uidesc");
+  return nullptr;
+ }
+#endif
  tresult PLUGIN_API initialize(FUnknown* ctx)override{
   auto r=EditController::initialize(ctx);if(r!=kResultOk)return r;
   for(const auto& q:generated::params){String128 title{},unit{};UString(title,128).fromAscii(q.name);UString(unit,128).fromAscii(q.unit);parameters.addParameter(new RangeParameter(title,q.id,unit,q.min,q.max,q.initial));}
