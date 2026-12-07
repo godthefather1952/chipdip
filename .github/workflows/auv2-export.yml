@@ -23,7 +23,7 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
-        run: node scripts/ci-scope.cjs 'native/export/auv2/**' 'packages/export-engine/auv2.cjs' 'tests/auv2-export.test.cjs' '.github/workflows/auv2-export.yml'
+        run: node scripts/ci-scope.cjs 'native/export/**' 'native/src/**' 'native/tests/**' 'packages/export-engine/**' 'packages/project-engine/**' 'tests/auv2-export.test.cjs' 'tests/bc09-*' '.github/workflows/auv2-export.yml'
   auv2-native:
     needs: scope
     if: ${{ needs.scope.outputs.run == 'true' }}

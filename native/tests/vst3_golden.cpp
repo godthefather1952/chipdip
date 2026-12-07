@@ -10,6 +10,7 @@
 #include "public.sdk/source/vst/hosting/parameterchanges.h"
 #include "public.sdk/source/common/memorystream.h"
 #include "eq_golden.hpp"
+#include "batch1_vectors.hpp"
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -84,11 +85,25 @@ void eqTest(IComponent* component,IEditController* controller,IAudioProcessor* p
  if(migrate)eqtest::write(dir/"vst-eq.state",bytes);else check(bytes==eqtest::read(dir/"vst-eq.state"),"EQ fresh instance roundtrip");
  std::cout<<"PASS VST3 EQ "<<mode<<" independent response and state\n";
 }
+void batchTest(IComponent* component,IEditController* controller,IAudioProcessor* processor,const batch1::Fixture& f){
+ check(controller->getParameterCount()==static_cast<int32>(f.params.size()+1),"batch parameter count");
+ for(size_t i=0;i<f.params.size();++i){ParameterInfo info{};ok(controller->getParameterInfo(i,info),"batch info");const auto& q=f.params[i];check(info.id==q.id&&std::abs(controller->normalizedParamToPlain(q.id,0)-q.min)<1e-9&&std::abs(controller->normalizedParamToPlain(q.id,1)-q.max)<1e-9,"batch metadata");}
+ for(const auto& row:f.rows){
+  ParameterChanges edits(f.params.size());for(const auto& q:f.params)point(edits,q.id,0,(row.plain(q.key)-q.min)/(q.max-q.min));ProcessData edit{};edit.inputParameterChanges=&edits;ok(processor->process(edit),"batch untimed edit");
+  SpeakerArrangement arrangement=SpeakerArr::kStereo;ok(processor->setBusArrangements(&arrangement,1,&arrangement,1),"batch arrangement");ProcessSetup setup{};setup.processMode=kRealtime;setup.symbolicSampleSize=kSample64;setup.maxSamplesPerBlock=257;setup.sampleRate=row.rate;
+  ok(processor->setupProcessing(setup),"batch setup");ok(component->activateBus(kAudio,kInput,0,true),"batch input");ok(component->activateBus(kAudio,kOutput,0,true),"batch output");ok(component->setActive(true),"batch active");ok(processor->setProcessing(true),"batch start");
+  std::array<double,257> l{},r{},ol{},orr{};double* ip[]={l.data(),r.data()},*op[]={ol.data(),orr.data()};AudioBusBuffers in{},out{};in.numChannels=out.numChannels=2;in.channelBuffers64=ip;out.channelBuffers64=op;ProcessData d{};d.processMode=kRealtime;d.symbolicSampleSize=kSample64;d.numInputs=d.numOutputs=1;d.inputs=&in;d.outputs=&out;
+  for(size_t at=0;at<row.frames();){const auto n=std::min<size_t>(at%2?113:257,row.frames()-at);d.numSamples=n;
+   for(size_t i=0;i<n;++i){l[i]=row.sample(at+i,0);r[i]=row.sample(at+i,1);}ok(processor->process(d),"batch process");
+   for(size_t i=0;i<n;++i){row.verify(at+i,0,ol[i],2e-7);row.verify(at+i,1,orr[i],2e-7);}at+=n;
+  }ok(processor->setProcessing(false),"batch stop");ok(component->setActive(false),"batch deactivate");
+ }f.passed();
+}
 }
 int main(int argc,char** argv){try{
- const bool eqMode=argc==9&&std::string(argv[2])=="--eq";const bool stateMode=argc==6&&(std::string(argv[2])=="save-v1"||std::string(argv[2])=="migrate"||std::string(argv[2])=="roundtrip");
- check(eqMode||stateMode||(argc>=6&&(argc-2)%4==0),"usage: bundle kind initial min max ... or mode dir value-id mix-id");
- std::vector<Config> cfg;if(!stateMode&&!eqMode)for(int i=2;i<argc;i+=4)cfg.push_back({argv[i],std::stod(argv[i+1]),std::stod(argv[i+2]),std::stod(argv[i+3])});
+ const bool batchMode=argc==4&&std::string(argv[2])=="--batch";const bool eqMode=argc==9&&std::string(argv[2])=="--eq";const bool stateMode=argc==6&&(std::string(argv[2])=="save-v1"||std::string(argv[2])=="migrate"||std::string(argv[2])=="roundtrip");
+ check(batchMode||eqMode||stateMode||(argc>=6&&(argc-2)%4==0),"usage: bundle kind initial min max ... or mode dir value-id mix-id");
+ std::vector<Config> cfg;if(!stateMode&&!eqMode&&!batchMode)for(int i=2;i<argc;i+=4)cfg.push_back({argv[i],std::stod(argv[i+1]),std::stod(argv[i+2]),std::stod(argv[i+3])});
  auto host=owned(new HostApplication);std::string error;
  auto module=VST3::Hosting::Module::create(argv[1],error);if(!module)throw std::runtime_error("module load: "+error);
  const auto& factory=module->getFactory();factory.setHostContext(host.get());
@@ -99,7 +114,8 @@ int main(int argc,char** argv){try{
  }
  check(component&&controller,"missing component or controller");ok(component->initialize(host.get()),"initialize");ok(controller->initialize(host.get()),"controller initialize");
  FUnknownPtr<IAudioProcessor> processor(component.get());check(processor!=nullptr,"audio processor");
- if(eqMode){eqTest(component.get(),controller.get(),processor.get(),argv[3],std::filesystem::u8path(argv[4]),eqtest::parseIds(argv+5));}
+ if(batchMode){batchTest(component.get(),controller.get(),processor.get(),batch1::Fixture(std::filesystem::u8path(argv[3])));}
+ else if(eqMode){eqTest(component.get(),controller.get(),processor.get(),argv[3],std::filesystem::u8path(argv[4]),eqtest::parseIds(argv+5));}
  else if(stateMode){stateTest(component.get(),controller.get(),processor.get(),argv[2],std::filesystem::u8path(argv[3]),static_cast<ParamID>(std::stoul(argv[4])),static_cast<ParamID>(std::stoul(argv[5])));}
  else{
  check(controller->getParameterCount()==static_cast<int32>(cfg.size()+1),"parameter count");
@@ -134,5 +150,5 @@ int main(int argc,char** argv){try{
  }
  ok(controller->terminate(),"controller terminate");ok(component->terminate(),"component terminate");
  std::cout<<"PASS bit-identical exported VST3 (including 352.8/384 kHz, mono/stereo, uneven blocks)\n";return 0;
- }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
+ }catch(const batch1::Mismatch&){return 42;}catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
 }

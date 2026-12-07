@@ -6,6 +6,7 @@
 #include "../../tests/fixtures/bc09/legacy/dsp.hpp"
 #undef chipdip
 #include "eq_golden.hpp"
+#include "batch1_vectors.hpp"
 #include <array>
 #include <bit>
 #include <cmath>
@@ -95,10 +96,24 @@ void eqTest(const clap_plugin_t* p,const clap_plugin_params_t* params,const std:
  if(migrate)eqtest::write(dir/"clap-eq.state",bytes);else req(bytes==eqtest::read(dir/"clap-eq.state"),"EQ fresh instance roundtrip");
  std::cout<<"PASS CLAP EQ "<<mode<<" independent response and state\n";
 }
+void batchTest(const clap_plugin_t* p,const clap_plugin_params_t* params,const batch1::Fixture& f){
+ req(params&&params->count(p)==f.params.size(),"batch parameter count");
+ for(size_t i=0;i<f.params.size();++i){clap_param_info_t info{};const auto& q=f.params[i];req(params->get_info(p,i,&info)&&info.id==q.id&&info.min_value==q.min&&info.max_value==q.max,"batch metadata");}
+ for(const auto& row:f.rows){
+  for(const auto& q:f.params){Input edit(q.id,row.plain(q.key),0);params->flush(p,&edit.api,nullptr);double v=0;req(params->get_value(p,q.id,&v)&&v==row.plain(q.key),"batch edit");}
+  req(p->activate(p,row.rate,1,257)&&p->start_processing(p),"batch activate");p->reset(p);
+  std::array<double,257> l{},r{},ol{},orr{};double* ip[]={l.data(),r.data()},*op[]={ol.data(),orr.data()};clap_audio_buffer_t in{},out{};in.data64=ip;out.data64=op;in.channel_count=out.channel_count=2;
+  clap_process_t d{};d.audio_inputs=&in;d.audio_outputs=&out;d.audio_inputs_count=d.audio_outputs_count=1;
+  for(size_t at=0;at<row.frames();){const auto n=std::min<size_t>(at%2?113:257,row.frames()-at);d.frames_count=n;d.steady_time=at;
+   for(size_t i=0;i<n;++i){l[i]=row.sample(at+i,0);r[i]=row.sample(at+i,1);}req(p->process(p,&d)==CLAP_PROCESS_CONTINUE,"batch process");
+   for(size_t i=0;i<n;++i){row.verify(at+i,0,ol[i],2e-7);row.verify(at+i,1,orr[i],2e-7);}at+=n;
+  }p->stop_processing(p);p->deactivate(p);
+ }f.passed();
+}
 }
 int main(int argc,char** argv){try{
- const bool eqMode=argc==10&&std::string(argv[3])=="--eq";const bool stateMode=argc==8&&std::string(argv[3])=="--state";
- req(eqMode||stateMode||(argc>=5&&(argc-3)%2==0),"usage: host binary identity kind value ... or --state mode dir value-id mix-id");
+ const bool batchMode=argc==5&&std::string(argv[3])=="--batch";const bool eqMode=argc==10&&std::string(argv[3])=="--eq";const bool stateMode=argc==8&&std::string(argv[3])=="--state";
+ req(batchMode||eqMode||stateMode||(argc>=5&&(argc-3)%2==0),"usage: host binary identity kind value ... or --state mode dir value-id mix-id");
  const auto path=std::filesystem::u8path(argv[1]);
 #if defined(_WIN32)
  auto lib=LoadLibraryW(path.c_str());req(lib!=nullptr,"load");auto* entry=reinterpret_cast<const clap_plugin_entry_t*>(GetProcAddress(lib,"clap_entry"));
@@ -111,7 +126,8 @@ int main(int argc,char** argv){try{
  clap_host_t host{CLAP_VERSION,nullptr,"BC09 golden","CHIPDIP","","0.1",ext,request,request,request};
  auto* p=factory->create_plugin(factory,&host,desc->id);req(p&&p->init(p),"init");
  auto* params=static_cast<const clap_plugin_params_t*>(p->get_extension(p,CLAP_EXT_PARAMS));
- if(eqMode){eqTest(p,params,argv[4],std::filesystem::u8path(argv[5]),eqtest::parseIds(argv+6));}
+ if(batchMode){batchTest(p,params,batch1::Fixture(std::filesystem::u8path(argv[4])));}
+ else if(eqMode){eqTest(p,params,argv[4],std::filesystem::u8path(argv[5]),eqtest::parseIds(argv+6));}
  else if(stateMode){stateTest(p,params,argv[4],std::filesystem::u8path(argv[5]),static_cast<clap_id>(std::stoul(argv[6])),static_cast<clap_id>(std::stoul(argv[7])));}
  else{
  req(params&&params->count(p)==static_cast<unsigned>((argc-3)/2),"parameter count");
@@ -145,5 +161,5 @@ int main(int argc,char** argv){try{
  dlclose(lib);
 #endif
  std::cout<<"PASS bit-identical exported CLAP "<<argv[2]<<" (3 rates, stereo, uneven blocks)\n";return 0;
- }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
+ }catch(const batch1::Mismatch&){return 42;}catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
 }

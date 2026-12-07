@@ -59,6 +59,8 @@ jobs:
         run: node tests/bc09-standalone-state.cjs
       - name: Native standalone EQ state migration and independent audio
         run: node tests/bc09-standalone-eq.cjs
+      - name: All nine new standalone modules and exported audio defects
+        run: node tests/bc09-standalone-batch1.cjs
   auv2:
     if: ${{ needs.scope.outputs.run == 'true' }}
     needs: scope
