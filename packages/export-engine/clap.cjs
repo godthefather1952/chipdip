@@ -45,9 +45,9 @@ function header(p){
  'inline constexpr bool hasDynamics='+String(p.project.modules.some(m=>isDynamicsKind(m.kind)))+';\n'+
  'inline constexpr bool extendedState='+String(p.params.some(x=>x.key==='gain'||x.key==='q'))+';\n'+
  'inline constexpr std::size_t moduleCount='+p.project.modules.length+';\n'+
- 'struct Parameter { std::uint32_t id; double initial; const char* name; const char* kind; double min; double max; const char* unit; std::size_t module; bool mix; std::uint8_t key; double migrationDefault; };\n'+
+ 'struct Parameter { std::uint32_t id; double initial; const char* name; const char* kind; double min; double max; const char* unit; std::size_t module; bool mix; std::uint8_t key; double migrationDefault; bool dynamics; };\n'+
  'inline constexpr std::array<Parameter,'+p.params.length+'> params{{\n'+
- p.params.map((x,i)=>'{'+x.id+'u,'+String(x.defaultValue)+','+cppString(x.name)+','+cppString(x.kind)+','+x.min+','+x.max+','+cppString(x.unit)+','+(x.moduleIndex??i)+','+String(x.key==='mix')+','+({value:0,mix:1,gain:2,q:3,ratio:4,attack:5,release:6,makeup:7,range:8}[x.key||'value'])+','+String(x.key==='gain'?0:x.key==='q'?registry[x.kind].parameters.q.default:x.key==='mix'?1:x.key&&x.key!=='value'?registry[x.kind].parameters[x.key].default:x.defaultValue)+'}').join(',\n')+
+ p.params.map((x,i)=>'{'+x.id+'u,'+String(x.defaultValue)+','+cppString(x.name)+','+cppString(x.kind)+','+x.min+','+x.max+','+cppString(x.unit)+','+(x.moduleIndex??i)+','+String(x.key==='mix')+','+({value:0,mix:1,gain:2,q:3,ratio:4,attack:5,release:6,makeup:7,range:8}[x.key||'value'])+','+String(isDynamicsKind(x.kind)?(x.key==='mix'?0:registry[x.kind].parameters[x.key].default):x.key==='gain'?0:x.key==='q'?registry[x.kind].parameters.q.default:x.key==='mix'?1:x.defaultValue)+','+String(isDynamicsKind(x.kind))+'}').join(',\n')+
  '\n}};\n}\n';
 }
 async function exportSource(project,identity,out){

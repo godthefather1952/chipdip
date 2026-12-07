@@ -133,16 +133,16 @@ bool CLAP_ABI load(const clap_plugin_t* p,const clap_istream_t* stream){
  if(!stream||!stream->read)return false;State b{};
  size_t at=0;auto read=[&](size_t end){while(at<end){auto n=stream->read(stream,b.data()+at,end-at);if(n<=0||static_cast<uint64_t>(n)>end-at)return false;at+=static_cast<size_t>(n);}return true;};
  if(!read(8))return false;const auto magic=take(b,0,4),count=take(b,4,4);const bool legacy=magic==0x31504443,oldV2=magic==0x32504443,extended=magic==0x33504443,dynamics=magic==0x34504443;
- if((generated::hasDynamics?!dynamics:(!legacy&&(!generated::schemaV2||(!oldV2&&!(extended&&generated::extendedState)))))||count>maxStateRecords||!read(8+count*12))return false;
+ if((dynamics?!generated::hasDynamics:(!legacy&&(!generated::schemaV2||(!oldV2&&!(extended&&(generated::extendedState||generated::hasDynamics))))))||count>maxStateRecords||!read(8+count*12))return false;
  std::array<double,N> values{};std::array<bool,N> seen{};bool bypassSeen=false,bypassValue=false;std::array<clap_id,maxStateRecords> ids{};
  for(size_t i=0;i<N;++i)values[i]=generated::params[i].migrationDefault;
  for(size_t j=0;j<count;++j){const auto id=static_cast<clap_id>(take(b,8+12*j,4));const auto v=std::bit_cast<double>(take(b,12+12*j,8));
   if(id==CLAP_INVALID_ID||!std::isfinite(v)||std::find(ids.begin(),ids.begin()+j,id)!=ids.begin()+j)return false;ids[j]=id;
-  if(generated::hasDynamics&&id==bypassId){if(v!=0&&v!=1)return false;bypassSeen=true;bypassValue=v==1;continue;}
-  const auto i=index(id);if(i==N)continue;if((legacy&&generated::params[i].key!=0)||(oldV2&&generated::params[i].key>1)||!valid(i,v))return false;seen[i]=true;values[i]=v;
+  if(generated::hasDynamics&&id==bypassId){if(!dynamics||(v!=0&&v!=1))return false;bypassSeen=true;bypassValue=v==1;continue;}
+  const auto i=index(id);if(i==N)continue;if((!dynamics&&generated::params[i].dynamics)||(legacy&&generated::params[i].key!=0)||(oldV2&&generated::params[i].key>1)||!valid(i,v))return false;seen[i]=true;values[i]=v;
  }
- for(size_t i=0;i<N;++i)if(!seen[i]&&!(legacy&&generated::params[i].key!=0)&&!(oldV2&&generated::params[i].key>1))return false;
- if(generated::hasDynamics&&!bypassSeen)return false;
+ for(size_t i=0;i<N;++i)if(!seen[i]&&!(!dynamics&&generated::params[i].dynamics)&&!(legacy&&generated::params[i].key!=0)&&!(oldV2&&generated::params[i].key>1))return false;
+ if(dynamics&&!bypassSeen)return false;
  auto& x=s(p);x.bypass.store(bypassValue,std::memory_order_relaxed);for(size_t i=0;i<N;++i)x.values[i].store(values[i],std::memory_order_relaxed);
  if(x.host&&x.host->get_extension){const auto* hp=static_cast<const clap_host_params_t*>(x.host->get_extension(x.host,CLAP_EXT_PARAMS));if(hp&&hp->rescan)hp->rescan(x.host,CLAP_PARAM_RESCAN_VALUES);}
  return true;

@@ -51,14 +51,14 @@ bool restore(IBStream* stream,Values& v){
  if(!stream)return false;State b{};size_t at=0;
  auto read=[&](size_t end){while(at<end){int32 n=0;auto result=stream->read(b.data()+at,static_cast<int32>(end-at),&n);if((result!=kResultOk&&result!=kResultFalse)||n<=0||size_t(n)>end-at)return false;at+=n;}return true;};
  if(!read(8))return false;const auto magic=take(b,0,4),count=take(b,4,4);const bool legacy=magic==0x31564443,oldV2=magic==0x32564443,extended=magic==0x33564443,dynamics=magic==0x34564443;
- if((generated::hasDynamics?!dynamics:(!legacy&&(!generated::schemaV2||(!oldV2&&!(extended&&generated::extendedState)))))||count>maxStateRecords||!read(8+count*12))return false;
+ if((dynamics?!generated::hasDynamics:(!legacy&&(!generated::schemaV2||(!oldV2&&!(extended&&(generated::extendedState||generated::hasDynamics))))))||count>maxStateRecords||!read(8+count*12))return false;
  Values next=defaults();std::array<bool,N+1> seen{};std::array<ParamID,maxStateRecords> ids{};
  for(size_t i=0;i<N;++i){const auto& p=generated::params[i];next[i]=(p.migrationDefault-p.min)/(p.max-p.min);}
  for(size_t j=0;j<count;++j){const auto id=static_cast<ParamID>(take(b,8+12*j,4));const double x=std::bit_cast<double>(take(b,12+12*j,8));
   if(id>=0x80000000u||!valid(x)||std::find(ids.begin(),ids.begin()+j,id)!=ids.begin()+j)return false;ids[j]=id;
-  const auto i=index(id);if(i>N)continue;if(i<N&&((legacy&&generated::params[i].key!=0)||(oldV2&&generated::params[i].key>1)))return false;seen[i]=true;next[i]=x;
+  const auto i=index(id);if(i>N)continue;if(i<N&&((!dynamics&&generated::params[i].dynamics)||(legacy&&generated::params[i].key!=0)||(oldV2&&generated::params[i].key>1)))return false;seen[i]=true;next[i]=x;
  }
- for(size_t i=0;i<=N;++i)if(!seen[i]&&(i==N||(!(legacy&&generated::params[i].key!=0)&&!(oldV2&&generated::params[i].key>1))))return false;
+ for(size_t i=0;i<=N;++i)if(!seen[i]&&(i==N||(!(!dynamics&&generated::params[i].dynamics)&&!(legacy&&generated::params[i].key!=0)&&!(oldV2&&generated::params[i].key>1))))return false;
 v=next;return true;
 }
 

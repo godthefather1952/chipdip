@@ -22,17 +22,17 @@ inline Values readState(const std::filesystem::path& file){
  std::ifstream in(file,std::ios::binary);if(!in)throw std::runtime_error("cannot open state");
  const auto magic=stateReadLE(in,4),count=stateReadLE(in,4);const bool legacy=magic==0x31534443,oldV2=magic==0x32534443,extended=magic==0x33534443,dynamics=magic==0x34534443;
  constexpr size_t N=generated::params.size();
- if((generated::hasDynamics?!dynamics:(!legacy&&(!generated::schemaV2||(!oldV2&&!(extended&&generated::extendedState)))))||count>1024)throw std::runtime_error("invalid state header");
+ if((dynamics?!generated::hasDynamics:(!legacy&&(!generated::schemaV2||(!oldV2&&!(extended&&(generated::extendedState||generated::hasDynamics))))))||count>1024)throw std::runtime_error("invalid state header");
  auto v=standalone::defaults();std::array<bool,N> seen{};std::array<uint32_t,1024> ids{};
  for(size_t i=0;i<N;++i)v[i]=generated::params[i].migrationDefault;
  for(size_t j=0;j<count;++j){
   const auto id=stateReadLE(in,4);uint64_t bits=stateReadLE(in,4);bits|=uint64_t(stateReadLE(in,4))<<32;
   size_t i=0;while(i<N&&generated::params[i].id!=id)++i;
   const auto x=std::bit_cast<double>(bits);if(id==0xffffffffu||!std::isfinite(x)||std::find(ids.begin(),ids.begin()+j,id)!=ids.begin()+j)throw std::runtime_error("invalid or duplicate state record");ids[j]=id;
-  if(i==N)continue;if((legacy&&generated::params[i].key!=0)||(oldV2&&generated::params[i].key>1)||x<generated::params[i].min||x>generated::params[i].max)throw std::runtime_error("invalid state value");
+  if(i==N)continue;if((!dynamics&&generated::params[i].dynamics)||(legacy&&generated::params[i].key!=0)||(oldV2&&generated::params[i].key>1)||x<generated::params[i].min||x>generated::params[i].max)throw std::runtime_error("invalid state value");
   seen[i]=true;v[i]=x;
  }
- for(size_t i=0;i<N;++i)if(!seen[i]&&!(legacy&&generated::params[i].key!=0)&&!(oldV2&&generated::params[i].key>1))throw std::runtime_error("missing state parameter");
+ for(size_t i=0;i<N;++i)if(!seen[i]&&!(!dynamics&&generated::params[i].dynamics)&&!(legacy&&generated::params[i].key!=0)&&!(oldV2&&generated::params[i].key>1))throw std::runtime_error("missing state parameter");
  if(in.peek()!=EOF)throw std::runtime_error("trailing state data");return v;
 }
 inline void saveState(const std::filesystem::path& file,const Values& values){
@@ -56,6 +56,7 @@ class Callback {
  double rate;
  static_assert(std::atomic<double>::is_always_lock_free);
 public:
+ size_t latencyFrames()const noexcept{return chain.latencyFrames();}
  double read(unsigned i)const noexcept{return values[i].load(std::memory_order_relaxed);}
  void set(unsigned i,double v)noexcept{if(i<N&&std::isfinite(v)&&v>=generated::params[i].min&&v<=generated::params[i].max&&(generated::params[i].key!=0||!chipdip::Stage::isFrequency(generated::params[i].kind)||v<rate/2))values[i].store(v,std::memory_order_relaxed);}
  explicit Callback(double sr,const Values& initial=defaults()):chain(configFrom(initial),2,sr),rate(sr){for(size_t i=0;i<N;++i){submitted[i]=initial[i];values[i].store(submitted[i]);}}
