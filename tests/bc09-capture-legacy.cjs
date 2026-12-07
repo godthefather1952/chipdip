@@ -33,7 +33,7 @@ const sha=b=>createHash('sha256').update(b).digest('hex');
   const expected=fixture(e,format==='clap'?plan(e.p,identity).params:vstPlan(e.p,format==='auv2'?auIdentity:identity).params,format,version).bytes;
   let raw=bytes;if(format==='auv2'){const p=spawnSync('python3',['-c','import plistlib,sys; sys.stdout.buffer.write(plistlib.load(open(sys.argv[1],"rb"))["Processor State"])',dst]);assert.equal(p.status,0);raw=p.stdout;}
   assert(raw.equals(expected),'captured native state differs from independently expected bytes: '+format);
-  const row={version,format,file,sourceCommit:pins[version],identity:format==='auv2'?auIdentity:identity,subtype:format==='auv2'?e.subtype:null,sha256:sha(bytes),bytes:bytes.length,processorSha256:sha(raw),hostApi:format==='auv2'?'AudioUnitGetProperty ClassInfo':format==='clap'?'clap_plugin_state.save':'IComponent.getState'};
+  const row={version,format,file,sourceCommit:pins[version],identity:format==='clap'?identity:auIdentity,subtype:format==='auv2'?e.subtype:null,sha256:sha(bytes),bytes:bytes.length,processorSha256:sha(raw),hostApi:format==='auv2'?'AudioUnitGetProperty ClassInfo':format==='clap'?'clap_plugin_state.save':'IComponent.getState'};
   rows.push(row);console.log('CHIPDIP_CAPTURE '+JSON.stringify({...row,base64:bytes.toString('base64')}));
  }
  await fs.writeFile(path.join(result,'manifest.json'),JSON.stringify(rows,null,2)+'\n');
