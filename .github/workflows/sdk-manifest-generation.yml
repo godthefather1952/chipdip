@@ -1,0 +1,50 @@
+name: CHIPDIP trusted SDK manifest generation
+on:
+  push:
+    branches: ['track/bc07-sdk-integrity']
+    paths: ['packages/build-engine/**','tests/sdk-manifest-cache.cjs','scripts/generate-sdk-manifests.cjs','.github/workflows/sdk-manifest-generation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/generate-sdk-manifests.cjs "$RUNNER_TEMP/pinned-sdk" "$RUNNER_TEMP/sdk-manifests"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trusted-sdk-manifest-candidates
+          path: ${{ runner.temp }}/sdk-manifests/*.json
+          if-no-files-found: error
+  verify:
+    needs: generate
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: trusted-sdk-manifest-candidates
+          path: ${{ runner.temp }}/trusted-manifests
+      - name: Build Windows process supervisor
+        if: runner.os == 'Windows'
+        run: npm run native:build
+      - name: Verify actual SDK cache against Ubuntu manifest
+        shell: bash
+        run: node tests/sdk-manifest-cache.cjs "$RUNNER_TEMP/trusted-manifests"

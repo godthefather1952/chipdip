@@ -10,7 +10,7 @@ async function compile(format,project,identity,destination,{signal,onProgress=()
  if(au){auPlan(project,identity,manufacturer,subtype);if(process.platform!=='darwin')return {ok:false,reason:'unsupported-platform'};}else plan(project,identity);
  if(!path.isAbsolute(destination))throw Error('Absolute new destination required');
  const dest=path.resolve(destination);await fs.mkdir(dest,{mode:0o700});
- let success=false,cwd;
+ let success=false,cwd,release,sdk,apple;
  try{
  if(signal?.aborted)return {ok:false,reason:'cancelled'};
  cwd=await fs.mkdtemp(path.join(os.tmpdir(),'chipdip-'+format+'-'));
@@ -24,12 +24,15 @@ async function compile(format,project,identity,destination,{signal,onProgress=()
  if(t.tools.sdk)opts.push('-DCMAKE_OSX_SYSROOT='+t.tools.sdk.path);
  const run=async(stage,file,args)=>{const r=await runStage(file,args,{cwd,signal,timeout:600000,limit:262144});return {...r,stage,log:r.ok?r.log:('Command: '+JSON.stringify([file,...args])+'\nExit code: '+String(r.code)+'\nReason: '+r.reason+'\n'+r.log)};};
  if(au){
- let sdk;try{sdk=await require('./vst3-sdk.cjs').acquireSdk({signal});}catch(e){return {ok:false,stage:'sdk',reason:'sdk-verification-failed',log:e.message};}
- let apple;try{apple=await require('./audio-unit-sdk.cjs').acquireSdk({signal});}catch(e){return {ok:false,stage:'sdk',reason:'sdk-verification-failed',log:e.message};}
- opts.push('-DCHIPDIP_VST3_SDK='+sdk,'-DCHIPDIP_AUDIOUNIT_SDK='+apple,'-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64');
+ release=await require('./sdk-lock.cjs').lockSdk(path.join(os.homedir(),'.chipdip','sdk-cache'),{signal});
+ signal=signal?AbortSignal.any([signal,release.signal]):release.signal;
+ try{sdk=await require('./vst3-sdk.cjs').acquireSdk({signal,locked:true});}catch(e){return {ok:false,stage:'sdk',reason:'sdk-verification-failed',log:e.message};}
+ try{apple=await require('./audio-unit-sdk.cjs').acquireSdk({signal,locked:true});}catch(e){return {ok:false,stage:'sdk',reason:'sdk-verification-failed',log:e.message};}
+ opts.push('-DCHIPDIP_VST3_SDK='+sdk,'-DCHIPDIP_VST3_REVISION='+require('./vst3-sdk.cjs').SHA,'-DCHIPDIP_AUDIOUNIT_SDK='+apple,'-DCHIPDIP_AUDIOUNIT_REVISION='+require('./audio-unit-sdk.cjs').SHA,'-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64');
  }else opts.push('-DCHIPDIP_PHYSICAL_AUDIO=ON');
  const target=au?'chipdip-generated-auv2':'chipdip-standalone';
  for(const [stage,args] of [['configure',['-S',source,'-B',build,'-DCMAKE_BUILD_TYPE=Release',...opts]],['compile',['--build',build,'--config','Release','--target',target,'--parallel','2']]]){
+ if(release){try{release.assertHeld();await require('./sdk-integrity.cjs').verifyContent(sdk,require('./trusted-sdk/vst3.json'),{rejectGit:true});if(apple)await require('./sdk-integrity.cjs').verifyContent(apple,require('./trusted-sdk/audio-unit.json'),{rejectGit:true});release.assertHeld();}catch(e){return {ok:false,stage:'sdk',reason:'sdk-verification-failed',log:e.message};}}
  onProgress(stage);const r=await run(stage,t.tools.cmake.path,args);if(!r.ok)return r;}
  onProgress('validate');
  const name=au?target+'.component':target+(process.platform==='win32'?'.exe':'');
@@ -52,7 +55,8 @@ async function compile(format,project,identity,destination,{signal,onProgress=()
  const manifest=JSON.parse(await fs.readFile(path.join(dest,'manifest.json'),'utf8'));
  if(manifest.format!==format||manifest.identity!==identity)throw Error('Export manifest mismatch');
  if(!au){const st=await fs.lstat(exported);if(!st.isFile()||!st.size)throw Error('Missing exported standalone binary');}
+ if(release)release.assertHeld();if(signal?.aborted)return {ok:false,reason:'cancelled'};
  success=true;return {ok:true,artifact:exported};
- }finally{if(cwd)await fs.rm(cwd,{recursive:true,force:true});if(!success)await fs.rm(dest,{recursive:true,force:true});}
+ }finally{try{if(release)await release();}catch(e){success=false;if(!signal?.aborted)throw e;}finally{if(cwd)await fs.rm(cwd,{recursive:true,force:true});if(!success)await fs.rm(dest,{recursive:true,force:true});}}
 }
 module.exports={compileStandalone:(...args)=>compile('standalone',...args),compileAuv2:(...args)=>compile('auv2',...args)};

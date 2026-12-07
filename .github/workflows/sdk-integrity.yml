@@ -1,0 +1,28 @@
+name: CHIPDIP SDK integrity
+on:
+  push:
+    branches: [develop, 'track/bc07-sdk-integrity', 'track/bc07-canonical-anchors', 'track/bc07-integration']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verifier:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/sdk-integrity.cjs
+      - run: node tests/sdk-recovery.cjs
+      - run: cmake -S native -B build/native -DCHIPDIP_CLAP_HOST_TESTS=OFF
+      - run: cmake --build build/native --config Release --target chipdip-sdk-lock
+      - if: runner.os == 'Windows'
+        run: cmake --build build/native --config Release --target chipdip-job
+      - run: node tests/sdk-lock.cjs

@@ -10,6 +10,9 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
  try{
  for(const dir of ['packages/build-engine','packages/export-engine','packages/project-engine','native/export','native/src','native/vendor/miniaudio']){
  await fs.mkdir(path.dirname(path.join(fixture,dir)),{recursive:true});await fs.cp(path.join(root,dir),path.join(fixture,dir),{recursive:true});}
+ const lockHelper='build/native/bin/chipdip-sdk-lock'+(process.platform==='win32'?'.exe':'');
+ await fs.mkdir(path.dirname(path.join(fixture,lockHelper)),{recursive:true});
+ await fs.copyFile(path.join(root,lockHelper),path.join(fixture,lockHelper));
  if(process.platform==='win32'){const helper='build/native/bin/chipdip-job.exe';await fs.mkdir(path.dirname(path.join(fixture,helper)),{recursive:true});await fs.copyFile(path.join(root,helper),path.join(fixture,helper));}
  await fs.appendFile(path.join(fixture,format==='auv2'?'native/export/vst3/plugin.cpp':'native/export/standalone_main.cpp'),'\n#error CHIPDIP_INTENTIONAL_COMPILER_FAILURE\n');
  const prefix='chipdip-'+format+'-',before=new Set(await fs.readdir(os.tmpdir()));
@@ -44,8 +47,8 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
  if(format==='auv2'){
  const {acquireSdk}=require('../packages/build-engine/audio-unit-sdk.cjs');const sdk=await acquireSdk();assert.equal(await acquireSdk(),sdk);
  const extra=path.join(sdk,'CHIPDIP_TEST_UNTRACKED');await fs.writeFile(extra,'test',{flag:'wx'});
- try{await assert.rejects(acquireSdk(),/modified or extra/);}finally{await fs.unlink(extra);}
- console.log('PASS Apple SDK cache reuse and tamper rejection');
+ assert.equal(await acquireSdk(),sdk);await assert.rejects(fs.stat(extra),{code:'ENOENT'});
+ console.log('PASS Apple SDK cache reuse and automatic tamper recovery');
  }
  const r=await compile(project,identity,out,{...options,onProgress:console.log});assert.ok(r.ok,JSON.stringify(r));
  await assert.rejects(compile(project,identity,out,options),{code:'EEXIST'});console.log('PASS overwrite refusal',r.artifact);

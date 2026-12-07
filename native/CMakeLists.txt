@@ -152,3 +152,5 @@ if(WIN32)
   set_target_properties(chipdip-job PROPERTIES RUNTIME_OUTPUT_DIRECTORY_${cfg} "${CMAKE_BINARY_DIR}/bin")
  endforeach()
 endif()
+
+add_executable(chipdip-sdk-lock src/sdk_lock.cpp)

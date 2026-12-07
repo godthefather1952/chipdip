@@ -3,33 +3,32 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
 const {runStage}=require('./supervisor.cjs');
 const {findExecutable}=require('./toolchain.cjs');
 const SHA='9fad9770f2ae8542ab1a548a68c1ad1ac690abe0';
-async function acquireSdk({signal}={}){
+async function acquireSdk({signal,onLog,locked=false}={}){
+ const release=locked?null:await require('./sdk-lock.cjs').lockSdk(path.join(os.homedir(),'.chipdip','sdk-cache'),{signal});
+ try{
  const git=await findExecutable('git',(process.env.PATH||'').split(path.delimiter),process.platform);
  if(!git)throw Error('Missing Git');
  const root=path.join(os.homedir(),'.chipdip','sdk-cache');
  await fs.mkdir(root,{recursive:true,mode:0o700});
  const sdk=path.join(root,'vst3-'+SHA);
- const run=async(args)=>{const r=await runStage(git,['-c','core.hooksPath='+path.join(root,'disabled-hooks'),...args],{cwd:root,signal,timeout:300000,limit:1048576});if(!r.ok||r.truncated)throw Error('SDK Git operation failed: '+(r.reason||'output limit')+' '+r.log);return r.stdout.trimEnd();};
- async function verify(dir){
- if(!(await fs.lstat(dir)).isDirectory())throw Error('SDK cache is not a directory');
- if(await run(['-C',dir,'rev-parse','HEAD'])!==SHA)throw Error('SDK revision mismatch');
- const sub=await run(['-C',dir,'submodule','status','--recursive']);
- if(!sub||sub.split(/\r?\n/).some(l=>!/^ [0-9a-f]{40} /.test(l)))throw Error('SDK submodule revision mismatch');
- if(await run(['-C',dir,'status','--porcelain','--untracked-files=all','--ignored','--ignore-submodules=none']))throw Error('SDK cache has modified or extra files');
- for(const row of sub.split(/\r?\n/)){
- const m=row.match(/^ ([0-9a-f]{40}) (.+?)(?: \([^)]*\))?$/);
- if(!m)throw Error('Invalid submodule record');
- const child=path.resolve(dir,m[2]);if(!child.startsWith(dir+path.sep))throw Error('Invalid submodule path');
- if(await run(['-C',child,'rev-parse','HEAD'])!==m[1])throw Error('Submodule HEAD mismatch');
- if(await run(['-C',child,'status','--porcelain','--untracked-files=all','--ignored','--ignore-submodules=none']))throw Error('Modified submodule');
- }
- }
- try{await fs.lstat(sdk);}catch(e){if(e.code!=='ENOENT')throw e;
+ const run=async(args)=>{const r=await runStage(git,['-c','core.autocrlf=false','-c','core.eol=lf','-c','core.hooksPath='+path.join(root,'disabled-hooks'),...args],{cwd:root,signal,timeout:300000,limit:1048576});if(!r.ok||r.truncated)throw Error('SDK Git operation failed: '+(r.reason||'output limit')+' '+r.log);return r.stdout.trimEnd();};
+ const manifest=require('./trusted-sdk/vst3.json');
+ if(manifest.revision!==SHA)throw Error('Trusted SDK revision mismatch');
+ const verify=dir=>require('./sdk-integrity.cjs').verifyContent(dir,manifest,{rejectGit:true});
+ return await require('./sdk-recovery.cjs').recoverCache(sdk,{signal,onLog,verify,fetchClean:async()=>{
  const tmp=await fs.mkdtemp(path.join(root,'incoming-'));
- try{await run(['clone','--no-checkout','https://github.com/steinbergmedia/vst3sdk.git',tmp]);await run(['-C',tmp,'checkout','--detach',SHA]);await run(['-C',tmp,'submodule','update','--init','--recursive','--checkout','--jobs','2']);await verify(tmp);
- try{await fs.rename(tmp,sdk);}catch(e){if(!['EEXIST','ENOTEMPTY','EPERM'].includes(e.code))throw e;await verify(sdk);}
+ try{
+ await run(['clone','--no-checkout','https://github.com/steinbergmedia/vst3sdk.git',tmp]);
+ await run(['-C',tmp,'config','core.autocrlf','false']);
+ await run(['-C',tmp,'checkout','--detach',SHA]);
+ await run(['-C',tmp,'submodule','update','--init','--recursive','--checkout','--jobs','2']);
+ await require('./sdk-integrity.cjs').verifyContent(tmp,manifest);
+ await require('./sdk-integrity.cjs').stripGit(tmp);
+ await verify(tmp);
+ if(signal?.aborted)throw Error('SDK recovery cancelled');
+ await fs.rename(tmp,sdk);
  }finally{await fs.rm(tmp,{recursive:true,force:true});}
- }
- await verify(sdk);return sdk;
+ }});
+ }finally{if(release)await release();}
 }
 module.exports={acquireSdk,SHA};

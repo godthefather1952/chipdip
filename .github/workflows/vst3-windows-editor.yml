@@ -26,18 +26,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Fetch exact official SDK and submodules
+      - run: cmake -S native -B build/native -DCHIPDIP_CLAP_HOST_TESTS=OFF
+      - run: cmake --build build/native --config Release --target chipdip-sdk-lock
+      - if: runner.os == 'Windows'
+        run: cmake --build build/native --config Release --target chipdip-job
+      - name: Fetch verified Git-free SDK
         run: |
-          git clone --no-checkout https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk"
-          git -C "$RUNNER_TEMP/vst3sdk" checkout --detach 9fad9770f2ae8542ab1a548a68c1ad1ac690abe0
-          git -C "$RUNNER_TEMP/vst3sdk" submodule update --init --recursive --jobs 2
+          node -e 'require("./packages/build-engine/vst3-sdk.cjs").acquireSdk().then(p=>require("fs").cpSync(p,process.env.RUNNER_TEMP+"/vst3sdk",{recursive:true})).catch(e=>{console.error(e);process.exitCode=1})'
       - name: Generate trusted editor fixture
         run: |
           node packages/export-engine/vst3.cjs native/export/layout.json com.chipdip.export.layout "$RUNNER_TEMP/vst3-project"
           cp native/export/vst3/verify_editor_windows.cpp "$RUNNER_TEMP/vst3-project/"
       - name: Compile generated VST3 and Win32 host
         run: |
-          cmake -S "$RUNNER_TEMP/vst3-project" -B "$RUNNER_TEMP/vst3-build" -DCHIPDIP_VST3_SDK="$RUNNER_TEMP/vst3sdk" -DCHIPDIP_VST3_WINDOWS_EDITOR_QA=ON
+          cmake -S "$RUNNER_TEMP/vst3-project" -B "$RUNNER_TEMP/vst3-build" -DCHIPDIP_VST3_REVISION=9fad9770f2ae8542ab1a548a68c1ad1ac690abe0 -DCHIPDIP_VST3_SDK="$RUNNER_TEMP/vst3sdk" -DCHIPDIP_VST3_WINDOWS_EDITOR_QA=ON
           cmake --build "$RUNNER_TEMP/vst3-build" --config Release --target chipdip-vst3-windows-editor-verify --parallel 2
       - name: Exercise real child window and bound host gesture
         run: ctest --test-dir "$RUNNER_TEMP/vst3-build" -C Release -R native_generated_vst3_windows_editor --no-tests=error --verbose --output-on-failure
