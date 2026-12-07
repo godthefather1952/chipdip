@@ -6,7 +6,7 @@ const exec=promisify(execFile);
 async function snapshot(){
  if(process.platform==='win32'){
   const {stdout}=await exec('powershell.exe',['-NoProfile','-NonInteractive','-Command','Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine | ConvertTo-Json -Compress'],{maxBuffer:8*1024*1024,timeout:15000,windowsHide:true});
-  return [].concat(JSON.parse(stdout)).map(p=>({pid:p.ProcessId,parent:p.ParentProcessId,command:(p.Name||'')+' '+(p.CommandLine||'')}));
+  return [].concat(JSON.parse(stdout)).map(p=>({pid:p.ProcessId,parent:p.ParentProcessId,name:(p.Name||'').toLowerCase(),command:(p.Name||'')+' '+(p.CommandLine||'')}));
  }
  const {stdout}=await exec('/bin/ps',['-ax','-o','pid=','-o','ppid=','-o','command='],{maxBuffer:8*1024*1024,timeout:15000});
  return stdout.split('\n').map(l=>/^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter(Boolean).map(m=>({pid:Number(m[1]),parent:Number(m[2]),command:m[3]}));
@@ -34,14 +34,14 @@ async function cancelVst3({app,page,fixture,identity,folder,output}){
    const rows=await snapshot(),tree=descendants(rows,appPid);
    const fresh=(await fs.readdir(temp)).filter(n=>n.startsWith('chipdip-vst3-')&&!before.has(n));
    assert(fresh.length<=1,'Ambiguous build workspace');
-   const cmake=tree.find(p=>/cmake(?:\.exe)?["\s].*--build\b/i.test(p.command));
+   const cmake=tree.find(p=>(process.platform!=='win32'||p.name==='cmake.exe')&&/cmake(?:\.exe)?["\s].*--build\b/i.test(p.command));
    if(cmake&&fresh.length===1){
     const children=descendants(rows,cmake.pid);
-    const compiler=children.find(p=>/(?:clang(?:\+\+)?|cc1plus|g\+\+|c\+\+|cl\.exe)(?:["\s]|$)/i.test(p.command));
-    const lock=tree.find(p=>/chipdip-sdk-lock(?:\.exe)?(?:["\s]|$)/i.test(p.command));
+    const compiler=children.find(p=>process.platform==='win32'?['cl.exe','clang-cl.exe','clang.exe','clang++.exe'].includes(p.name):/(?:clang(?:\+\+)?|cc1plus|g\+\+|c\+\+|cl\.exe)(?:["\s]|$)/i.test(p.command));
+    const lock=tree.find(p=>process.platform==='win32'?p.name==='chipdip-sdk-lock.exe':/chipdip-sdk-lock(?:\.exe)?(?:["\s]|$)/i.test(p.command));
     if(compiler&&lock){
-     const wrapper=tree.find(p=>p.pid===cmake.parent&&/chipdip-job(?:\.exe)?(?:["\s]|$)/i.test(p.command));
-     if(process.platform==='win32')assert(wrapper,'Windows Job Object helper absent');
+     const wrapper=tree.find(p=>p.pid===cmake.parent&&(process.platform==='win32'?p.name==='chipdip-job.exe':/chipdip-job(?:\.exe)?(?:["\s]|$)/i.test(p.command)));
+     if(process.platform==='win32')assert(wrapper,'Windows Job Object helper absent; CMake PID '+cmake.pid+' parent '+cmake.parent+'; tree '+JSON.stringify(tree.map(({pid,parent,name})=>({pid,parent,name}))));
      tracked=[...(wrapper?[wrapper]:[]),cmake,...children,lock];workspace=path.join(temp,fresh[0]);break;
     }
    }
