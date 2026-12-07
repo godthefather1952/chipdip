@@ -218,7 +218,7 @@ async function run(){
    assert.equal(Number(await page.locator('#chain input[data-parameter="q"]').inputValue()),2.5);
    delete saved.modules[0].parameters.gain;delete saved.modules[0].parameters.q;await fs.writeFile(path.join(work,'layout.chipdip'),JSON.stringify(saved));
    await el('open').click();await waitText('status','Project opened.');
-   assert.equal(Number(await page.locator('#chain input[data-parameter="gain"]').inputValue()),0);
+   await page.waitForFunction(()=>Number(document.querySelector('#chain input[data-parameter="gain"]')?.value)===0);assert.equal(Number(await page.locator('#chain input[data-parameter="gain"]').inputValue()),0);
    assert.equal(Number(await page.locator('#chain input[data-parameter="q"]').inputValue()),Math.SQRT1_2);
   });
   await check('No uncaught renderer errors',async()=>assert.deepEqual(pageErrors,[]));

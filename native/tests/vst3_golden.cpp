@@ -9,6 +9,7 @@
 #undef chipdip
 #include "public.sdk/source/vst/hosting/parameterchanges.h"
 #include "public.sdk/source/common/memorystream.h"
+#include "eq_golden.hpp"
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -55,11 +56,39 @@ void stateTest(IComponent* component,IEditController* controller,IAudioProcessor
  if(mode=="roundtrip")save("vst-v2-copy.state");std::cout<<"PASS native VST3 state "<<mode<<"\n";
 }
 
+void eqTest(IComponent* component,IEditController* controller,IAudioProcessor* processor,const std::string& mode,const std::filesystem::path& dir,const std::array<uint32_t,4>& ids){
+ using namespace eqtest;
+ check(controller->getParameterCount()==5,"EQ count");for(size_t i=0;i<4;++i){ParameterInfo info{};ok(controller->getParameterInfo(i,info),"EQ info");check(info.id==ids[i],"EQ stable ID");}
+ auto restore=[&](std::vector<uint8_t> b){MemoryStream s(b.data(),b.size());if(component->setState(&s)!=kResultOk)return false;ok(s.seek(0,IBStream::kIBSeekSet,nullptr),"EQ rewind");ok(controller->setComponentState(&s),"EQ controller restore");return true;};
+ auto save=[&](){MemoryStream s;ok(component->getState(&s),"EQ save");const auto* p=reinterpret_cast<const uint8_t*>(s.getData());return std::vector<uint8_t>(p,p+s.getSize());};
+ auto verify=[&](size_t i,double expected){const auto v=controller->normalizedParamToPlain(ids[i],controller->getParamNormalized(ids[i]));check(std::abs(v-expected)<1e-9,"EQ controller value");};
+ const bool migrate=mode=="migrate";check(migrate||mode=="roundtrip","EQ mode");
+ check(restore(migrate?legacy(0x32564443,ids,true):eqtest::read(dir/"vst-eq.state")),"EQ restore");
+ verify(0,frequency);verify(1,mix);verify(2,migrate?0:gain);verify(3,migrate?defaultQ:q);
+ auto render=[&](double hz,bool neutral,bool edit){
+  SpeakerArrangement arrangement=SpeakerArr::kStereo;ok(processor->setBusArrangements(&arrangement,1,&arrangement,1),"EQ arrangement");ProcessSetup setup{};setup.processMode=kRealtime;setup.symbolicSampleSize=kSample64;setup.maxSamplesPerBlock=257;setup.sampleRate=rate;
+  ok(processor->setupProcessing(setup),"EQ setup");ok(component->activateBus(kAudio,kInput,0,true),"EQ input");ok(component->activateBus(kAudio,kOutput,0,true),"EQ output");ok(component->setActive(true),"EQ activate");ok(processor->setProcessing(true),"EQ start");
+  std::array<double,257> l{},r{},ol{},orr{};double* ip[]={l.data(),r.data()},*op[]={ol.data(),orr.data()};AudioBusBuffers in{},out{};in.numChannels=out.numChannels=2;in.channelBuffers64=ip;out.channelBuffers64=op;
+  ProcessData d{};d.numSamples=257;d.processMode=kRealtime;d.symbolicSampleSize=kSample64;d.numInputs=d.numOutputs=1;d.inputs=&in;d.outputs=&out;
+  ParameterChanges changes(2);point(changes,ids[2],17,(gain+18)/36);point(changes,ids[3],29,(q-.25)/7.75);
+  for(size_t b=0;b<80;++b){for(size_t i=0;i<257;++i){l[i]=signal(b*257+i,hz);r[i]=-l[i];}d.inputParameterChanges=edit&&b==0?&changes:nullptr;
+   ok(processor->process(d),"EQ process");if(b>=48)for(size_t i=0;i<257;++i){const double e=expected(b*257+i,hz,neutral);check(std::abs(ol[i]-e)<2e-7&&std::abs(orr[i]+e)<2e-7,"EQ GOLDEN_AUDIO_MISMATCH");}
+  }
+  ok(processor->setProcessing(false),"EQ stop");ok(component->setActive(false),"EQ deactivate");
+ };
+ if(migrate){render(1000,true,false);render(700,false,true);}
+ render(1000,false,false);render(700,false,false);
+ auto bytes=save();check(bytes.size()==68&&bytes[3]==0x33,"EQ V3 state");
+ check(restore(bytes),"EQ controller sync");verify(2,gain);verify(3,q);
+ auto bad=bytes;bad.erase(bad.begin()+44,bad.begin()+56);bad[4]=4;check(!restore(bad),"missing Q in V3 accepted");check(save()==bytes,"invalid state mutated processor");
+ if(migrate)eqtest::write(dir/"vst-eq.state",bytes);else check(bytes==eqtest::read(dir/"vst-eq.state"),"EQ fresh instance roundtrip");
+ std::cout<<"PASS VST3 EQ "<<mode<<" independent response and state\n";
+}
 }
 int main(int argc,char** argv){try{
- const bool stateMode=argc==6&&(std::string(argv[2])=="save-v1"||std::string(argv[2])=="migrate"||std::string(argv[2])=="roundtrip");
- check(stateMode||(argc>=6&&(argc-2)%4==0),"usage: bundle kind initial min max ... or mode dir value-id mix-id");
- std::vector<Config> cfg;if(!stateMode)for(int i=2;i<argc;i+=4)cfg.push_back({argv[i],std::stod(argv[i+1]),std::stod(argv[i+2]),std::stod(argv[i+3])});
+ const bool eqMode=argc==9&&std::string(argv[2])=="--eq";const bool stateMode=argc==6&&(std::string(argv[2])=="save-v1"||std::string(argv[2])=="migrate"||std::string(argv[2])=="roundtrip");
+ check(eqMode||stateMode||(argc>=6&&(argc-2)%4==0),"usage: bundle kind initial min max ... or mode dir value-id mix-id");
+ std::vector<Config> cfg;if(!stateMode&&!eqMode)for(int i=2;i<argc;i+=4)cfg.push_back({argv[i],std::stod(argv[i+1]),std::stod(argv[i+2]),std::stod(argv[i+3])});
  auto host=owned(new HostApplication);std::string error;
  auto module=VST3::Hosting::Module::create(argv[1],error);if(!module)throw std::runtime_error("module load: "+error);
  const auto& factory=module->getFactory();factory.setHostContext(host.get());
@@ -70,7 +99,8 @@ int main(int argc,char** argv){try{
  }
  check(component&&controller,"missing component or controller");ok(component->initialize(host.get()),"initialize");ok(controller->initialize(host.get()),"controller initialize");
  FUnknownPtr<IAudioProcessor> processor(component.get());check(processor!=nullptr,"audio processor");
- if(stateMode){stateTest(component.get(),controller.get(),processor.get(),argv[2],std::filesystem::u8path(argv[3]),static_cast<ParamID>(std::stoul(argv[4])),static_cast<ParamID>(std::stoul(argv[5])));}
+ if(eqMode){eqTest(component.get(),controller.get(),processor.get(),argv[3],std::filesystem::u8path(argv[4]),eqtest::parseIds(argv+5));}
+ else if(stateMode){stateTest(component.get(),controller.get(),processor.get(),argv[2],std::filesystem::u8path(argv[3]),static_cast<ParamID>(std::stoul(argv[4])),static_cast<ParamID>(std::stoul(argv[5])));}
  else{
  check(controller->getParameterCount()==static_cast<int32>(cfg.size()+1),"parameter count");
  for(size_t i=0;i<cfg.size();++i){ParameterInfo info{};ok(controller->getParameterInfo(static_cast<int32>(i),info),"parameter info");const auto& q=cfg[i];check(std::abs(controller->normalizedParamToPlain(info.id,info.defaultNormalizedValue)-q.initial)<1e-9,"default");}

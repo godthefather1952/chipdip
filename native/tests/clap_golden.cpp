@@ -5,6 +5,7 @@
 #define chipdip bc08_clap_oracle
 #include "../../tests/fixtures/bc09/legacy/dsp.hpp"
 #undef chipdip
+#include "eq_golden.hpp"
 #include <array>
 #include <bit>
 #include <cmath>
@@ -64,10 +65,40 @@ void stateTest(const clap_plugin_t* p,const clap_plugin_params_t* params,const c
  if(m=="migrate"){verify(mixId,.25);save("clap-v2.state");std::ifstream f(dir/"clap-v2.state",std::ios::binary);Stream bad;bad.bytes.assign(std::istreambuf_iterator<char>(f),{});req(!bad.bytes.empty(),"bad fixture");bad.bytes.pop_back();clap_istream_t in{&bad,readState};req(!state->load(p,&in),"truncated accepted");verify(mixId,.25);}
  if(m=="roundtrip")save("clap-v2-copy.state");std::cout<<"PASS native CLAP state "<<m<<"\n";
 }
+void eqTest(const clap_plugin_t* p,const clap_plugin_params_t* params,const std::string& mode,const std::filesystem::path& dir,const std::array<uint32_t,4>& ids){
+ using namespace eqtest;
+ auto* state=static_cast<const clap_plugin_state_t*>(p->get_extension(p,CLAP_EXT_STATE));req(state&&params&&params->count(p)==4,"EQ interfaces");
+ for(size_t i=0;i<4;++i){clap_param_info_t info{};req(params->get_info(p,i,&info)&&info.id==ids[i],"EQ stable metadata");}
+ auto load=[&](std::vector<uint8_t> b){Stream s{std::move(b)};clap_istream_t in{&s,readState};return state->load(p,&in);};
+ auto save=[&](){Stream s;clap_ostream_t out{&s,writeState};req(state->save(p,&out),"EQ save");return s.bytes;};
+ auto verify=[&](size_t i,double expected){double v=0;req(params->get_value(p,ids[i],&v)&&std::abs(v-expected)<1e-12,"EQ parameter restore");};
+ const bool migrate=mode=="migrate";req(migrate||mode=="roundtrip","EQ mode");
+ req(load(migrate?legacy(0x32504443,ids,false):eqtest::read(dir/"clap-eq.state")),"EQ state load");
+ verify(0,frequency);verify(1,mix);verify(2,migrate?0:gain);verify(3,migrate?defaultQ:q);
+ auto render=[&](double hz,bool neutral,bool edit){
+  req(p->activate(p,rate,1,257)&&p->start_processing(p),"EQ activate");
+  std::array<double,257> l{},r{},ol{},orr{};double* ip[]={l.data(),r.data()},*op[]={ol.data(),orr.data()};
+  clap_audio_buffer_t in{},out{};in.data64=ip;out.data64=op;in.channel_count=out.channel_count=2;
+  clap_process_t d{};d.frames_count=257;d.audio_inputs=&in;d.audio_outputs=&out;d.audio_inputs_count=d.audio_outputs_count=1;
+  Input gainEvent(ids[2],gain,17),qEvent(ids[3],q,29);
+  for(size_t b=0;b<80;++b){for(size_t i=0;i<257;++i){l[i]=signal(b*257+i,hz);r[i]=-l[i];}
+   d.in_events=edit&&b==0?&gainEvent.api:edit&&b==1?&qEvent.api:nullptr;
+   req(p->process(p,&d)==CLAP_PROCESS_CONTINUE,"EQ process");
+   if(b>=48)for(size_t i=0;i<257;++i){const double e=expected(b*257+i,hz,neutral);req(std::abs(ol[i]-e)<2e-7&&std::abs(orr[i]+e)<2e-7,"EQ GOLDEN_AUDIO_MISMATCH");}
+  }
+  p->stop_processing(p);p->deactivate(p);
+ };
+ if(migrate){render(1000,true,false);render(700,false,true);}
+ render(1000,false,false);render(700,false,false);verify(2,gain);verify(3,q);
+ auto bytes=save();req(bytes.size()==56&&bytes[3]==0x33,"EQ V3 state");
+ auto bad=bytes;bad.resize(bad.size()-12);bad[4]=3;req(!load(bad),"missing Q in V3 accepted");verify(2,gain);verify(3,q);
+ if(migrate)eqtest::write(dir/"clap-eq.state",bytes);else req(bytes==eqtest::read(dir/"clap-eq.state"),"EQ fresh instance roundtrip");
+ std::cout<<"PASS CLAP EQ "<<mode<<" independent response and state\n";
+}
 }
 int main(int argc,char** argv){try{
- const bool stateMode=argc==8&&std::string(argv[3])=="--state";
- req(stateMode||(argc>=5&&(argc-3)%2==0),"usage: host binary identity kind value ... or --state mode dir value-id mix-id");
+ const bool eqMode=argc==10&&std::string(argv[3])=="--eq";const bool stateMode=argc==8&&std::string(argv[3])=="--state";
+ req(eqMode||stateMode||(argc>=5&&(argc-3)%2==0),"usage: host binary identity kind value ... or --state mode dir value-id mix-id");
  const auto path=std::filesystem::u8path(argv[1]);
 #if defined(_WIN32)
  auto lib=LoadLibraryW(path.c_str());req(lib!=nullptr,"load");auto* entry=reinterpret_cast<const clap_plugin_entry_t*>(GetProcAddress(lib,"clap_entry"));
@@ -80,7 +111,8 @@ int main(int argc,char** argv){try{
  clap_host_t host{CLAP_VERSION,nullptr,"BC09 golden","CHIPDIP","","0.1",ext,request,request,request};
  auto* p=factory->create_plugin(factory,&host,desc->id);req(p&&p->init(p),"init");
  auto* params=static_cast<const clap_plugin_params_t*>(p->get_extension(p,CLAP_EXT_PARAMS));
- if(stateMode){stateTest(p,params,argv[4],std::filesystem::u8path(argv[5]),static_cast<clap_id>(std::stoul(argv[6])),static_cast<clap_id>(std::stoul(argv[7])));}
+ if(eqMode){eqTest(p,params,argv[4],std::filesystem::u8path(argv[5]),eqtest::parseIds(argv+6));}
+ else if(stateMode){stateTest(p,params,argv[4],std::filesystem::u8path(argv[5]),static_cast<clap_id>(std::stoul(argv[6])),static_cast<clap_id>(std::stoul(argv[7])));}
  else{
  req(params&&params->count(p)==static_cast<unsigned>((argc-3)/2),"parameter count");
  for(int i=3;i<argc;i+=2){clap_param_info_t info{};req(params->get_info(p,(i-3)/2,&info)&&info.default_value==std::stod(argv[i+1]),"parameter default");}

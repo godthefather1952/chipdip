@@ -1,0 +1,13 @@
+# Execute a fresh host process for each migration/restore; no retry or weakened check.
+file(MAKE_DIRECTORY "${ROOT}")
+foreach(mode migrate roundtrip)
+ if(PREFIX STREQUAL "clap")
+  execute_process(COMMAND "${HOST}" "${PLUGIN}" "${IDENTITY}" --eq "${mode}" "${ROOT}" ${IDS} RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
+ else()
+  execute_process(COMMAND "${HOST}" "${PLUGIN}" --eq "${mode}" "${ROOT}" ${IDS} RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
+ endif()
+ message("${out}${err}")
+ if(NOT result EQUAL 0 OR NOT out MATCHES "PASS .* EQ ${mode} independent response and state")
+  message(FATAL_ERROR "EQ acceptance failed: ${PREFIX} ${mode}")
+ endif()
+endforeach()
