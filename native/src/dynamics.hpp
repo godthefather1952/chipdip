@@ -1,5 +1,5 @@
 #pragma once
-// CHIPDIP-owned advanced dynamics algorithms. Prepared native slice; not registered yet.
+// CHIPDIP-owned advanced dynamics algorithms, prepared before graph processing.
 #include <algorithm>
 #include <array>
 #include <cmath>

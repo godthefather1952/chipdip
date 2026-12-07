@@ -227,7 +227,7 @@ async function run(){
    await fs.writeFile(path.join(work,'layout.chipdip'),JSON.stringify(p));await el('open').click();await waitText('status','Project opened.');await waitText('schema-status','96/96 DSP parameters');
    assert.equal(await page.locator('#chain .stage').count(),16);assert.equal(await page.locator('#chain .stage input').count(),96);
    await el('kind').selectOption('studio_compressor');await el('add').click();await waitText('status','Chain has 102 DSP parameters; maximum 96');assert.equal(await page.locator('#chain .stage').count(),16);
-   const overflowing={...p,modules:[...p.modules,{id:'overflow',kind:'studio_compressor',parameters:{value:-18}}]};await fs.writeFile(path.join(work,'layout.chipdip'),JSON.stringify(overflowing));await el('open').click();await waitText('status','Chain has 102 DSP parameters; maximum 96');assert.equal(await page.locator('#chain .stage').count(),16);
+   const overflowing={...p,modules:[...p.modules,{id:'overflow',kind:'studio_compressor',parameters:{value:-18}}]};await fs.writeFile(path.join(work,'layout.chipdip'),JSON.stringify(overflowing));await page.evaluate(()=>status('Checking imported parameter budget'));await el('open').click();await waitText('status','Chain has 102 DSP parameters; maximum 96');assert.equal(await page.locator('#chain .stage').count(),16);
    // Test-only fault injection: simulate a stale invalid renderer graph, without any shipped hook.
    // Both actual buttons must reject synchronously, before IPC reaches a destination dialog.
    await app.evaluate(({dialog})=>{globalThis.__capacityDialogs=0;dialog.showOpenDialog=async()=>{globalThis.__capacityDialogs++;return {canceled:true,filePaths:[]};};});

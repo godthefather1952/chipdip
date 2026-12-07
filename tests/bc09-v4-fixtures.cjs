@@ -26,5 +26,5 @@ function fixture(entry,params,format,version){
  const missing=controls.find(q=>q.kind==='studio_compressor'&&q.key==='ratio').id;
  return {bytes:encode(version,format,records),controls,scale,missing,version};
 }
-async function writeFixtures(folder,entry,params,format){for(const version of entry.versions){const x=fixture(entry,params,format,version),stem=path.join(folder,'state-v'+version);await fs.writeFile(stem+'.state',x.bytes);await fs.writeFile(stem+'.txt',[version+' '+x.controls.length+' '+x.scale+' '+x.missing,...x.controls.map(q=>[q.id,q.min,q.max,q.expected].join(' '))].join('\n')+'\n');}}
+async function writeFixtures(folder,entry,params,format){for(const version of entry.versions){const x=fixture(entry,params,format,version),stem=path.join(folder,'state-v'+version);await fs.writeFile(stem+'.state',x.bytes);await fs.writeFile(stem+'.txt',[version+' '+x.controls.length+' '+x.scale+' '+x.missing+' '+Number(entry.id==='v4eq'),...x.controls.map(q=>[q.id,q.min,q.max,q.expected].join(' '))].join('\n')+'\n');}}
 module.exports={entries,fixture,writeFixtures};

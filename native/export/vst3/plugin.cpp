@@ -56,7 +56,7 @@ bool restore(IBStream* stream,Values& v){
  for(size_t i=0;i<N;++i){const auto& p=generated::params[i];next[i]=(p.migrationDefault-p.min)/(p.max-p.min);}
  for(size_t j=0;j<count;++j){const auto id=static_cast<ParamID>(take(b,8+12*j,4));const double x=std::bit_cast<double>(take(b,12+12*j,8));
   if(id>=0x80000000u||!valid(x)||std::find(ids.begin(),ids.begin()+j,id)!=ids.begin()+j)return false;ids[j]=id;
-  const auto i=index(id);if(i>N)continue;if(i<N&&((!dynamics&&generated::params[i].dynamics)||(legacy&&generated::params[i].key!=0)||(oldV2&&generated::params[i].key>1)))return false;seen[i]=true;next[i]=x;
+  const auto i=index(id);if(i>N)continue;if(dynamics&&i==N&&x!=0&&x!=1)return false;if(i<N&&((!dynamics&&generated::params[i].dynamics)||(legacy&&generated::params[i].key!=0)||(oldV2&&generated::params[i].key>1)))return false;seen[i]=true;next[i]=x;
  }
  for(size_t i=0;i<=N;++i)if(!seen[i]&&(i==N||(!(!dynamics&&generated::params[i].dynamics)&&!(legacy&&generated::params[i].key!=0)&&!(oldV2&&generated::params[i].key>1))))return false;
 v=next;return true;
