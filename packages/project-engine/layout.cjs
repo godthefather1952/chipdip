@@ -7,7 +7,7 @@ function exact(o,keys){return o&&typeof o==='object'&&!Array.isArray(o)&&Object.
 function validateLayout(layout,modules){
  if(!exact(layout,['version','width','height','background','accent','controls'])||![1,2].includes(layout.version)||
   !integer(layout.width,320,1200)||!integer(layout.height,240,layout.version===2?1200:800)||!color(layout.background)||!color(layout.accent)||
-  !Array.isArray(layout.controls)||layout.controls.length>(layout.version===2?64:16))throw Error('Invalid interface layout');
+  !Array.isArray(layout.controls)||layout.controls.length>(layout.version===2?96:16))throw Error('Invalid interface layout');
  const ids=new Map(modules.map(m=>[m.id,m])),seen=new Set();
  const controls=layout.controls.map(c=>{
   const v2=layout.version===2,key=v2?c?.key:'value',binding=JSON.stringify([c?.moduleId,key]);

@@ -8,13 +8,23 @@ bool check(bool v,const char* s){if(!v)std::cerr<<s<<"\n";return v;}
 int main(){
  bool ok=true;
  for(double sr:{44100.,48000.,96000.,192000.})for(const auto& spec:registry){
-  if(spec.kind=="stereo_width"||spec.kind=="stereo_balance")continue; // cross-channel oracle in batch1 suite
+  if(spec.kind=="stereo_width"||spec.kind=="stereo_balance"||dynamicsKind(spec.kind))continue; // independent linked-channel suites cover these
   const double v=spec.value.initial;ModuleConfig cfg{std::string(spec.kind),v,1};
   BlockChain chain(std::span(&cfg,1),2,sr);Stage a(cfg.kind,v,sr),b(cfg.kind,v,sr);
   std::array<double,257> l{},r{},el{},er{};
   for(size_t i=0;i<l.size();++i){l[i]=.2*std::sin(i*.13);r[i]=.15*std::cos(i*.17);el[i]=a.process(l[i]);er[i]=b.process(r[i]);}
   std::array<double*,2> p{l.data(),r.data()};ok&=check(chain.process(p,l.size()),"process");
   for(size_t i=0;i<l.size();++i)ok&=check(std::bit_cast<uint64_t>(l[i])==std::bit_cast<uint64_t>(el[i])&&std::bit_cast<uint64_t>(r[i])==std::bit_cast<uint64_t>(er[i]),"legacy exact samples");
+ }
+ // Linked graph integration: all four prepared algorithms, independently known gain/latency.
+ for(const auto& kind:{"studio_compressor","lookahead_limiter","studio_gate","downward_expander"}){
+  ModuleConfig c{kind,-20,1};c.ratio=1;c.range=0;c.makeup=kind==std::string_view("studio_compressor")?6:0;
+  BlockChain graph(std::span(&c,1),2,48000);const size_t L=kind==std::string_view("lookahead_limiter")?48:0;
+  ok&=check(graph.latencyFrames()==L,"linked graph latency");
+  std::array<double,128> l{},r{};l[0]=.05;r[0]=-.025;std::array<double*,2> p{l.data(),r.data()};
+  ok&=check(graph.process(p,l.size()),"linked graph process");
+  const double factor=kind==std::string_view("studio_compressor")?std::pow(10.,6./20):1;
+  for(size_t i=0;i<l.size();++i)ok&=check(std::abs(l[i]-(i==L?.05*factor:0))<1e-12&&std::abs(r[i]-(i==L?-.025*factor:0))<1e-12,"linked graph impulse");
  }
  ModuleConfig cfg{"gain",0,1};BlockChain a(std::span(&cfg,1),2,48000),b(std::span(&cfg,1),2,48000);
  std::array<double,512> l,r,x,y;l.fill(.25);r.fill(-.5);x=l;y=r;

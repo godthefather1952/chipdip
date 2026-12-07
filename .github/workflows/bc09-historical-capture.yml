@@ -1,0 +1,48 @@
+name: CHIPDIP historical state capture
+on:
+  push:
+    branches: [track/bc09-02-historical-capture-scratch]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: 1
+            commit: b32a9c547b0754fcccc18022aba348689c46cf1e
+          - version: 2
+            commit: 5a10106551acef50637d71a6857df994c005f6db
+          - version: 3
+            commit: 32aac3a3fcec8161596ac13b2b22d5ac4f315f76
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build verified SDK acquisition helper
+        run: |
+          cmake -S native -B build/native -DCHIPDIP_CLAP_HOST_TESTS=OFF
+          cmake --build build/native --config Release --target chipdip-sdk-lock
+      - name: Acquire verified SDK sources
+        run: |
+          node -e 'require("./packages/build-engine/vst3-sdk.cjs").acquireSdk().then(p=>require("fs").cpSync(p,process.env.RUNNER_TEMP+"/vst3sdk",{recursive:true})).catch(e=>{console.error(e);process.exitCode=1})'
+          node -e 'require("./packages/build-engine/audio-unit-sdk.cjs").acquireSdk().then(p=>require("fs").cpSync(p,process.env.RUNNER_TEMP+"/AudioUnitSDK",{recursive:true})).catch(e=>{console.error(e);process.exitCode=1})'
+      - name: Capture real state from immutable historical exporter
+        env:
+          LEGACY_COMMIT: ${{ matrix.commit }}
+          LEGACY_VERSION: ${{ matrix.version }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/legacy" "$LEGACY_COMMIT"
+          node tests/bc09-capture-legacy.cjs "$LEGACY_VERSION" "$RUNNER_TEMP/legacy" "$RUNNER_TEMP/capture" "$RUNNER_TEMP/vst3sdk" "$RUNNER_TEMP/AudioUnitSDK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-state-v${{ matrix.version }}
+          path: ${{ runner.temp }}/capture/captured
+          if-no-files-found: error

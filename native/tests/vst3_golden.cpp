@@ -11,6 +11,7 @@
 #include "public.sdk/source/common/memorystream.h"
 #include "eq_golden.hpp"
 #include "batch1_vectors.hpp"
+#include "v4_golden.hpp"
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -99,11 +100,51 @@ void batchTest(IComponent* component,IEditController* controller,IAudioProcessor
   }ok(processor->setProcessing(false),"batch stop");ok(component->setActive(false),"batch deactivate");
  }f.passed();
 }
+void latencyTest(IComponent* component,IEditController* controller,IAudioProcessor* processor,bool capacity){
+ check(controller->getParameterCount()==(capacity?97:7),"actual VST3 parameter capacity");
+ ParameterInfo bypass{};ok(controller->getParameterInfo(controller->getParameterCount()-1,bypass),"bypass metadata");check(bypass.flags&ParameterInfo::kIsBypass,"host bypass flag");
+ for(double sr:{44100.,48000.,96000.}){
+  ParameterChanges initial(1);point(initial,bypass.id,0,0);ProcessData edit{};edit.inputParameterChanges=&initial;ok(processor->process(edit),"bypass reset");
+  SpeakerArrangement arrangement=SpeakerArr::kStereo;ok(processor->setBusArrangements(&arrangement,1,&arrangement,1),"latency stereo");ProcessSetup setup{};setup.processMode=kRealtime;setup.symbolicSampleSize=kSample64;setup.maxSamplesPerBlock=257;setup.sampleRate=sr;
+  ok(processor->setupProcessing(setup),"latency setup");const size_t L=capacity?0:2*static_cast<size_t>(std::ceil(sr/1000.));check(processor->getLatencySamples()==L,"VST3 reported latency before activation");
+  ok(component->activateBus(kAudio,kInput,0,true),"input");ok(component->activateBus(kAudio,kOutput,0,true),"output");ok(component->setActive(true),"active");ok(processor->setProcessing(true),"start");check(processor->getLatencySamples()==L,"VST3 active latency");
+  std::array<double,257> l{},r{},ol{},orr{};double* ip[]={l.data(),r.data()},*op[]={ol.data(),orr.data()};AudioBusBuffers in{},out{};in.numChannels=out.numChannels=2;in.channelBuffers64=ip;out.channelBuffers64=op;ProcessData d{};d.processMode=kRealtime;d.symbolicSampleSize=kSample64;d.numInputs=d.numOutputs=1;d.inputs=&in;d.outputs=&out;
+  if(capacity){ParameterChanges edits(96);for(int i=0;i<96;++i){ParameterInfo q{};ok(controller->getParameterInfo(i,q),"96 metadata");point(edits,q.id,0,0);point(edits,q.id,127,1);}
+   d.numSamples=128;d.inputParameterChanges=&edits;l.fill(.02);r.fill(-.01);ok(processor->process(d),"96 simultaneous interpolated queues");for(size_t i=0;i<128;++i)check(std::isfinite(ol[i])&&std::isfinite(orr[i]),"capacity finite");
+  }else for(bool bypassed:{false,true}){
+   ok(processor->setProcessing(false),"stop for reset");ok(processor->setProcessing(true),"restart");
+   ParameterChanges off(1);point(off,bypass.id,0,0);ProcessData clear{};clear.inputParameterChanges=&off;ok(processor->process(clear),"reset bypass");
+   for(size_t at=0;at<L+150;){const auto n=static_cast<int32>(std::min<size_t>(37,L+150-at));l.fill(0);r.fill(0);if(!at){l[0]=.8;r[0]=-.4;}
+    ParameterChanges toggle(1);if(bypassed&&!at)point(toggle,bypass.id,1,1);d.numSamples=n;d.inputParameterChanges=bypassed&&!at?&toggle:nullptr;ok(processor->process(d),"impulse process");
+    for(int32 i=0;i<n;++i){const double expected=at+i==L?(bypassed?.8:std::pow(10.,-12./20.)):0;check(std::abs(ol[i]-expected)<1e-9&&std::abs(orr[i]+expected*.5)<1e-9,"VST3 wet/bypass impulse latency");}at+=n;
+   }
+  }
+  ok(processor->setProcessing(false),"stop");ok(component->setActive(false),"deactivate");
+ }
+ std::cout<<"PASS VST3 "<<(capacity?"96 DSP parameters and interpolated event chunking":"reported latency and aligned bypass impulse")<<"\n";
+}
+void v4StateTest(IComponent* component,IEditController* controller,IAudioProcessor* processor,const v4test::Fixture& f,bool roundtrip){
+ const v4test::Reference reference(f);
+ check(controller->getParameterCount()==static_cast<int32>(f.controls.size()+1),"V4 count");
+ auto load=[&](const v4test::Bytes& bytes,bool sync){auto b=bytes;MemoryStream stream(reinterpret_cast<char*>(b.data()),b.size());const auto code=component->setState(&stream);if(code==kResultOk&&sync){ok(stream.seek(0,IBStream::kIBSeekSet,nullptr),"V4 rewind");ok(controller->setComponentState(&stream),"V4 controller restore");}return code==kResultOk;};
+ auto save=[&](){MemoryStream stream;ok(component->getState(&stream),"V4 save");const auto* b=reinterpret_cast<const uint8_t*>(stream.getData());return v4test::Bytes(b,b+stream.getSize());};
+ check(load(v4test::read(f.file(roundtrip?".saved.state":".state")),true),"V4 load");
+ auto verify=[&](){for(const auto& q:f.controls)check(std::abs(controller->getParamNormalized(q.id)-q.normalized())<1e-8,"V4 controller value");check(controller->getParamNormalized(0x7fffffffu)==0,"V4 bypass");};
+ verify();const auto saved=save();f.checkState(saved,0x564443,true);
+ if(roundtrip){check(saved==v4test::read(f.file(".saved.state")),"V4 fresh VST3 serialization");check(!load(f.malformed(saved),true),"V4 incomplete VST3 state accepted");check(saved==save(),"V4 rejection changed state");verify();}
+ else v4test::write(f.file(".saved.state"),saved);
+ SpeakerArrangement arrangement=SpeakerArr::kStereo;ok(processor->setBusArrangements(&arrangement,1,&arrangement,1),"V4 stereo");ProcessSetup setup{};setup.processMode=kRealtime;setup.symbolicSampleSize=kSample64;setup.maxSamplesPerBlock=257;setup.sampleRate=v4test::rate;
+ ok(processor->setupProcessing(setup),"V4 setup");check(processor->getLatencySamples()==v4test::latency,"V4 latency");ok(component->activateBus(kAudio,kInput,0,true),"V4 input");ok(component->activateBus(kAudio,kOutput,0,true),"V4 output");ok(component->setActive(true),"V4 active");ok(processor->setProcessing(true),"V4 start");
+ std::array<double,257> l{},r{},ol{},orr{};double* ip[]={l.data(),r.data()},*op[]={ol.data(),orr.data()};AudioBusBuffers in{},out{};in.numChannels=out.numChannels=2;in.channelBuffers64=ip;out.channelBuffers64=op;ProcessData d{};d.processMode=kRealtime;d.symbolicSampleSize=kSample64;d.numInputs=d.numOutputs=1;d.inputs=&in;d.outputs=&out;
+ for(size_t at=0;at<v4test::frames;){const auto n=std::min<size_t>(257,v4test::frames-at);d.numSamples=n;for(size_t i=0;i<n;++i){l[i]=v4test::sample(at+i,0);r[i]=v4test::sample(at+i,1);}ok(processor->process(d),"V4 VST3 render");
+  for(size_t i=0;i<n;++i){reference.verify(at+i,0,ol[i],2e-8);reference.verify(at+i,1,orr[i],2e-8);}at+=n;
+ }ok(processor->setProcessing(false),"V4 stop");ok(component->setActive(false),"V4 deactivate");std::cout<<"PASS V4 "<<(roundtrip?"roundtrip":"migrate")<<" V"<<f.version<<" VST3 defaults and audio\n";
+}
 }
 int main(int argc,char** argv){try{
- const bool batchMode=argc==4&&std::string(argv[2])=="--batch";const bool eqMode=argc==9&&std::string(argv[2])=="--eq";const bool stateMode=argc==6&&(std::string(argv[2])=="save-v1"||std::string(argv[2])=="migrate"||std::string(argv[2])=="roundtrip");
- check(batchMode||eqMode||stateMode||(argc>=6&&(argc-2)%4==0),"usage: bundle kind initial min max ... or mode dir value-id mix-id");
- std::vector<Config> cfg;if(!stateMode&&!eqMode&&!batchMode)for(int i=2;i<argc;i+=4)cfg.push_back({argv[i],std::stod(argv[i+1]),std::stod(argv[i+2]),std::stod(argv[i+3])});
+ const bool v4Mode=argc==5&&std::string(argv[2])=="--v4-state";const bool latencyMode=argc==3&&(std::string(argv[2])=="--latency"||std::string(argv[2])=="--capacity");const bool batchMode=argc==4&&std::string(argv[2])=="--batch";const bool eqMode=argc==9&&std::string(argv[2])=="--eq";const bool stateMode=argc==6&&(std::string(argv[2])=="save-v1"||std::string(argv[2])=="migrate"||std::string(argv[2])=="roundtrip");
+ check(v4Mode||latencyMode||batchMode||eqMode||stateMode||(argc>=6&&(argc-2)%4==0),"usage: bundle kind initial min max ... or mode dir value-id mix-id");
+ std::vector<Config> cfg;if(!stateMode&&!eqMode&&!batchMode&&!latencyMode&&!v4Mode)for(int i=2;i<argc;i+=4)cfg.push_back({argv[i],std::stod(argv[i+1]),std::stod(argv[i+2]),std::stod(argv[i+3])});
  auto host=owned(new HostApplication);std::string error;
  auto module=VST3::Hosting::Module::create(argv[1],error);if(!module)throw std::runtime_error("module load: "+error);
  const auto& factory=module->getFactory();factory.setHostContext(host.get());
@@ -114,7 +155,9 @@ int main(int argc,char** argv){try{
  }
  check(component&&controller,"missing component or controller");ok(component->initialize(host.get()),"initialize");ok(controller->initialize(host.get()),"controller initialize");
  FUnknownPtr<IAudioProcessor> processor(component.get());check(processor!=nullptr,"audio processor");
- if(batchMode){batchTest(component.get(),controller.get(),processor.get(),batch1::Fixture(std::filesystem::u8path(argv[3])));}
+ if(v4Mode){v4StateTest(component.get(),controller.get(),processor.get(),v4test::Fixture(std::filesystem::u8path(argv[3])),std::string(argv[4])=="roundtrip");}
+ else if(latencyMode){latencyTest(component.get(),controller.get(),processor.get(),std::string(argv[2])=="--capacity");}
+ else if(batchMode){batchTest(component.get(),controller.get(),processor.get(),batch1::Fixture(std::filesystem::u8path(argv[3])));}
  else if(eqMode){eqTest(component.get(),controller.get(),processor.get(),argv[3],std::filesystem::u8path(argv[4]),eqtest::parseIds(argv+5));}
  else if(stateMode){stateTest(component.get(),controller.get(),processor.get(),argv[2],std::filesystem::u8path(argv[3]),static_cast<ParamID>(std::stoul(argv[4])),static_cast<ParamID>(std::stoul(argv[5])));}
  else{

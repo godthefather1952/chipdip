@@ -64,6 +64,8 @@ jobs:
         run: node tests/bc09-standalone-eq.cjs
       - name: All nine new standalone modules and exported audio defects
         run: node tests/bc09-standalone-batch1.cjs
+      - name: Native standalone V4 migration, latency metadata and aligned WAV
+        run: node tests/bc09-standalone-v4.cjs
   auv2:
     if: ${{ needs.scope.outputs.run == 'true' && (github.event_name == 'workflow_dispatch') }}
     needs: scope

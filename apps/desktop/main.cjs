@@ -5,7 +5,7 @@ const {execFile}=require('node:child_process'),{promisify}=require('node:util'),
 const {validate:validateV1}=require('../../packages/project-engine/project.cjs');
 const {normalize}=require('../../packages/project-engine/module-registry.cjs');
 const validate=p=>p?.version===2?normalize(p):validateV1(p);
-const dspArgs=p=>p.version===2?['--v2-eq',...p.modules.flatMap(m=>[m.kind,String(m.parameters.value),String(m.parameters.mix),String(m.parameters.gain??0),String(m.parameters.q??0.7071067811865476)])]:p.modules.flatMap(m=>[m.kind,String(m.value)]);const exec=promisify(execFile);
+const dspArgs=p=>p.version===2?['--v2-advanced',...p.modules.flatMap(m=>[m.kind,...['value','mix','gain','q','ratio','attack','release','makeup','range','frequency'].map(k=>String(m.parameters[k]??({gain:0,q:Math.SQRT1_2,ratio:4,attack:10,release:100,makeup:0,range:80,frequency:6000})[k]))])]:p.modules.flatMap(m=>[m.kind,String(m.value)]);const exec=promisify(execFile);
 const {inspectPlugin}=require('../../packages/plugin-intelligence/inspect.cjs');
 const {registry}=require('../../packages/plugin-intelligence/registry.cjs');
 const {presetStore}=require('../../packages/preset-engine/presets.cjs');

@@ -1,9 +1,9 @@
 'use strict';
 // Source-only generator. Validated data enters a fixed native template, never AI code.
 const {validate,kinds}=require('../project-engine/project.cjs');
-const {normalize,parameterIds,registry}=require('../project-engine/module-registry.cjs');
+const {normalize,parameterIds,registry,MAX_CHAIN_PARAMETERS,isDynamicsKind}=require('../project-engine/module-registry.cjs');
 const supported=Object.freeze(Object.keys(registry));
-const units=Object.freeze({gain:'dB',lowpass:'Hz',highpass:'Hz',saturation:'drive',compressor:'dB',limiter:'dB',gate:'dB',delay:'ms',tremolo:'Hz',chorus:'Hz',ambience:'feedback',dc_blocker:'Hz',stereo_width:'ratio',stereo_balance:'balance',low_shelf:'Hz',high_shelf:'Hz',parametric_bell:'Hz',notch:'Hz',bandpass:'Hz',allpass:'Hz'});
+const units=Object.freeze({gain:'dB',lowpass:'Hz',highpass:'Hz',saturation:'drive',compressor:'dB',limiter:'dB',gate:'dB',delay:'ms',tremolo:'Hz',chorus:'Hz',ambience:'feedback',dc_blocker:'Hz',stereo_width:'ratio',stereo_balance:'balance',low_shelf:'Hz',high_shelf:'Hz',parametric_bell:'Hz',notch:'Hz',bandpass:'Hz',allpass:'Hz',studio_compressor:'dB',lookahead_limiter:'dB',studio_gate:'dB',downward_expander:'dB',resonant_lowpass:'Hz',resonant_highpass:'Hz',tilt_eq:'Hz',lowpass_24:'Hz',highpass_24:'Hz',de_esser:'dB'});
 const {createHash}=require('node:crypto'),fs=require('node:fs/promises'),path=require('node:path');
 const ROOT=path.resolve(__dirname,'../..');
 const {layoutHeader}=require('./layout.cjs');
@@ -14,6 +14,7 @@ function plan(project,identity){
  if(typeof identity!=='string'||!/^com\.[a-z0-9]+(?:[.-][a-z0-9]+)+$/.test(identity)||identity.length>120)throw Error('Provide an explicit reverse-DNS plugin identity');
  if(/[\x00-\x1f\x7f]/.test(p.name)||Buffer.byteLength(p.name)>120)throw Error('Invalid plugin display name');
  const used=new Set(),v2=p.version===2,ids=v2?parameterIds(p,'clap'):null;
+ if(p.modules.some(m=>isDynamicsKind(m.kind)))used.add(0xfffffffe);
  const params=p.modules.map((m,i)=>{
   const id=createHash('sha256').update(m.id).digest().readUInt32LE(0);
   if(id===0xffffffff||used.has(id))throw Error('Parameter ID collision');used.add(id);
@@ -30,9 +31,10 @@ function plan(project,identity){
    if(key==='value'||key==='mix')continue;
    const id=ids.find(x=>x.moduleId===m.id&&x.key===key).id;
    if(used.has(id))throw Error('Parameter ID collision');used.add(id);
-   params.push({id,defaultValue:m.parameters[key],name:spec.label+' '+(i+1),moduleId:m.id,kind:m.kind,min:spec.min,max:spec.max,unit:key==='gain'?'dB':'Q',key,moduleIndex:i});
+   params.push({id,defaultValue:m.parameters[key],name:spec.label+' '+(i+1),moduleId:m.id,kind:m.kind,min:spec.min,max:spec.max,unit:({gain:'dB',q:'Q',ratio:'ratio',attack:'ms',release:'ms',makeup:'dB',range:'dB',frequency:'Hz'})[key],key,moduleIndex:i});
   }
  }
+ if(params.length>MAX_CHAIN_PARAMETERS)throw Error('Chain exceeds '+MAX_CHAIN_PARAMETERS+' DSP parameters.');
  return {identity,project:p,params};
 }
 function header(p){
@@ -40,11 +42,12 @@ function header(p){
  'inline constexpr char identity[]='+cppString(p.identity)+';\n'+
  'inline constexpr char name[]='+cppString(p.project.name)+';\n'+
  'inline constexpr bool schemaV2='+String(p.project.version===2)+';\n'+
+ 'inline constexpr bool hasDynamics='+String(p.project.modules.some(m=>isDynamicsKind(m.kind)))+';\n'+
  'inline constexpr bool extendedState='+String(p.params.some(x=>x.key==='gain'||x.key==='q'))+';\n'+
  'inline constexpr std::size_t moduleCount='+p.project.modules.length+';\n'+
- 'struct Parameter { std::uint32_t id; double initial; const char* name; const char* kind; double min; double max; const char* unit; std::size_t module; bool mix; std::uint8_t key; double migrationDefault; };\n'+
+ 'struct Parameter { std::uint32_t id; double initial; const char* name; const char* kind; double min; double max; const char* unit; std::size_t module; bool mix; std::uint8_t key; double migrationDefault; bool dynamics; };\n'+
  'inline constexpr std::array<Parameter,'+p.params.length+'> params{{\n'+
- p.params.map((x,i)=>'{'+x.id+'u,'+String(x.defaultValue)+','+cppString(x.name)+','+cppString(x.kind)+','+x.min+','+x.max+','+cppString(x.unit)+','+(x.moduleIndex??i)+','+String(x.key==='mix')+','+({value:0,mix:1,gain:2,q:3}[x.key||'value'])+','+String(x.key==='gain'?0:x.key==='q'?registry[x.kind].parameters.q.default:x.key==='mix'?1:x.defaultValue)+'}').join(',\n')+
+ p.params.map((x,i)=>'{'+x.id+'u,'+String(x.defaultValue)+','+cppString(x.name)+','+cppString(x.kind)+','+x.min+','+x.max+','+cppString(x.unit)+','+(x.moduleIndex??i)+','+String(x.key==='mix')+','+({value:0,mix:1,gain:2,q:3,ratio:4,attack:5,release:6,makeup:7,range:8,frequency:9}[x.key||'value'])+','+String(isDynamicsKind(x.kind)?(x.key==='mix'?0:registry[x.kind].parameters[x.key].default):x.key==='gain'?0:x.key==='q'?registry[x.kind].parameters.q.default:x.key==='mix'?1:x.defaultValue)+','+String(isDynamicsKind(x.kind))+'}').join(',\n')+
  '\n}};\n}\n';
 }
 async function exportSource(project,identity,out){
@@ -53,7 +56,7 @@ async function exportSource(project,identity,out){
  // Refuse existing directories; never overwrite user data or accept arbitrary template paths.
  await fs.mkdir(folder,{recursive:false,mode:0o700});
  try{
-  for(const [src,dest] of [['native/export/clap_plugin.cpp','plugin.cpp'],['native/src/dsp.hpp','dsp.hpp'],['native/src/block_chain.hpp','block_chain.hpp'],['native/src/module_registry.hpp','module_registry.hpp'],['native/export/ui_model.hpp','ui_model.hpp'],['native/export/native_ui_x11.hpp','native_ui_x11.hpp'],['native/export/native_ui_win32.hpp','native_ui_win32.hpp'],['native/export/native_ui_cocoa.hpp','native_ui_cocoa.hpp'],['native/export/clap_edit_queue.hpp','clap_edit_queue.hpp'],['native/export/StandaloneCMake.txt','CMakeLists.txt']])
+  for(const [src,dest] of [['native/export/clap_plugin.cpp','plugin.cpp'],['native/src/dsp.hpp','dsp.hpp'],['native/src/block_chain.hpp','block_chain.hpp'],['native/src/dynamics.hpp','dynamics.hpp'],['native/src/module_registry.hpp','module_registry.hpp'],['native/export/ui_model.hpp','ui_model.hpp'],['native/export/native_ui_x11.hpp','native_ui_x11.hpp'],['native/export/native_ui_win32.hpp','native_ui_win32.hpp'],['native/export/native_ui_cocoa.hpp','native_ui_cocoa.hpp'],['native/export/clap_edit_queue.hpp','clap_edit_queue.hpp'],['native/export/StandaloneCMake.txt','CMakeLists.txt']])
    await fs.copyFile(path.join(ROOT,src),path.join(folder,dest),require('node:fs').constants.COPYFILE_EXCL);
   await fs.writeFile(path.join(folder,'generated_project.hpp'),header(p),{flag:'wx'});
   await fs.writeFile(path.join(folder,'generated_layout.hpp'),layoutHeader(p),{flag:'wx'});
