@@ -24,6 +24,15 @@ function plan(project,identity){
   if(used.has(id))throw Error('Parameter ID collision');used.add(id);
   params.push({id,defaultValue:m.parameters.mix,name:'Wet mix '+(i+1),moduleId:m.id,kind:m.kind,min:spec.min,max:spec.max,unit:'mix',key:'mix',moduleIndex:i});
  }
+ if(v2)for(let i=0;i<p.modules.length;i++){
+  const m=p.modules[i];
+  for(const [key,spec] of Object.entries(registry[m.kind].parameters)){
+   if(key==='value'||key==='mix')continue;
+   const id=ids.find(x=>x.moduleId===m.id&&x.key===key).id;
+   if(used.has(id))throw Error('Parameter ID collision');used.add(id);
+   params.push({id,defaultValue:m.parameters[key],name:spec.label+' '+(i+1),moduleId:m.id,kind:m.kind,min:spec.min,max:spec.max,unit:key==='gain'?'dB':'Q',key,moduleIndex:i});
+  }
+ }
  return {identity,project:p,params};
 }
 function header(p){
@@ -31,10 +40,11 @@ function header(p){
  'inline constexpr char identity[]='+cppString(p.identity)+';\n'+
  'inline constexpr char name[]='+cppString(p.project.name)+';\n'+
  'inline constexpr bool schemaV2='+String(p.project.version===2)+';\n'+
+ 'inline constexpr bool extendedState='+String(p.params.some(x=>x.key==='gain'||x.key==='q'))+';\n'+
  'inline constexpr std::size_t moduleCount='+p.project.modules.length+';\n'+
- 'struct Parameter { std::uint32_t id; double initial; const char* name; const char* kind; double min; double max; const char* unit; std::size_t module; bool mix; };\n'+
+ 'struct Parameter { std::uint32_t id; double initial; const char* name; const char* kind; double min; double max; const char* unit; std::size_t module; bool mix; std::uint8_t key; double migrationDefault; };\n'+
  'inline constexpr std::array<Parameter,'+p.params.length+'> params{{\n'+
- p.params.map((x,i)=>'{'+x.id+'u,'+String(x.defaultValue)+','+cppString(x.name)+','+cppString(x.kind)+','+x.min+','+x.max+','+cppString(x.unit)+','+(x.moduleIndex??i)+','+String(x.key==='mix')+'}').join(',\n')+
+ p.params.map((x,i)=>'{'+x.id+'u,'+String(x.defaultValue)+','+cppString(x.name)+','+cppString(x.kind)+','+x.min+','+x.max+','+cppString(x.unit)+','+(x.moduleIndex??i)+','+String(x.key==='mix')+','+({value:0,mix:1,gain:2,q:3}[x.key||'value'])+','+String(x.key==='gain'?0:x.key==='q'?registry[x.kind].parameters.q.default:x.key==='mix'?1:x.defaultValue)+'}').join(',\n')+
  '\n}};\n}\n';
 }
 async function exportSource(project,identity,out){

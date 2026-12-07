@@ -285,7 +285,7 @@
         "min": 40,
         "max": 18000,
         "default": 250,
-        "label": "Low shelf +6 dB (Hz)",
+        "label": "Low shelf (Hz)",
         "step": 1,
         "smoothingMs": 5
       },
@@ -295,6 +295,22 @@
         "default": 1,
         "label": "Wet mix",
         "step": 0.01,
+        "smoothingMs": 5
+      },
+      "gain": {
+        "min": -18,
+        "max": 18,
+        "default": 0,
+        "label": "Gain (dB)",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "q": {
+        "min": 0.25,
+        "max": 8,
+        "default": 0.7071067811865476,
+        "label": "Q",
+        "step": 0.001,
         "smoothingMs": 5
       }
     }
@@ -305,7 +321,7 @@
         "min": 40,
         "max": 18000,
         "default": 4000,
-        "label": "High shelf +6 dB (Hz)",
+        "label": "High shelf (Hz)",
         "step": 1,
         "smoothingMs": 5
       },
@@ -315,6 +331,22 @@
         "default": 1,
         "label": "Wet mix",
         "step": 0.01,
+        "smoothingMs": 5
+      },
+      "gain": {
+        "min": -18,
+        "max": 18,
+        "default": 0,
+        "label": "Gain (dB)",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "q": {
+        "min": 0.25,
+        "max": 8,
+        "default": 0.7071067811865476,
+        "label": "Q",
+        "step": 0.001,
         "smoothingMs": 5
       }
     }
@@ -325,7 +357,7 @@
         "min": 40,
         "max": 18000,
         "default": 1000,
-        "label": "Bell +6 dB, Q 0.707 (Hz)",
+        "label": "Bell (Hz)",
         "step": 1,
         "smoothingMs": 5
       },
@@ -335,6 +367,22 @@
         "default": 1,
         "label": "Wet mix",
         "step": 0.01,
+        "smoothingMs": 5
+      },
+      "gain": {
+        "min": -18,
+        "max": 18,
+        "default": 0,
+        "label": "Gain (dB)",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "q": {
+        "min": 0.25,
+        "max": 8,
+        "default": 0.7071067811865476,
+        "label": "Q",
+        "step": 0.001,
         "smoothingMs": 5
       }
     }
@@ -345,7 +393,7 @@
         "min": 40,
         "max": 18000,
         "default": 1000,
-        "label": "Notch Q 0.707 (Hz)",
+        "label": "Notch (Hz)",
         "step": 1,
         "smoothingMs": 5
       },
@@ -355,6 +403,14 @@
         "default": 1,
         "label": "Wet mix",
         "step": 0.01,
+        "smoothingMs": 5
+      },
+      "q": {
+        "min": 0.25,
+        "max": 8,
+        "default": 0.7071067811865476,
+        "label": "Q",
+        "step": 0.001,
         "smoothingMs": 5
       }
     }
@@ -365,7 +421,7 @@
         "min": 40,
         "max": 18000,
         "default": 1000,
-        "label": "Band-pass Q 0.707 (Hz)",
+        "label": "Band-pass (Hz)",
         "step": 1,
         "smoothingMs": 5
       },
@@ -375,6 +431,14 @@
         "default": 1,
         "label": "Wet mix",
         "step": 0.01,
+        "smoothingMs": 5
+      },
+      "q": {
+        "min": 0.25,
+        "max": 8,
+        "default": 0.7071067811865476,
+        "label": "Q",
+        "step": 0.001,
         "smoothingMs": 5
       }
     }
@@ -385,7 +449,7 @@
         "min": 40,
         "max": 18000,
         "default": 1000,
-        "label": "All-pass Q 0.707 (Hz)",
+        "label": "All-pass (Hz)",
         "step": 1,
         "smoothingMs": 5
       },
@@ -395,6 +459,14 @@
         "default": 1,
         "label": "Wet mix",
         "step": 0.01,
+        "smoothingMs": 5
+      },
+      "q": {
+        "min": 0.25,
+        "max": 8,
+        "default": 0.7071067811865476,
+        "label": "Q",
+        "step": 0.001,
         "smoothingMs": 5
       }
     }

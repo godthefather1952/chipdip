@@ -15,7 +15,7 @@ struct Stage{
  Kind kind; double value,state=0,coefficient=0,envelope=0,phase=0,rate=0,attack=0,release=0;
  // New filters: normalized bilinear-transform coefficients, transposed direct form II.
  double b0=1,b1=0,b2=0,a1=0,a2=0,z1=0,z2=0;
- double gainDb=6,quality=0.7071067811865476;
+ double gainDb=0,quality=0.7071067811865476;
  static bool isFrequency(std::string_view name) noexcept {
   return name=="lowpass"||name=="highpass"||name=="dc_blocker"||name=="low_shelf"||name=="high_shelf"||name=="parametric_bell"||name=="notch"||name=="bandpass"||name=="allpass";
  }

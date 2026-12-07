@@ -9,6 +9,9 @@ namespace chipdip::v2 {
 // bounded sample-offset events; every registered parameter has its own timeline.
 struct ModuleConfig { std::string kind; double value,mix=1,gain=eqGain.initial,q=eqQ.initial; };
 enum class Parameter : uint8_t { value,mix,gain,q,count };
+inline void assignParameter(ModuleConfig& c,std::string_view kind,Parameter p,double v){
+ switch(p){case Parameter::value:c.kind=kind;c.value=v;break;case Parameter::mix:c.mix=v;break;case Parameter::gain:c.gain=v;break;case Parameter::q:c.q=v;break;default:throw std::invalid_argument("invalid parameter key");}
+}
 struct Event { size_t offset,module; Parameter parameter; double target; bool immediate=false; };
 struct Ramp {
  double current,target,step=0; size_t left=0;
