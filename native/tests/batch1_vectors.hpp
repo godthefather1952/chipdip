@@ -41,7 +41,7 @@ struct Row{
  double phase(size_t i)const{return 2*pi*hz*double(i)/rate;}
  double sample(size_t i,size_t ch)const{if(distortion)return stimulus(i,ch);if(deesser){const double phase=2*pi*i/rate,lo=.035*std::sin(phase*250),hi=.18*std::sin(phase*9000);const auto s=static_cast<size_t>(i/(rate*.1))%4;return s==0?(ch?hi:lo):s==1?(ch?lo:hi):s==2?(ch?-lo:lo):(ch?-hi*.7:hi);}return ch?.055*std::cos(phase(i)+.8):.08*std::cos(phase(i));}
  void prepare(){
-  if(distortion){oracle.resize(frames());for(size_t c=0;c<2;++c){double held=0;const uint64_t hz=static_cast<uint64_t>(std::min(rate,std::nearbyint(value))),sr=static_cast<uint64_t>(rate);
+  if(distortion){oracle.resize(frames());for(size_t c=0;c<2;++c){double held=0;const bool hold=kind=="sample_rate_reducer";const uint64_t hz=hold?static_cast<uint64_t>(std::min(rate,std::nearbyint(value))):0,sr=hold?static_cast<uint64_t>(rate):1;
    for(size_t i=0;i<frames();++i){const double x=sample(i,c);double y;if(kind=="sample_rate_reducer"){if((i+1)*hz/sr>i*hz/sr)held=x;y=held;}else y=transfer(x);oracle[i][c]=x+(y-x)*mix;}}return;}
   if(!deesser)return;oracle.resize(frames());const double a=std::exp(-2*pi*gain/rate),at=std::exp(-1000/(rate*matrix[0])),rel=std::exp(-1000/(rate*matrix[1]));std::array<double,2> prior{},hp{};double g=0;for(size_t i=0;i<frames();++i){std::array<double,2>x{sample(i,0),sample(i,1)};for(size_t c=0;c<2;++c){hp[c]=a*(hp[c]+x[c]-prior[c]);prior[c]=x[c];}const double peak=std::max(std::abs(hp[0]),std::abs(hp[1])),target=-std::min(q,std::max(0.,20*std::log10(std::max(peak,1e-30))-value)*.75),coef=target<g?at:rel;g=coef*g+(1-coef)*target;const double wet=1-mix+mix*std::pow(10.,g/20);for(size_t c=0;c<2;++c)oracle[i][c]=x[c]*wet;}}
  double expected(size_t i,size_t ch)const{if(deesser||distortion)return oracle.at(i)[ch];const auto w=phase(i);const auto k=ch*4;return .08*(matrix[k]*std::cos(w)-matrix[k+1]*std::sin(w))+.055*(matrix[k+2]*std::cos(w+.8)-matrix[k+3]*std::sin(w+.8));}
@@ -57,6 +57,8 @@ struct Fixture{
   for(auto& r:rows){if(!(in>>r.rate>>r.value>>r.mix>>r.gain>>r.q>>r.hz))throw std::runtime_error("invalid vector row");for(auto& x:r.matrix)if(!(in>>x)||!std::isfinite(x))throw std::runtime_error("invalid matrix");r.deesser=kind=="de_esser";r.kind=kind;r.distortion=Row::isDistortion(kind);r.prepare();}
   std::string trailing;if(in>>trailing)throw std::runtime_error("trailing fixture data");
  }
+ // BC09-03 state fixture: non-default value (rows[0] carries the default) and partial wet mix.
+ const Row& stateRow()const{for(const auto& r:rows)if(r.value!=rows.front().value&&r.mix>0&&r.mix<1)return r;throw std::runtime_error("no non-default state row");}
  void passed()const{std::cout<<"PASS batch1 "<<kind<<" "<<rows.size()<<" independent audio cases\n";}
 };
 }

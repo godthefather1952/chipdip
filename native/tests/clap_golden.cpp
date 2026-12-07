@@ -115,7 +115,7 @@ void renderRow(const clap_plugin_t* p,const batch1::Row& row){
 // fresh instance, verify parameters and audio, and require atomic rejection of malformed records.
 void distortionState(const clap_plugin_t* p,const clap_plugin_params_t* params,const batch1::Fixture& f,const std::function<const clap_plugin_t*()>& fresh){
  auto* st=static_cast<const clap_plugin_state_t*>(p->get_extension(p,CLAP_EXT_STATE));req(st&&f.params.size()==2,"distortion state interfaces");
- const auto& row=*std::find_if(f.rows.begin(),f.rows.end(),[](const batch1::Row& x){return x.mix>0&&x.mix<1;});
+ const auto& row=f.stateRow();
  for(const auto& q:f.params){Input edit(q.id,row.plain(q.key),0);params->flush(p,&edit.api,nullptr);}
  auto save=[](const clap_plugin_t* x){auto* s=static_cast<const clap_plugin_state_t*>(x->get_extension(x,CLAP_EXT_STATE));Stream b;clap_ostream_t out{&b,writeState};req(s&&s->save(x,&out),"distortion save");return b.bytes;};
  auto load=[](const clap_plugin_t* x,std::vector<uint8_t> bytes){auto* s=static_cast<const clap_plugin_state_t*>(x->get_extension(x,CLAP_EXT_STATE));Stream b{std::move(bytes)};clap_istream_t in{&b,readState};return s->load(x,&in);};
@@ -127,6 +127,8 @@ void distortionState(const clap_plugin_t* p,const clap_plugin_params_t* params,c
  auto truncated=bytes;truncated.pop_back();req(!load(q,truncated)&&save(q)==bytes,"truncated distortion state accepted or mutated");
  auto range=bytes;const double bad=f.params[0].max+1;std::memcpy(range.data()+12,&bad,8);req(!load(q,range)&&save(q)==bytes,"out-of-range distortion state accepted or mutated");
  auto nan=bytes;const double qn=std::numeric_limits<double>::quiet_NaN();std::memcpy(nan.data()+24,&qn,8);req(!load(q,nan)&&save(q)==bytes,"NaN distortion state accepted or mutated");
+ // Earlier valid record changed, later record corrupt: nothing may be applied.
+ auto partial=bytes;const double other=f.rows.front().value;std::memcpy(partial.data()+12,&other,8);std::memcpy(partial.data()+24,&qn,8);req(!load(q,partial)&&save(q)==bytes,"partially valid distortion state applied");
  renderRow(q,row);q->destroy(q);
  std::cout<<"PASS CLAP "<<f.kind<<" V2 state fresh-instance restore, audio and atomic rejection\n";
 }
