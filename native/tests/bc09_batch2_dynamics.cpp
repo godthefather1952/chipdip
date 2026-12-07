@@ -8,8 +8,9 @@
 using namespace chipdip::dynamics;
 namespace {
 struct Mismatch:std::runtime_error{using std::runtime_error::runtime_error;};
+std::string_view fixtureName;
 void equal(double actual,double expected,const char* where){
- if(!std::isfinite(actual)||std::abs(actual-expected)>2e-10){std::cerr<<"GOLDEN_AUDIO_MISMATCH "<<where<<" actual="<<actual<<" expected="<<expected<<"\n";throw Mismatch(where);}
+ if(!std::isfinite(actual)||std::abs(actual-expected)>2e-10){std::cerr<<"GOLDEN_AUDIO_MISMATCH "<<fixtureName<<" "<<where<<" actual="<<actual<<" expected="<<expected<<"\n";throw Mismatch(where);}
 }
 double amp(double d){return std::pow(10.,d/20.);}
 void require(bool ok,const char* where){if(!ok)throw std::runtime_error(where);}
@@ -39,6 +40,23 @@ void step(Kind k,double sr,size_t channels){
  auto invalid=s;invalid.releaseMs=std::numeric_limits<double>::quiet_NaN();require(!p.set(invalid),"invalid parameter accepted");
  for(int i=0;i<513;++i){auto x=std::array<double,2>{.02,-.1};require(p.processFrame(x)==fresh.processFrame(x),"invalid settings mutated state");}
 }
+void partition(Kind k,double sr,size_t channels){
+ Settings s;s.threshold=-18;s.ratio=4;s.attackMs=3;s.releaseMs=17;s.mix=.5;
+ Processor a(k,sr,channels,s),b(k,sr,channels,s);
+ std::array<double,1024> l{},r{},x{},y{};
+ for(size_t i=0;i<l.size();++i){l[i]=.3*std::sin(i*.13);r[i]=.7*std::cos(i*.17);}x=l;y=r;
+ std::array<double*,2> p{l.data(),r.data()},q{x.data(),y.data()};
+ require(a.process(std::span(p.data(),channels),l.size()),"full block");
+ for(size_t at=0;at<x.size();){const auto n=std::min<size_t>(at%2?113:73,x.size()-at);q={x.data()+at,y.data()+at};require(b.process(std::span(q.data(),channels),n),"partition");at+=n;}
+ require(l==x&&(channels==1||r==y),"partition parity");
+ l.fill(.08);r.fill(-.25);x=l;y=r;
+ // A nonfinite sample late in a block must not modify earlier samples or history.
+ l.back()=std::numeric_limits<double>::quiet_NaN();p={l.data(),r.data()};q={x.data(),y.data()};
+ require(!a.process(std::span(p.data(),channels),l.size()),"invalid block accepted");
+ for(size_t i=0;i+1<l.size();++i)require(l[i]==x[i],"invalid input mutated samples");require(r==y,"invalid input mutated right channel");
+ l.back()=x.back();require(a.process(std::span(p.data(),channels),l.size())&&b.process(std::span(q.data(),channels),x.size()),"post rejection processing");
+ require(l==x&&(channels==1||r==y),"invalid block mutated history");
+}
 void limit(double sr,size_t channels,double mix){
  Settings s;s.threshold=-6;s.releaseMs=5;s.mix=mix;
  Processor p(Kind::limiter,sr,channels,s);const size_t L=static_cast<size_t>(std::ceil(sr/1000));
@@ -61,10 +79,11 @@ void limit(double sr,size_t channels,double mix){
 }
 }
 int main(int argc,char** argv){try{
- require(argc==2,"module required");const std::string_view name=argv[1];Kind k;
+ require(argc==2,"module required");const std::string_view name=argv[1];fixtureName=name;Kind k;
  if(name=="studio_compressor")k=Kind::compressor;else if(name=="lookahead_limiter")k=Kind::limiter;else if(name=="studio_gate")k=Kind::gate;else if(name=="downward_expander")k=Kind::expander;else throw std::runtime_error("unknown fixture");
  for(double sr:{44100.,48000.,96000.,192000.,384000.})for(size_t channels:{1u,2u}){
   if(k==Kind::limiter)for(double mix:{0.,.5,1.})limit(sr,channels,mix);else step(k,sr,channels);
+  partition(k,sr,channels);
  }
  std::cout<<"PASS BC09-02 native "<<name<<" independent curves, dynamics and latency\n";return 0;
  }catch(const Mismatch&){return 42;}catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}}

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <span>
 #include <stdexcept>
 #include <vector>
 namespace chipdip::dynamics {
@@ -51,6 +52,15 @@ public:
  size_t latencyFrames()const noexcept{return delay;}
  bool set(Settings next)noexcept{if(!valid(kind,next))return false;settings=next;coefficients();return true;}
  void reset()noexcept{reductionDb=0;limitGain=1;open=false;write=head=used=0;frame=0;std::fill(history.begin(),history.end(),std::array<double,2>{});}
+ // Validate the entire block before processing any samples. This is the native
+ // slice entry point until the shared BlockChain automation adapter is wired.
+ bool process(std::span<double*> audio,size_t frames)noexcept{
+  if(audio.size()!=channels||frames>8192)return false;
+  for(auto* p:audio)if(!p)return false;
+  if(channels==2&&audio[0]==audio[1])return false;
+  for(auto* p:audio)for(size_t i=0;i<frames;++i)if(!std::isfinite(p[i]))return false;
+  for(size_t i=0;i<frames;++i){auto y=processFrame({audio[0][i],channels==2?audio[1][i]:0.});for(size_t c=0;c<channels;++c)audio[c][i]=y[c];}return true;
+ }
  // Caller validates a full block before entering processFrame. Linked channels
  // share one gain; mono ignores right. No allocation, external detector or host call.
  std::array<double,2> processFrame(std::array<double,2> in)noexcept{
