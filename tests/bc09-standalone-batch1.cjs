@@ -12,8 +12,28 @@ function state(params,row){const b=Buffer.alloc(8+params.length*12);b.writeUInt3
   let mismatch=false,passed=0;for(const [i,row] of batch.cases(c.batch).entries()){
    const input=path.join(src,'input'+i+'.wav'),output=path.join(src,'output'+i+'.wav'),st=path.join(src,'state'+i);const b=wav(row);await fs.writeFile(input,b);await fs.writeFile(st,state(p.params,row));run(bin,['--render-state',st,input,output]);
    const out=await fs.readFile(output);assert.equal(out.length,b.length);assert.equal(out.readUInt32LE(24),row.rate);assert.equal(out.readUInt16LE(22),2);assert.equal(out.readUInt16LE(20),3);
-   for(let j=row.kind==='de_esser'?0:Math.floor(row.rate*.4);j<(b.length-44)/8;j++){const e=batch.expected(row,j);for(let ch=0;ch<2;ch++){const actual=out.readFloatLE(44+j*8+ch*4);if(!Number.isFinite(actual)||Math.abs(actual-e[ch])>2e-6){if(!c.defect)throw Error('GOLDEN_AUDIO_MISMATCH '+c.batch+' '+JSON.stringify(row)+' frame '+j);mismatch=true;break;}}if(mismatch)break;}
+   for(let j=row.kind==='de_esser'||batch.distortionKinds.includes(row.kind)?0:Math.floor(row.rate*.4);j<(b.length-44)/8;j++){const e=batch.expected(row,j);for(let ch=0;ch<2;ch++){const actual=out.readFloatLE(44+j*8+ch*4);if(!Number.isFinite(actual)||Math.abs(actual-e[ch])>2e-6){if(!c.defect)throw Error('GOLDEN_AUDIO_MISMATCH '+c.batch+' '+JSON.stringify(row)+' frame '+j);mismatch=true;break;}}if(mismatch)break;}
    await Promise.all([input,output,st].map(x=>fs.rm(x)));if(mismatch)break;passed++;
-  }if(c.defect){assert(mismatch,'mutant survived '+c.batch);console.log('PASS standalone exported mutant rejected '+c.batch+' GOLDEN_AUDIO_MISMATCH');}else{assert.equal(passed,batch.cases(c.batch).length);console.log('PASS standalone '+c.batch+' '+passed+' independent audio cases');}
+  }
+  if(!c.defect&&batch.distortionKinds.includes(c.batch)){
+   // BC09-03: fresh-process V2 state rejection must be atomic (no output written, non-zero exit).
+   const row=batch.cases(c.batch)[1],input=path.join(src,'reject.wav'),good=state(p.params,row);await fs.writeFile(input,wav(row));
+   const bad=[good.subarray(0,good.length-1),Buffer.from(good),Buffer.from(good)];bad[1].writeDoubleLE(p.params[0].max+1,12);bad[2].writeDoubleLE(NaN,24);
+   for(const [k,b] of bad.entries()){const st=path.join(src,'bad'+k),output=path.join(src,'rejected'+k+'.wav');await fs.writeFile(st,b);
+    const r=spawnSync(bin,['--render-state',st,input,output],{encoding:'utf8',timeout:180000,windowsHide:true});
+    assert(!r.error,'standalone failed to launch '+(r.error&&r.error.message));assert.equal(r.signal,null,'standalone terminated by signal');
+    assert.equal(r.status,1,'malformed distortion state must be rejected with exit 1 '+c.batch+' '+k);assert.match(r.stderr,/truncated state|invalid state value|invalid or duplicate state record/,'rejection diagnostic '+c.batch+' '+k);
+    await assert.rejects(fs.stat(output),'rejected state wrote output '+c.batch);await fs.rm(st);}
+   // Actual saved-state round trip: the exported binary writes its own V2 file, whose layout and
+   // stable IDs are checked independently, then renders from it against the default-value oracle.
+   const own=path.join(src,'own.state'),ownOut=path.join(src,'own.wav'),base=batch.cases(c.batch)[0];run(bin,['--save-state',own]);
+   const saved=await fs.readFile(own);assert.equal(saved.length,8+p.params.length*12);assert.equal(saved.readUInt32LE(0),0x32534443);assert.equal(saved.readUInt32LE(4),p.params.length);
+   p.params.forEach((q,i)=>{assert.equal(saved.readUInt32LE(8+i*12),q.id,'saved stable ID');assert.equal(saved.readDoubleLE(12+i*12),q.key==='mix'?1:base.value,'saved default');});
+   await assert.rejects(fs.stat(ownOut));await fs.writeFile(input,wav(base));run(bin,['--render-state',own,input,ownOut]);
+   const rendered=await fs.readFile(ownOut),expectedLength=44+(Math.floor(base.rate*.4)+2048)*8;assert.equal(rendered.length,expectedLength,'saved-state render length');assert.equal(rendered.toString('ascii',0,4),'RIFF');assert.equal(rendered.toString('ascii',8,12),'WAVE');assert.equal(rendered.readUInt16LE(20),3);assert.equal(rendered.readUInt16LE(22),2);assert.equal(rendered.readUInt32LE(24),base.rate);for(let j=0;j<(rendered.length-44)/8;j++){const e=batch.expected(base,j);for(let ch=0;ch<2;ch++){const x=rendered.readFloatLE(44+j*8+ch*4);if(!(Math.abs(x-e[ch])<=2e-6))throw Error('GOLDEN_AUDIO_MISMATCH saved-state round trip '+c.batch+' frame '+j);}}
+   await Promise.all([own,ownOut].map(x=>fs.rm(x)));
+   await fs.rm(input);console.log('PASS standalone '+c.batch+' own saved V2 state round trip and malformed state rejected atomically');
+  }
+  if(c.defect){assert(mismatch,'mutant survived '+c.batch);console.log('PASS standalone exported mutant rejected '+c.batch+' GOLDEN_AUDIO_MISMATCH');}else{assert.equal(passed,batch.cases(c.batch).length);console.log('PASS standalone '+c.batch+' '+passed+' independent audio cases');}
  }}finally{await fs.rm(root,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1;});

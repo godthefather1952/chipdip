@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 namespace{
@@ -122,23 +123,59 @@ OSStatus batchInput(void* ctx,AudioUnitRenderActionFlags*,const AudioTimeStamp* 
  for(UInt32 b=0;b<data->mNumberBuffers;++b){auto& buffer=data->mBuffers[b];auto* p=static_cast<float*>(buffer.mData);if(!p||buffer.mDataByteSize<n*buffer.mNumberChannels*sizeof(float))return kAudio_ParamError;
   for(UInt32 i=0;i<n;++i)for(UInt32 c=0;c<buffer.mNumberChannels;++c)p[i*buffer.mNumberChannels+c]=float(row.sample(static_cast<size_t>(time->mSampleTime)+i,ch+c));ch+=buffer.mNumberChannels;}return noErr;
 }
+AudioUnit openBatchUnit(AudioComponent component,const batch1::Row& row){
+ AudioUnit unit=nullptr;ok(AudioComponentInstanceNew(component,&unit),"batch instantiate");
+ AudioStreamBasicDescription fmt{};fmt.mSampleRate=row.rate;fmt.mFormatID=kAudioFormatLinearPCM;fmt.mFormatFlags=kAudioFormatFlagIsFloat|kAudioFormatFlagIsPacked|kAudioFormatFlagIsNonInterleaved;fmt.mBytesPerPacket=fmt.mBytesPerFrame=4;fmt.mFramesPerPacket=1;fmt.mChannelsPerFrame=2;fmt.mBitsPerChannel=32;
+ for(auto scope:{kAudioUnitScope_Input,kAudioUnitScope_Output})ok(AudioUnitSetProperty(unit,kAudioUnitProperty_StreamFormat,scope,0,&fmt,sizeof(fmt)),"batch format");
+ UInt32 maxFrames=512;ok(AudioUnitSetProperty(unit,kAudioUnitProperty_MaximumFramesPerSlice,kAudioUnitScope_Global,0,&maxFrames,sizeof(maxFrames)),"batch maximum frames");
+ AURenderCallbackStruct cb{batchInput,const_cast<batch1::Row*>(&row)};ok(AudioUnitSetProperty(unit,kAudioUnitProperty_SetRenderCallback,kAudioUnitScope_Input,0,&cb,sizeof(cb)),"batch callback");ok(AudioUnitInitialize(unit),"batch initialize");
+ return unit;
+}
+// AU parameter value for a fixture plain value (AU may expose plain or normalized ranges).
+float auValue(AudioUnit unit,const batch1::Parameter& q,double plain){
+ AudioUnitParameterInfo info{};UInt32 n=sizeof(info);ok(AudioUnitGetProperty(unit,kAudioUnitProperty_ParameterInfo,kAudioUnitScope_Global,q.id,&info,&n),"batch info");
+ if((info.flags&kAudioUnitParameterFlag_CFNameRelease)&&info.cfNameString)CFRelease(info.cfNameString);
+ check((std::abs(info.minValue-q.min)<1e-6&&std::abs(info.maxValue-q.max)<1e-6)||(info.minValue==0&&info.maxValue==1),"batch range");
+ const double normalized=(plain-q.min)/(q.max-q.min);return float(info.minValue+(info.maxValue-info.minValue)*normalized);
+}
+void renderBatch(AudioUnit unit,const batch1::Row& row){
+ for(size_t at=0;at<row.frames();){const UInt32 n=static_cast<UInt32>(std::min<size_t>(at%2?113:257,row.frames()-at));std::array<float,257> l{},r{};struct{UInt32 count;AudioBuffer buffers[2];} data{2,{{1,n*4,l.data()},{1,n*4,r.data()}}};AudioTimeStamp time{};time.mFlags=kAudioTimeStampSampleTimeValid;time.mSampleTime=at;AudioUnitRenderActionFlags flags=0;
+  ok(AudioUnitRender(unit,&flags,&time,0,n,reinterpret_cast<AudioBufferList*>(&data)),"batch render");
+  for(size_t i=0;i<n;++i){row.verify(at+i,0,l[i],3e-6);row.verify(at+i,1,r[i],3e-6);}at+=n;
+ }
+}
+void closeBatchUnit(AudioUnit unit){ok(AudioUnitUninitialize(unit),"batch uninitialize");ok(AudioComponentInstanceDispose(unit),"batch dispose");}
+// BC09-03 ClassInfo lifecycle: non-default value/mix saved by one instance, restored into a fresh instance,
+// parameters/payload/audio verified; malformed and partially valid processor payloads rejected atomically.
+void distortionState(AudioComponent component,const batch1::Fixture& f){
+ check(f.params.size()==2,"distortion parameters");const auto& row=f.stateRow();
+ auto plist=[](AudioUnit u){CFPropertyListRef state=nullptr;UInt32 n=sizeof(state);ok(AudioUnitGetProperty(u,kAudioUnitProperty_ClassInfo,kAudioUnitScope_Global,0,&state,&n),"distortion class info");check(state&&CFGetTypeID(state)==CFDictionaryGetTypeID(),"distortion dictionary");return state;};
+ auto payload=[](CFPropertyListRef state){auto raw=static_cast<CFDataRef>(CFDictionaryGetValue(static_cast<CFDictionaryRef>(state),CFSTR("Processor State")));check(raw&&CFGetTypeID(raw)==CFDataGetTypeID(),"distortion processor payload");return std::vector<uint8_t>(CFDataGetBytePtr(raw),CFDataGetBytePtr(raw)+CFDataGetLength(raw));};
+ auto current=[&](AudioUnit u){auto st=plist(u);auto b=payload(st);CFRelease(st);return b;};
+ auto replaced=[&](AudioUnit u,const std::vector<uint8_t>& bytes){auto original=plist(u);auto copy=CFPropertyListCreateDeepCopy(nullptr,original,kCFPropertyListMutableContainersAndLeaves);CFRelease(original);check(copy,"distortion mutable preset");auto data=CFDataCreate(nullptr,bytes.data(),static_cast<CFIndex>(bytes.size()));check(data,"distortion data");CFDictionarySetValue(static_cast<CFMutableDictionaryRef>(const_cast<void*>(copy)),CFSTR("Processor State"),data);CFRelease(data);return copy;};
+ auto load=[](AudioUnit u,CFPropertyListRef state){const auto code=AudioUnitSetProperty(u,kAudioUnitProperty_ClassInfo,kAudioUnitScope_Global,0,&state,sizeof(state));CFRelease(state);return code;};
+ AudioUnit a=openBatchUnit(component,row);
+ for(const auto& q:f.params)ok(AudioUnitSetParameter(a,q.id,kAudioUnitScope_Global,0,auValue(a,q,row.plain(q.key)),0),"distortion edit");
+ auto saved=plist(a);const auto bytes=payload(saved);
+ check(bytes.size()==8+3*12&&bytes[0]==0x43&&bytes[1]==0x44&&bytes[2]==0x56&&bytes[3]==0x32,"distortion AU processor payload layout");
+ AudioUnit b=openBatchUnit(component,row);ok(load(b,saved),"distortion fresh ClassInfo restore");
+ for(const auto& q:f.params){AudioUnitParameterValue v=0;ok(AudioUnitGetParameter(b,q.id,kAudioUnitScope_Global,0,&v),"distortion restored parameter");const float e=auValue(b,q,row.plain(q.key));check(std::abs(v-e)<=1e-5f*std::max(1.f,std::abs(e)),"distortion restored AU value");}
+ check(current(b)==bytes,"distortion fresh re-save");
+ const double nan=std::numeric_limits<double>::quiet_NaN(),high=1.5,other=0;
+ auto truncated=bytes;truncated.pop_back();auto range=bytes;std::memcpy(range.data()+12,&high,8);auto bad=bytes;std::memcpy(bad.data()+24,&nan,8);auto partial=bytes;std::memcpy(partial.data()+12,&other,8);std::memcpy(partial.data()+24,&nan,8);
+ for(const auto& m:{truncated,range,bad,partial}){check(load(b,replaced(b,m))!=noErr,"malformed distortion ClassInfo accepted");check(current(b)==bytes,"rejected distortion ClassInfo changed state");}
+ renderBatch(b,row);closeBatchUnit(b);closeBatchUnit(a);
+ std::cout<<"PASS AUv2 "<<f.kind<<" ClassInfo fresh-instance restore, audio and atomic rejection\n";
+}
 void batchTest(AudioComponent component,batch1::Fixture f){
  for(auto& row:f.rows){
-  AudioUnit unit=nullptr;ok(AudioComponentInstanceNew(component,&unit),"batch instantiate");
-  AudioStreamBasicDescription fmt{};fmt.mSampleRate=row.rate;fmt.mFormatID=kAudioFormatLinearPCM;fmt.mFormatFlags=kAudioFormatFlagIsFloat|kAudioFormatFlagIsPacked|kAudioFormatFlagIsNonInterleaved;fmt.mBytesPerPacket=fmt.mBytesPerFrame=4;fmt.mFramesPerPacket=1;fmt.mChannelsPerFrame=2;fmt.mBitsPerChannel=32;
-  for(auto scope:{kAudioUnitScope_Input,kAudioUnitScope_Output})ok(AudioUnitSetProperty(unit,kAudioUnitProperty_StreamFormat,scope,0,&fmt,sizeof(fmt)),"batch format");
-  UInt32 maxFrames=512;ok(AudioUnitSetProperty(unit,kAudioUnitProperty_MaximumFramesPerSlice,kAudioUnitScope_Global,0,&maxFrames,sizeof(maxFrames)),"batch maximum frames");
-  AURenderCallbackStruct cb{batchInput,&row};ok(AudioUnitSetProperty(unit,kAudioUnitProperty_SetRenderCallback,kAudioUnitScope_Input,0,&cb,sizeof(cb)),"batch callback");ok(AudioUnitInitialize(unit),"batch initialize");
+  AudioUnit unit=openBatchUnit(component,row);
   UInt32 bytes=0;ok(AudioUnitGetPropertyInfo(unit,kAudioUnitProperty_ParameterList,kAudioUnitScope_Global,0,&bytes,nullptr),"batch list size");check(bytes>0&&bytes<=4096&&bytes%sizeof(AudioUnitParameterID)==0,"batch list bound");std::vector<AudioUnitParameterID> ids(bytes/sizeof(AudioUnitParameterID));ok(AudioUnitGetProperty(unit,kAudioUnitProperty_ParameterList,kAudioUnitScope_Global,0,ids.data(),&bytes),"batch list");
-  for(const auto& q:f.params){check(std::find(ids.begin(),ids.end(),q.id)!=ids.end(),"batch ID");AudioUnitParameterInfo info{};UInt32 n=sizeof(info);ok(AudioUnitGetProperty(unit,kAudioUnitProperty_ParameterInfo,kAudioUnitScope_Global,q.id,&info,&n),"batch info");
-   check((std::abs(info.minValue-q.min)<1e-6&&std::abs(info.maxValue-q.max)<1e-6)||(info.minValue==0&&info.maxValue==1),"batch range");
-   if((info.flags&kAudioUnitParameterFlag_CFNameRelease)&&info.cfNameString)CFRelease(info.cfNameString);
-   const double normalized=(row.plain(q.key)-q.min)/(q.max-q.min);const float x=float(info.minValue+(info.maxValue-info.minValue)*normalized);ok(AudioUnitSetParameter(unit,q.id,kAudioUnitScope_Global,0,x,0),"batch edit");}
-  for(size_t at=0;at<row.frames();){const UInt32 n=static_cast<UInt32>(std::min<size_t>(at%2?113:257,row.frames()-at));std::array<float,257> l{},r{};struct{UInt32 count;AudioBuffer buffers[2];} data{2,{{1,n*4,l.data()},{1,n*4,r.data()}}};AudioTimeStamp time{};time.mFlags=kAudioTimeStampSampleTimeValid;time.mSampleTime=at;AudioUnitRenderActionFlags flags=0;
-   ok(AudioUnitRender(unit,&flags,&time,0,n,reinterpret_cast<AudioBufferList*>(&data)),"batch render");
-   for(size_t i=0;i<n;++i){row.verify(at+i,0,l[i],3e-6);row.verify(at+i,1,r[i],3e-6);}at+=n;
-  }ok(AudioUnitUninitialize(unit),"batch uninitialize");ok(AudioComponentInstanceDispose(unit),"batch dispose");
- }f.passed();
+  for(const auto& q:f.params){check(std::find(ids.begin(),ids.end(),q.id)!=ids.end(),"batch ID");ok(AudioUnitSetParameter(unit,q.id,kAudioUnitScope_Global,0,auValue(unit,q,row.plain(q.key)),0),"batch edit");}
+  renderBatch(unit,row);closeBatchUnit(unit);
+ }
+ if(!f.rows.empty()&&f.rows.front().distortion)distortionState(component,f);
+ f.passed();
 }
 OSStatus impulseInput(void* context,AudioUnitRenderActionFlags*,const AudioTimeStamp* time,UInt32,UInt32 n,AudioBufferList* data){
  if(!context||!time||!(time->mFlags&kAudioTimeStampSampleTimeValid))return kAudio_ParamError;const bool capacity=*static_cast<bool*>(context);

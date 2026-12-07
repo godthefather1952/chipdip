@@ -3,6 +3,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),assert=require('n
 const {registry}=require('../packages/project-engine/module-registry.cjs');
 const kinds=['dc_blocker','stereo_width','stereo_balance','low_shelf','high_shelf','parametric_bell','notch','bandpass','allpass'];
 const advancedKinds=['resonant_lowpass','resonant_highpass','tilt_eq','lowpass_24','highpass_24','de_esser'];
+const distortionKinds=['soft_clipper','hard_clipper','overdrive','tube_saturation','tape_saturation','waveshaper','bitcrusher','sample_rate_reducer'];
 const gainKinds=new Set([...kinds.slice(3,6),'tilt_eq']),qKinds=new Set([...kinds.slice(3),'resonant_lowpass','resonant_highpass']),q0=Math.SQRT1_2;
 const mutations={
  dc_blocker:['dsp.hpp','b0=inv;b1=-inv;','b0=inv;b1=inv;'],
@@ -19,10 +20,34 @@ const mutations={
  tilt_eq:['dsp.hpp','const double A=std::pow(10.,gainDb/20.),den=1+A*k;','const double A=std::pow(10.,-gainDb/20.),den=1+A*k;'],
  lowpass_24:['dsp.hpp','if(kind==Kind::lowpass_24){const double v=b02*y+z12;','if(kind==Kind::lowpass_24){const double v=y;'],
  highpass_24:['dsp.hpp','if(kind==Kind::highpass_24){const double v=b02*y+z12;','if(kind==Kind::highpass_24){const double v=y;'],
- de_esser:['dynamics.hpp','peak=channels==2?std::max(std::abs(filtered[0]),std::abs(filtered[1])):std::abs(filtered[0]);','peak=std::abs(filtered[0]);']
+ de_esser:['dynamics.hpp','peak=channels==2?std::max(std::abs(filtered[0]),std::abs(filtered[1])):std::abs(filtered[0]);','peak=std::abs(filtered[0]);'],
+ soft_clipper:['dsp.hpp','return coefficient*std::tanh(x/coefficient);','return coefficient*std::tanh(x/(coefficient*1.02));'],
+ hard_clipper:['dsp.hpp','return std::min(std::max(x,-coefficient),coefficient);','return std::min(std::max(x,-coefficient),coefficient*.98);'],
+ overdrive:['dsp.hpp','std::tanh(1.5*u)/1.5;','std::tanh(1.5*u)/1.4;'],
+ tube_saturation:['dsp.hpp','std::tanh(u-.25*u*u);','std::tanh(u-.2*u*u);'],
+ tape_saturation:['dsp.hpp','std::atan(1.5707963267948966*u)*.6366197723675814;','std::atan(1.5707963267948966*u)*.64;'],
+ waveshaper:['dsp.hpp','(1+coefficient)*x/(1+coefficient*std::abs(x));','(1+coefficient)*x/(1+coefficient*.98*std::abs(x));'],
+ bitcrusher:['dsp.hpp','std::round(x/coefficient)*coefficient;','std::floor(x/coefficient)*coefficient;'],
+ sample_rate_reducer:['dsp.hpp','if(phase>=rate){phase-=rate;state=x;}','if(phase>rate){phase-=rate;state=x;}']
 };
+// BC09-03 values are exactly representable in float32 so AU/VST3 parameter paths stay exact.
+const distortionValues={soft_clipper:[-6,-18],hard_clipper:[-6,-1],overdrive:[12,30],tube_saturation:[6,20],tape_saturation:[6,18],waveshaper:[.5,.75],bitcrusher:[8,3.5]};
+const holdRates={44100:[8000,11025,48000],48000:[6000,7001],96000:[12000,24000]};
+function distortionTransfer(kind,v,x){
+ const tanh=y=>y>20?1:y<-20?-1:(Math.exp(2*y)-1)/(Math.exp(2*y)+1),g=10**(v/20),u=g*x;
+ switch(kind){
+ case 'soft_clipper':return g*tanh(x/g);
+ case 'hard_clipper':return x>g?g:x<-g?-g:x;
+ case 'overdrive':return u<0?tanh(1.5*u)*(2/3):tanh(u);
+ case 'tube_saturation':return u<0?tanh(u*(1-u/4)):tanh(u);
+ case 'tape_saturation':return Math.atan2(Math.PI*u/2,1)*2/Math.PI;
+ case 'waveshaper':{const k=2*v/(1-v);return x*(1+k)/(1+k*Math.abs(x));}
+ case 'bitcrusher':{const step=2**(1-v),m=Math.floor(Math.abs(x)/step+.5)*step;return x<0?-m:m;}
+ default:throw Error('unknown distortion '+kind);
+ }
+}
 function project(kind){const spec=registry[kind].parameters;return {version:2,name:'Batch '+kind,toneHz:440,inputDb:-18,modules:[{id:'batch-'+kind,kind,parameters:Object.fromEntries(Object.entries(spec).map(([k,v])=>[k,v.default]))}]};}
-function entries(){return [...kinds,...advancedKinds].flatMap((kind,i)=>[false,true].map(defect=>({p:project(kind),id:'batch'+i+(defect?'mutant':'good'),subtype:'B'+String(i*2+Number(defect)).padStart(3,'0'),batch:kind,defect})));}
+function entries(){return [...kinds,...advancedKinds,...distortionKinds].flatMap((kind,i)=>[false,true].map(defect=>({p:project(kind),id:'batch'+i+(defect?'mutant':'good'),subtype:'B'+String(i*2+Number(defect)).padStart(3,'0'),batch:kind,defect})));}
 async function mutate(folder,kind){const [name,before,after]=mutations[kind],file=path.join(folder,name),s=await fs.readFile(file,'utf8');assert.equal(s.split(before).length,2,'unique mutation anchor '+kind);await fs.writeFile(file,s.replace(before,after));}
 const mul=(a,b)=>[a[0]*b[0]-a[1]*b[1],a[0]*b[1]+a[1]*b[0]];
 const C=(r,i=0)=>[r,i],add=(a,b)=>C(a[0]+b[0],a[1]+b[1]),scale=(a,x)=>C(a[0]*x,a[1]*x),div=(a,b)=>{const d=b[0]**2+b[1]**2;return C((a[0]*b[0]+a[1]*b[1])/d,(a[1]*b[0]-a[0]*b[1])/d);};
@@ -49,6 +74,7 @@ function matrix(kind,rate,value,mix,gain,q,hz){
 }
 function cases(kind){
  const base=registry[kind].parameters.value.default;
+ if(distortionKinds.includes(kind))return [44100,48000,96000].flatMap(rate=>(kind==='sample_rate_reducer'?holdRates[rate]:distortionValues[kind]).flatMap(value=>[1,.5,0].map(mix=>({kind,rate,value,mix,gain:0,q:q0,hz:0,matrix:[0,0,0,0,0,0,0,0]}))));
  if(kind==='de_esser')return [44100,48000,96000].flatMap(rate=>[[ -38,1,6000,12,2,60],[-30,.65,3000,8,4,100],[-45,1,10000,24,.1,5],[-38,0,6000,12,2,60]].map(([value,mix,gain,q,attack,release])=>({kind,rate,value,mix,gain,q,hz:0,frequency:gain,range:q,attack,release,matrix:[attack,release,0,0,0,0,0,0]})));
  let variants;
  if(gainKinds.has(kind))variants=[[base,1,18,q0],[base,.65,-18,q0],[base,1,0,q0],[base,.65,12,.25],[base,1,-12,8],[base,0,18,8]];
@@ -63,6 +89,14 @@ function cases(kind){
  }));
 }
 async function writeVectors(file,kind,params){const rows=cases(kind);assert(rows.length>0);const header=[kind,params.length,rows.length].join(' ');const meta=params.map(p=>[p.id,p.min,p.max,p.key].join(' '));const data=rows.map(x=>[x.rate,x.value,x.mix,x.gain,x.q,x.hz,...x.matrix].join(' '));await fs.writeFile(file,[header,...meta,...data].join('\n')+'\n');}
-function sample(row,frame){if(row.kind==='de_esser'){const phase=2*Math.PI*frame/row.rate,segment=Math.floor(frame/(row.rate*.1))%4,lo=.035*Math.sin(phase*250),hi=.18*Math.sin(phase*9000);return segment===0?[lo,hi]:segment===1?[hi,lo]:segment===2?[lo,-lo]:[hi,-hi*.7];}const w=2*Math.PI*row.hz*frame/row.rate;return [.08*Math.cos(w),.055*Math.cos(w+.8)];}
-function expected(row,frame){if(row.kind==='de_esser'){if(!row.oracle){const n=Math.floor(row.rate*.4)+2048;row.oracle=new Float64Array(n*2);const a=Math.exp(-2*Math.PI*row.frequency/row.rate),at=Math.exp(-1000/(row.rate*row.attack)),rel=Math.exp(-1000/(row.rate*row.release));let prior=[0,0],hp=[0,0],g=0;for(let i=0;i<n;i++){const x=sample(row,i);for(let c=0;c<2;c++){hp[c]=a*(hp[c]+x[c]-prior[c]);prior[c]=x[c];}const peak=Math.max(Math.abs(hp[0]),Math.abs(hp[1])),target=-Math.min(row.range,Math.max(0,20*Math.log10(Math.max(peak,1e-30))-row.value)*.75),coef=target<g?at:rel;g=coef*g+(1-coef)*target;const gain=1-row.mix+row.mix*10**(g/20);for(let c=0;c<2;c++)row.oracle[i*2+c]=x[c]*gain;}}return [row.oracle[frame*2],row.oracle[frame*2+1]];}const w=2*Math.PI*row.hz*frame/row.rate,v=row.matrix;const term=(i,phase,amp)=>amp*(v[i]*Math.cos(w+phase)-v[i+1]*Math.sin(w+phase));return [term(0,0,.08)+term(2,.8,.055),term(4,0,.08)+term(6,.8,.055)];}
-module.exports={kinds,advancedKinds,entries,project,mutate,cases,writeVectors,sample,expected};
+function distortionStimulus(rate,frame,ch){const t=frame/rate,seg=Math.floor(t/.025)%5,local=(t%.025)/.025;let x;
+ switch(seg){case 0:x=(ch?-1:1)*1.4*local*Math.sin(2*Math.PI*(ch?331:220)*t);break;case 1:x=ch?-.4:.7;break;case 2:x=0;break;case 3:x=.5*Math.sin(2*Math.PI*220*t+ch)+.4*Math.sin(2*Math.PI*1330*t);break;default:x=(ch?.03:-.02)*Math.sin(2*Math.PI*97*t);}
+ return Math.fround(x);}
+function sample(row,frame){if(distortionKinds.includes(row.kind))return [distortionStimulus(row.rate,frame,0),distortionStimulus(row.rate,frame,1)];if(row.kind==='de_esser'){const phase=2*Math.PI*frame/row.rate,segment=Math.floor(frame/(row.rate*.1))%4,lo=.035*Math.sin(phase*250),hi=.18*Math.sin(phase*9000);return segment===0?[lo,hi]:segment===1?[hi,lo]:segment===2?[lo,-lo]:[hi,-hi*.7];}const w=2*Math.PI*row.hz*frame/row.rate;return [.08*Math.cos(w),.055*Math.cos(w+.8)];}
+function expected(row,frame){if(distortionKinds.includes(row.kind)){
+ if(!row.oracle){const n=Math.floor(row.rate*.4)+2048;row.oracle=new Float64Array(n*2);
+  for(let c=0;c<2;c++){let held=0;const hz=Math.min(row.rate,Math.round(row.value));
+   for(let i=0;i<n;i++){const x=sample(row,i)[c];let y;if(row.kind==='sample_rate_reducer'){if(Math.floor((i+1)*hz/row.rate)>Math.floor(i*hz/row.rate))held=x;y=held;}else y=distortionTransfer(row.kind,row.value,x);row.oracle[i*2+c]=x+(y-x)*row.mix;}}}
+ return [row.oracle[frame*2],row.oracle[frame*2+1]];}
+ if(row.kind==='de_esser'){if(!row.oracle){const n=Math.floor(row.rate*.4)+2048;row.oracle=new Float64Array(n*2);const a=Math.exp(-2*Math.PI*row.frequency/row.rate),at=Math.exp(-1000/(row.rate*row.attack)),rel=Math.exp(-1000/(row.rate*row.release));let prior=[0,0],hp=[0,0],g=0;for(let i=0;i<n;i++){const x=sample(row,i);for(let c=0;c<2;c++){hp[c]=a*(hp[c]+x[c]-prior[c]);prior[c]=x[c];}const peak=Math.max(Math.abs(hp[0]),Math.abs(hp[1])),target=-Math.min(row.range,Math.max(0,20*Math.log10(Math.max(peak,1e-30))-row.value)*.75),coef=target<g?at:rel;g=coef*g+(1-coef)*target;const gain=1-row.mix+row.mix*10**(g/20);for(let c=0;c<2;c++)row.oracle[i*2+c]=x[c]*gain;}}return [row.oracle[frame*2],row.oracle[frame*2+1]];}const w=2*Math.PI*row.hz*frame/row.rate,v=row.matrix;const term=(i,phase,amp)=>amp*(v[i]*Math.cos(w+phase)-v[i+1]*Math.sin(w+phase));return [term(0,0,.08)+term(2,.8,.055),term(4,0,.08)+term(6,.8,.055)];}
+module.exports={kinds,advancedKinds,distortionKinds,distortionTransfer,entries,project,mutate,cases,writeVectors,sample,expected};

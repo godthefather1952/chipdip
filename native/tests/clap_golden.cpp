@@ -15,7 +15,9 @@
 #include <filesystem>
 #include <iostream>
 #include <fstream>
+#include <functional>
 #include <iterator>
+#include <limits>
 #include <stdexcept>
 #if defined(_WIN32)
 #define NOMINMAX
@@ -99,19 +101,46 @@ void eqTest(const clap_plugin_t* p,const clap_plugin_params_t* params,const std:
  if(migrate)eqtest::write(dir/"clap-eq.state",bytes);else req(bytes==eqtest::read(dir/"clap-eq.state"),"EQ fresh instance roundtrip");
  std::cout<<"PASS CLAP EQ "<<mode<<" independent response and state\n";
 }
-void batchTest(const clap_plugin_t* p,const clap_plugin_params_t* params,const batch1::Fixture& f){
+// BC09-03: renders one fixture row through an activated plugin and verifies the independent oracle.
+void renderRow(const clap_plugin_t* p,const batch1::Row& row){
+ req(p->activate(p,row.rate,1,257)&&p->start_processing(p),"batch activate");p->reset(p);
+ std::array<double,257> l{},r{},ol{},orr{};double* ip[]={l.data(),r.data()},*op[]={ol.data(),orr.data()};clap_audio_buffer_t in{},out{};in.data64=ip;out.data64=op;in.channel_count=out.channel_count=2;
+ clap_process_t d{};d.audio_inputs=&in;d.audio_outputs=&out;d.audio_inputs_count=d.audio_outputs_count=1;
+ for(size_t at=0;at<row.frames();){const auto n=std::min<size_t>(at%2?113:257,row.frames()-at);d.frames_count=n;d.steady_time=at;
+  for(size_t i=0;i<n;++i){l[i]=row.sample(at+i,0);r[i]=row.sample(at+i,1);}req(p->process(p,&d)==CLAP_PROCESS_CONTINUE,"batch process");
+  for(size_t i=0;i<n;++i){row.verify(at+i,0,ol[i],2e-7);row.verify(at+i,1,orr[i],2e-7);}at+=n;
+ }p->stop_processing(p);p->deactivate(p);
+}
+// BC09-03 V2 state lifecycle for value/mix distortion exports: save non-default values, restore into a
+// fresh instance, verify parameters and audio, and require atomic rejection of malformed records.
+void distortionState(const clap_plugin_t* p,const clap_plugin_params_t* params,const batch1::Fixture& f,const std::function<const clap_plugin_t*()>& fresh){
+ auto* st=static_cast<const clap_plugin_state_t*>(p->get_extension(p,CLAP_EXT_STATE));req(st&&f.params.size()==2,"distortion state interfaces");
+ const auto& row=f.stateRow();
+ for(const auto& q:f.params){Input edit(q.id,row.plain(q.key),0);params->flush(p,&edit.api,nullptr);}
+ auto save=[](const clap_plugin_t* x){auto* s=static_cast<const clap_plugin_state_t*>(x->get_extension(x,CLAP_EXT_STATE));Stream b;clap_ostream_t out{&b,writeState};req(s&&s->save(x,&out),"distortion save");return b.bytes;};
+ auto load=[](const clap_plugin_t* x,std::vector<uint8_t> bytes){auto* s=static_cast<const clap_plugin_state_t*>(x->get_extension(x,CLAP_EXT_STATE));Stream b{std::move(bytes)};clap_istream_t in{&b,readState};return s->load(x,&in);};
+ const auto bytes=save(p);req(bytes.size()==8+2*12&&bytes[0]==0x43&&bytes[1]==0x44&&bytes[2]==0x50&&bytes[3]==0x32,"distortion V2 state layout");
+ for(size_t i=0;i<2;++i){uint32_t id=0;std::memcpy(&id,bytes.data()+8+i*12,4);req(id==f.params[i].id,"distortion stable state ID");}
+ const auto* q=fresh();auto* qp=static_cast<const clap_plugin_params_t*>(q->get_extension(q,CLAP_EXT_PARAMS));
+ req(load(q,bytes),"distortion fresh restore");for(const auto& x:f.params){double v=0;req(qp->get_value(q,x.id,&v)&&v==row.plain(x.key),"distortion restored value");}
+ req(save(q)==bytes,"distortion fresh re-save");
+ auto truncated=bytes;truncated.pop_back();req(!load(q,truncated)&&save(q)==bytes,"truncated distortion state accepted or mutated");
+ auto range=bytes;const double bad=f.params[0].max+1;std::memcpy(range.data()+12,&bad,8);req(!load(q,range)&&save(q)==bytes,"out-of-range distortion state accepted or mutated");
+ auto nan=bytes;const double qn=std::numeric_limits<double>::quiet_NaN();std::memcpy(nan.data()+24,&qn,8);req(!load(q,nan)&&save(q)==bytes,"NaN distortion state accepted or mutated");
+ // Earlier valid record changed, later record corrupt: nothing may be applied.
+ auto partial=bytes;const double other=f.rows.front().value;std::memcpy(partial.data()+12,&other,8);std::memcpy(partial.data()+24,&qn,8);req(!load(q,partial)&&save(q)==bytes,"partially valid distortion state applied");
+ renderRow(q,row);q->destroy(q);
+ std::cout<<"PASS CLAP "<<f.kind<<" V2 state fresh-instance restore, audio and atomic rejection\n";
+}
+void batchTest(const clap_plugin_t* p,const clap_plugin_params_t* params,const batch1::Fixture& f,const std::function<const clap_plugin_t*()>& fresh){
  req(params&&params->count(p)==f.params.size()+(f.kind=="de_esser"?1:0),"batch parameter count");
  for(size_t i=0;i<f.params.size();++i){clap_param_info_t info{};const auto& q=f.params[i];req(params->get_info(p,i,&info)&&info.id==q.id&&info.min_value==q.min&&info.max_value==q.max,"batch metadata");}
  for(const auto& row:f.rows){
   for(const auto& q:f.params){Input edit(q.id,row.plain(q.key),0);params->flush(p,&edit.api,nullptr);double v=0;req(params->get_value(p,q.id,&v)&&v==row.plain(q.key),"batch edit");}
-  req(p->activate(p,row.rate,1,257)&&p->start_processing(p),"batch activate");p->reset(p);
-  std::array<double,257> l{},r{},ol{},orr{};double* ip[]={l.data(),r.data()},*op[]={ol.data(),orr.data()};clap_audio_buffer_t in{},out{};in.data64=ip;out.data64=op;in.channel_count=out.channel_count=2;
-  clap_process_t d{};d.audio_inputs=&in;d.audio_outputs=&out;d.audio_inputs_count=d.audio_outputs_count=1;
-  for(size_t at=0;at<row.frames();){const auto n=std::min<size_t>(at%2?113:257,row.frames()-at);d.frames_count=n;d.steady_time=at;
-   for(size_t i=0;i<n;++i){l[i]=row.sample(at+i,0);r[i]=row.sample(at+i,1);}req(p->process(p,&d)==CLAP_PROCESS_CONTINUE,"batch process");
-   for(size_t i=0;i<n;++i){row.verify(at+i,0,ol[i],2e-7);row.verify(at+i,1,orr[i],2e-7);}at+=n;
-  }p->stop_processing(p);p->deactivate(p);
- }f.passed();
+  renderRow(p,row);
+ }
+ if(!f.rows.empty()&&f.rows.front().distortion)distortionState(p,params,f,fresh);
+ f.passed();
 }
 struct ManyInputs{
  std::vector<clap_event_param_value_t> items;clap_input_events_t api{this,size,get};
@@ -179,7 +208,7 @@ int main(int argc,char** argv){try{
  auto* params=static_cast<const clap_plugin_params_t*>(p->get_extension(p,CLAP_EXT_PARAMS));
  if(v4Mode){v4StateTest(p,params,v4test::Fixture(std::filesystem::u8path(argv[4])),std::string(argv[5])=="roundtrip");}
  else if(latencyMode){latencyTest(p,params,std::string(argv[3])=="--capacity");}
- else if(batchMode){batchTest(p,params,batch1::Fixture(std::filesystem::u8path(argv[4])));}
+ else if(batchMode){batchTest(p,params,batch1::Fixture(std::filesystem::u8path(argv[4])),[&]{auto* x=factory->create_plugin(factory,&host,desc->id);req(x&&x->init(x),"fresh init");return x;});}
  else if(eqMode){eqTest(p,params,argv[4],std::filesystem::u8path(argv[5]),eqtest::parseIds(argv+6));}
  else if(stateMode){stateTest(p,params,argv[4],std::filesystem::u8path(argv[5]),static_cast<clap_id>(std::stoul(argv[6])),static_cast<clap_id>(std::stoul(argv[7])));}
  else{

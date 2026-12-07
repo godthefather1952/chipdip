@@ -10,7 +10,7 @@ inline constexpr std::size_t maxChainParameters=96;
 inline constexpr ParameterSpec dynRatio{1,20,4,5},expRatio{1,8,2,5},dynAttack{0.1,100,10,5},dynRelease{5,1000,100,5},dynMakeup{-12,24,0,5},dynRange{0,80,80,5};
 inline constexpr ParameterSpec detectorFrequency{2000,12000,6000,5};
 inline constexpr ParameterSpec eqGain{-18,18,0,5},eqQ{0.25,8,0.7071067811865476,5};
-inline constexpr std::array<ModuleSpec,30> registry{{
+inline constexpr std::array<ModuleSpec,38> registry{{
  {"gain",{-36,12,0,5},{0,1,1,5}},
  {"lowpass",{40,18000,1500,5},{0,1,1,5}},
  {"saturation",{1,8,2,5},{0,1,1,5}},
@@ -41,5 +41,13 @@ inline constexpr std::array<ModuleSpec,30> registry{{
  {"lowpass_24",{40,18000,1500,5},{0,1,1,5}},
  {"highpass_24",{40,18000,100,5},{0,1,1,5}},
  {"de_esser",{-60,0,-30,5},{0,1,1,5}},
+ {"soft_clipper",{-24,0,-6,5},{0,1,1,5}},
+ {"hard_clipper",{-24,0,-6,5},{0,1,1,5}},
+ {"overdrive",{0,36,12,5},{0,1,1,5}},
+ {"tube_saturation",{0,24,6,5},{0,1,1,5}},
+ {"tape_saturation",{0,24,6,5},{0,1,1,5}},
+ {"waveshaper",{0,0.95,0.5,5},{0,1,1,5}},
+ {"bitcrusher",{1,16,8,5},{0,1,1,5}},
+ {"sample_rate_reducer",{100,48000,8000,5},{0,1,1,5}},
 }};
 }
