@@ -9,7 +9,7 @@ namespace chipdip::v2 {
 // bounded sample-offset events; value and wet mix share one timeline per module.
 struct ModuleConfig { std::string kind; double value,mix=1; };
 enum class Parameter : uint8_t { value,mix };
-struct Event { size_t offset,module; Parameter parameter; double target; };
+struct Event { size_t offset,module; Parameter parameter; double target; bool immediate=false; };
 struct Ramp {
  double current,target,step=0; size_t left=0;
  explicit Ramp(double v):current(v),target(v){}
@@ -76,7 +76,7 @@ public:
   size_t at=0;
   for(size_t i=0;i<frames;++i){
    while(at<events.size()&&events[at].offset==i){const auto& e=events[at++];auto& m=modules[e.module];
-    if(e.parameter==Parameter::value){if(m.spec.kind=="delay")m.request(e.target);else m.value.set(e.target,rampFrames(m.spec.value));}else m.mix.set(e.target,rampFrames(m.spec.mix));
+    if(e.parameter==Parameter::value){if(m.spec.kind=="delay")m.request(e.target);else m.value.set(e.target,e.immediate?0:rampFrames(m.spec.value));}else m.mix.set(e.target,e.immediate?0:rampFrames(m.spec.mix));
    }
    for(auto& m:modules){
     const bool delay=m.spec.kind=="delay";if(delay)m.beginDelay(rampFrames(m.spec.value));

@@ -1,7 +1,8 @@
 // Fixed generator template. All user content is represented by generated constants.
 #include <clap/clap.h>
 #include "generated_project.hpp"
-#include "dsp.hpp"
+#include "block_chain.hpp"
+#include <memory>
 #include "clap_edit_queue.hpp"
 #include <array>
 #include <atomic>
@@ -43,7 +44,8 @@ struct Instance{
  chipdip::ui::EditQueue<> edits;
  const clap_host_t* host=nullptr;
  std::array<std::atomic<double>,N> values{};
- std::array<std::vector<chipdip::Stage>,2> chains;
+ std::unique_ptr<chipdip::v2::BlockChain> chain;
+ std::array<double,N> submitted{};
 #ifdef CHIPDIP_X11_GUI
  Display* display=nullptr; Window window=0; GC gc=nullptr;
  clap_id timer=CLAP_INVALID_ID;
@@ -139,26 +141,45 @@ void CLAP_ABI destroy(const clap_plugin_t* p){
 bool CLAP_ABI activate(const clap_plugin_t* p,double sr,uint32_t min,uint32_t max){
  auto& x=s(p);if(x.active||!std::isfinite(sr)||sr<8000||sr>192000||!min||min>max)return false;
  for(const auto& q:generated::params)if((!std::strcmp(q.kind,"lowpass")||!std::strcmp(q.kind,"highpass"))&&q.max>=sr/2)return false;
- try{for(auto& chain:x.chains){chain.clear();chain.reserve(N);for(size_t i=0;i<N;++i)chain.emplace_back(generated::params[i].kind,x.values[i].load(std::memory_order_relaxed),sr);}}catch(...){for(auto& chain:x.chains)chain.clear();return false;}
+ try{
+  std::array<chipdip::v2::ModuleConfig,N> cfg{};
+  for(size_t i=0;i<N;++i){x.submitted[i]=x.values[i].load(std::memory_order_relaxed);cfg[i]={generated::params[i].kind,x.submitted[i],1};}
+  x.chain=std::make_unique<chipdip::v2::BlockChain>(cfg,2,sr);
+ }catch(...){x.chain.reset();return false;}
  x.maxFrames=max;x.active=true;return true;
 }
-void CLAP_ABI deactivate(const clap_plugin_t* p){s(p).active=false;}
+void CLAP_ABI deactivate(const clap_plugin_t* p){auto& x=s(p);x.active=false;x.chain.reset();}
 bool CLAP_ABI start(const clap_plugin_t* p){auto& x=s(p);if(!x.active||x.processing)return false;x.processing=true;return true;}
 void CLAP_ABI stop(const clap_plugin_t* p){s(p).processing=false;}
-void CLAP_ABI reset(const clap_plugin_t* p){for(auto& chain:s(p).chains)for(auto& stage:chain)stage.reset();}
-bool sync(Instance& x) noexcept{
- for(size_t i=0;i<N;++i){const double v=x.values[i].load(std::memory_order_relaxed);for(auto& chain:x.chains)if(chain[i].value!=v&&!chain[i].setRealtimeValue(v))return false;}
- return true;
-}
+void CLAP_ABI reset(const clap_plugin_t* p){if(s(p).chain)s(p).chain->reset();}
+// Host automation is exact at its sample offset. Untimed GUI/flush changes
+// use the core ramp; delay time requests always use its click-reducing crossfade.
 template<class T>bool run(Instance& x,const clap_process_t* p,T** in,T** out){
- if(!in||!out||!in[0]||!in[1]||!out[0]||!out[1])return false;
- if(!sync(x))return false;uint32_t next=0,count=p->in_events?p->in_events->size(p->in_events):0;
- for(uint32_t i=0;i<p->frames_count;++i){
-  bool changed=false;
-  while(next<count){const auto* h=p->in_events->get(p->in_events,next);if(h&&h->time>i)break;event(x,h);++next;changed=true;}
-  if(changed&&!sync(x))return false;
-  double l=in[0][i],r=in[1][i];for(auto& stage:x.chains[0])l=stage.process(l);for(auto& stage:x.chains[1])r=stage.process(r);
-  out[0][i]=static_cast<T>(l);out[1][i]=static_cast<T>(r);
+ using namespace chipdip::v2;
+ if(!x.chain||!in||!out||!in[0]||!in[1]||!out[0]||!out[1])return false;
+ const uint32_t count=p->in_events?p->in_events->size(p->in_events):0;
+ if(count>BlockChain::maxEvents-N)return false;
+ uint32_t previous=0;
+ for(uint32_t i=0;i<count;++i){const auto* h=p->in_events->get(p->in_events,i);if(!h||h->time>=p->frames_count||h->time<previous)return false;previous=h->time;}
+ constexpr uint32_t block=256;
+ std::array<double,block> l{},r{};std::array<double*,2> audio{l.data(),r.data()};
+ std::array<Event,BlockChain::maxEvents> events{};uint32_t next=0;
+ auto submitted=x.submitted;
+ for(uint32_t at=0;at<p->frames_count;){
+  const uint32_t n=std::min(block,p->frames_count-at);size_t used=0;
+  if(!at)for(size_t i=0;i<N;++i){const double v=x.values[i].load(std::memory_order_relaxed);if(v!=submitted[i]){events[used++]={0,i,Parameter::value,v,false};submitted[i]=v;}}
+  while(next<count){const auto* h=p->in_events->get(p->in_events,next);if(h->time>=at+n)break;++next;
+   if(h->space_id!=CLAP_CORE_EVENT_SPACE_ID||h->type!=CLAP_EVENT_PARAM_VALUE||h->size<sizeof(clap_event_param_value_t))continue;
+   const auto& e=*reinterpret_cast<const clap_event_param_value_t*>(h);const auto i=index(e.param_id);
+   if(i==N||e.note_id!=-1||e.port_index!=-1||e.channel!=-1||e.key!=-1||!valid(i,e.value))continue;
+   events[used++]={h->time-at,i,Parameter::value,e.value,true};submitted[i]=e.value;
+  }
+  for(uint32_t i=0;i<n;++i){l[i]=in[0][at+i];r[i]=in[1][at+i];}
+  if(!x.chain->process(audio,n,std::span<const Event>(events.data(),used)))return false;
+  for(size_t j=0;j<used;++j)if(events[j].immediate)x.values[events[j].module].store(events[j].target,std::memory_order_relaxed);
+  x.submitted=submitted;
+  for(uint32_t i=0;i<n;++i){out[0][at+i]=static_cast<T>(l[i]);out[1][at+i]=static_cast<T>(r[i]);}
+  at+=n;
  }
  return true;
 }

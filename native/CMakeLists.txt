@@ -126,6 +126,19 @@ if(CHIPDIP_CLAP_HOST_TESTS)
   add_dependencies(chipdip-time-verify chipdip-generated-time)
   add_test(NAME native_generated_time_clap COMMAND chipdip-time-verify)
   set_tests_properties(native_generated_time_clap PROPERTIES TIMEOUT 20)
+
+  # Actual generated CLAP golden and isolated deliberate-defect fixtures.
+  add_executable(chipdip-clap-golden-host tests/clap_golden.cpp)
+  target_include_directories(chipdip-clap-golden-host PRIVATE "${chipdip_clap_SOURCE_DIR}/include")
+  if(CMAKE_DL_LIBS)
+    target_link_libraries(chipdip-clap-golden-host PRIVATE ${CMAKE_DL_LIBS})
+  endif()
+  set(golden_dir "${CMAKE_CURRENT_BINARY_DIR}/bc09-clap-golden")
+  execute_process(COMMAND "${CHIPDIP_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tests/bc09-generate-clap-golden.cjs" "${golden_dir}" RESULT_VARIABLE golden_result)
+  if(NOT golden_result EQUAL 0)
+    message(FATAL_ERROR "CLAP golden generator failed")
+  endif()
+  include("${golden_dir}/cases.cmake")
 endif()
 
 # Test the same native layout contract emitted by both real format generators,
