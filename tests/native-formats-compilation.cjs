@@ -24,11 +24,14 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
  const dsp=path.join(fixture,'native/src/dsp.hpp'),original=await fs.readFile(dsp,'utf8');
  const needle='case Kind::gain:return x*coefficient;';
  assert.ok(original.includes(needle),'mutation target missing');
- await fs.writeFile(dsp,original.replace(needle,'case Kind::gain:return x*coefficient*0.5;'));
- const defect=await require(path.join(fixture,'packages/build-engine/native-formats.cjs'))[key](project,identity,out+'-defect',options);
+ for(const [label,factor] of [['large',0.5],['subtle',Math.pow(10,0.2/20)]]){
+ await fs.writeFile(dsp,original.replace(needle,'case Kind::gain:return x*coefficient*'+factor+';'));
+ const dest=out+'-defect-'+label;
+ const defect=await require(path.join(fixture,'packages/build-engine/native-formats.cjs'))[key](project,identity,dest,options);
  assert.equal(defect.ok,false,JSON.stringify(defect));assert.equal(defect.stage,'validate');assert.equal(defect.code,1);assert.match(defect.log,/--loopback-test/);
- await assert.rejects(fs.stat(out+'-defect'),{code:'ENOENT'});
- console.log('PASS independent oracle rejects deliberate production gain defect');
+ await assert.rejects(fs.stat(dest),{code:'ENOENT'});
+ console.log('PASS independent oracle rejects '+label+' production gain defect');
+ }
  }
  }finally{await fs.rm(fixture,{recursive:true,force:true});}
  if(format==='auv2'){
