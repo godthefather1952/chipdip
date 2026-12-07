@@ -27,7 +27,7 @@ namespace {
 const FUID processorId(CHIPDIP_PROCESSOR_UID),controllerId(CHIPDIP_CONTROLLER_UID);
 constexpr size_t N=generated::params.size();
 constexpr ParamID bypassId=0x7fffffffu;
-static_assert(N>=1&&N<=64);
+static_assert(N>=1&&N<=chipdip::v2::maxChainParameters);
 static_assert(std::atomic<double>::is_always_lock_free);
 using Values=std::array<double,N+1>;
 double plain(size_t i,double v){const auto& q=generated::params[i];return std::clamp(q.min+(q.max-q.min)*v,q.min,q.max);}
@@ -43,15 +43,15 @@ void put(State& b,size_t o,uint64_t v,size_t count){for(size_t i=0;i<count;++i)b
 uint64_t take(const State& b,size_t o,size_t count){uint64_t v=0;for(size_t i=0;i<count;++i)v|=uint64_t(b[o+i])<<(8*i);return v;}
 ParamID idAt(size_t i){return i==N?bypassId:generated::params[i].id;}
 bool store(IBStream* stream,const Values& v){
- if(!stream)return false;State b{};put(b,0,generated::extendedState?0x33564443:generated::schemaV2?0x32564443:0x31564443,4);put(b,4,N+1,4);
+ if(!stream)return false;State b{};put(b,0,generated::hasDynamics?0x34564443:generated::extendedState?0x33564443:generated::schemaV2?0x32564443:0x31564443,4);put(b,4,N+1,4);
  for(size_t i=0;i<=N;++i){put(b,8+12*i,idAt(i),4);put(b,12+12*i,std::bit_cast<uint64_t>(v[i]),8);}
  size_t at=0;while(at<bytes){int32 n=0;if(stream->write(b.data()+at,static_cast<int32>(bytes-at),&n)!=kResultOk||n<=0||size_t(n)>bytes-at)return false;at+=n;}return true;
 }
 bool restore(IBStream* stream,Values& v){
  if(!stream)return false;State b{};size_t at=0;
  auto read=[&](size_t end){while(at<end){int32 n=0;auto result=stream->read(b.data()+at,static_cast<int32>(end-at),&n);if((result!=kResultOk&&result!=kResultFalse)||n<=0||size_t(n)>end-at)return false;at+=n;}return true;};
- if(!read(8))return false;const auto magic=take(b,0,4),count=take(b,4,4);const bool legacy=magic==0x31564443,oldV2=magic==0x32564443,extended=magic==0x33564443;
- if((!legacy&&(!generated::schemaV2||(!oldV2&&!(extended&&generated::extendedState))))||count>maxStateRecords||!read(8+count*12))return false;
+ if(!read(8))return false;const auto magic=take(b,0,4),count=take(b,4,4);const bool legacy=magic==0x31564443,oldV2=magic==0x32564443,extended=magic==0x33564443,dynamics=magic==0x34564443;
+ if((generated::hasDynamics?!dynamics:(!legacy&&(!generated::schemaV2||(!oldV2&&!(extended&&generated::extendedState)))))||count>maxStateRecords||!read(8+count*12))return false;
  Values next=defaults();std::array<bool,N+1> seen{};std::array<ParamID,maxStateRecords> ids{};
  for(size_t i=0;i<N;++i){const auto& p=generated::params[i];next[i]=(p.migrationDefault-p.min)/(p.max-p.min);}
  for(size_t j=0;j<count;++j){const auto id=static_cast<ParamID>(take(b,8+12*j,4));const double x=std::bit_cast<double>(take(b,12+12*j,8));
@@ -107,11 +107,11 @@ class Processor final:public AudioEffect{
     l[i]=dryL[i]=(d.inputs[0].silenceFlags&1)?0.:in[0][j];
     if(channels==2)r[i]=dryR[i]=(d.inputs[0].silenceFlags&2)?0.:in[1][j];
    }
-   if(!chain->process(std::span(audio.data(),channels),n,std::span<const Event>(events.data(),used)))return false;
+   if(!chain->process(std::span(audio.data(),channels),n,std::span<const Event>(events.data(),used),std::span<const bool>(bypass.data(),n)))return false;
    submitted=nextSubmitted;
    for(int32 i=0;i<n;++i){
-    const T left=static_cast<T>(bypass[i]?dryL[i]:l[i]);out[0][at+i]=left;if(left!=0)silent&=~uint64(1);
-    if(channels==2){const T right=static_cast<T>(bypass[i]?dryR[i]:r[i]);out[1][at+i]=right;if(right!=0)silent&=~uint64(2);}
+    const T left=static_cast<T>(l[i]);out[0][at+i]=left;if(left!=0)silent&=~uint64(1);
+    if(channels==2){const T right=static_cast<T>(r[i]);out[1][at+i]=right;if(right!=0)silent&=~uint64(2);}
    }
    at+=n;
   }
@@ -133,7 +133,7 @@ public:
  tresult PLUGIN_API setupProcessing(ProcessSetup& setup)override{
   if(!std::isfinite(setup.sampleRate)||setup.sampleRate<=0)return kResultFalse;
   if(setup.sampleRate<8000){for(const auto& q:generated::params)if(std::strcmp(q.kind,"gain"))return kResultFalse;}
-  try{size_t history=0;for(const auto& q:generated::params){if(q.key!=0)continue;const auto n=chipdip::Stage::historySamples(q.kind,setup.sampleRate);if(n>(chipdip::Stage::maxHistorySamples-history)/channelCount)return kResultFalse;history+=n*channelCount;}}catch(...){return kResultFalse;}
+  try{size_t history=0;for(const auto& q:generated::params){if(q.key!=0)continue;const auto n=chipdip::Stage::historySamples(q.kind,setup.sampleRate)+2*chipdip::v2::latencyForKind(q.kind,setup.sampleRate);if(n>(chipdip::Stage::maxHistorySamples-history)/channelCount)return kResultFalse;history+=n*channelCount;}}catch(...){return kResultFalse;}
   auto r=AudioEffect::setupProcessing(setup);if(r==kResultOk)rate=setup.sampleRate;return r;
  }
  tresult PLUGIN_API setActive(TBool state)override{
@@ -145,6 +145,10 @@ public:
   if(!state)chain.reset();active=state!=0;return kResultOk;
  }
  tresult PLUGIN_API setProcessing(TBool state)override{if(state&&chain)chain->reset();return kResultOk;}
+ uint32 PLUGIN_API getLatencySamples()override{
+  if(chain)return static_cast<uint32>(chain->latencyFrames());
+  try{size_t n=0;for(const auto& p:generated::params)if(p.key==0)n+=chipdip::v2::latencyForKind(p.kind,rate);return static_cast<uint32>(n);}catch(...){return 0;}
+ }
  uint32 PLUGIN_API getTailSamples()override{return hasTail()?kInfiniteTail:kNoTail;}
  tresult PLUGIN_API canProcessSampleSize(int32 size)override{return size==kSample32||size==kSample64?kResultTrue:kResultFalse;}
  tresult PLUGIN_API setState(IBStream* stream)override{Values v{};if(!restore(stream,v))return kResultFalse;apply(v);return kResultOk;}

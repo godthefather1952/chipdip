@@ -20,9 +20,9 @@ inline void stateWriteLE(std::ostream& out,uint32_t v,int n){for(int i=0;i<n;++i
 // project JSON remains supported by re-export; no prior standalone disk preset ABI.
 inline Values readState(const std::filesystem::path& file){
  std::ifstream in(file,std::ios::binary);if(!in)throw std::runtime_error("cannot open state");
- const auto magic=stateReadLE(in,4),count=stateReadLE(in,4);const bool legacy=magic==0x31534443,oldV2=magic==0x32534443,extended=magic==0x33534443;
+ const auto magic=stateReadLE(in,4),count=stateReadLE(in,4);const bool legacy=magic==0x31534443,oldV2=magic==0x32534443,extended=magic==0x33534443,dynamics=magic==0x34534443;
  constexpr size_t N=generated::params.size();
- if((!legacy&&(!generated::schemaV2||(!oldV2&&!(extended&&generated::extendedState))))||count>1024)throw std::runtime_error("invalid state header");
+ if((generated::hasDynamics?!dynamics:(!legacy&&(!generated::schemaV2||(!oldV2&&!(extended&&generated::extendedState)))))||count>1024)throw std::runtime_error("invalid state header");
  auto v=standalone::defaults();std::array<bool,N> seen{};std::array<uint32_t,1024> ids{};
  for(size_t i=0;i<N;++i)v[i]=generated::params[i].migrationDefault;
  for(size_t j=0;j<count;++j){
@@ -38,7 +38,7 @@ inline Values readState(const std::filesystem::path& file){
 inline void saveState(const std::filesystem::path& file,const Values& values){
  namespace fs=std::filesystem;if(fs::exists(file)||fs::is_symlink(file))throw std::runtime_error("state already exists");
  std::ofstream out(file,std::ios::binary);if(!out)throw std::runtime_error("cannot create state");
- stateWriteLE(out,generated::extendedState?0x33534443:generated::schemaV2?0x32534443:0x31534443,4);stateWriteLE(out,static_cast<uint32_t>(values.size()),4);
+ stateWriteLE(out,generated::hasDynamics?0x34534443:generated::extendedState?0x33534443:generated::schemaV2?0x32534443:0x31534443,4);stateWriteLE(out,static_cast<uint32_t>(values.size()),4);
  for(size_t i=0;i<values.size();++i){stateWriteLE(out,generated::params[i].id,4);const auto bits=std::bit_cast<uint64_t>(values[i]);stateWriteLE(out,uint32_t(bits),4);stateWriteLE(out,uint32_t(bits>>32),4);}
  out.close();if(!out)throw std::runtime_error("state write failed");
 }

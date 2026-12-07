@@ -19,7 +19,7 @@ struct Canvas{
 };
 constexpr bool valid(Canvas c){
  if(!c.enabled)return c.width==0&&c.height==0&&c.controls.empty();
- if(c.width<320||c.width>1200||c.height<240||c.height>1200||c.background>0xffffff||c.accent>0xffffff||c.controls.size()>64)return false;
+ if(c.width<320||c.width>1200||c.height<240||c.height>1200||c.background>0xffffff||c.accent>0xffffff||c.controls.size()>96)return false;
  for(size_t i=0;i<c.controls.size();++i){
   const auto& q=c.controls[i];
   if(q.id==0xffffffff||q.label.empty()||q.width!=96||q.height!=100||q.x<0||q.y<0||q.x>c.width-q.width||q.y>c.height-q.height||!(q.min<q.max&&q.initial>=q.min&&q.initial<=q.max))return false;
