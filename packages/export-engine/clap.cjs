@@ -1,7 +1,7 @@
 'use strict';
 // Source-only generator. Validated data enters a fixed native template, never AI code.
 const {validate,kinds}=require('../project-engine/project.cjs');
-const {normalize,parameterIds,registry,MAX_CHAIN_PARAMETERS}=require('../project-engine/module-registry.cjs');
+const {normalize,parameterIds,registry,MAX_CHAIN_PARAMETERS,isDynamicsKind}=require('../project-engine/module-registry.cjs');
 const supported=Object.freeze(Object.keys(registry));
 const units=Object.freeze({gain:'dB',lowpass:'Hz',highpass:'Hz',saturation:'drive',compressor:'dB',limiter:'dB',gate:'dB',delay:'ms',tremolo:'Hz',chorus:'Hz',ambience:'feedback',dc_blocker:'Hz',stereo_width:'ratio',stereo_balance:'balance',low_shelf:'Hz',high_shelf:'Hz',parametric_bell:'Hz',notch:'Hz',bandpass:'Hz',allpass:'Hz',studio_compressor:'dB',lookahead_limiter:'dB',studio_gate:'dB',downward_expander:'dB'});
 const {createHash}=require('node:crypto'),fs=require('node:fs/promises'),path=require('node:path');
@@ -14,9 +14,10 @@ function plan(project,identity){
  if(typeof identity!=='string'||!/^com\.[a-z0-9]+(?:[.-][a-z0-9]+)+$/.test(identity)||identity.length>120)throw Error('Provide an explicit reverse-DNS plugin identity');
  if(/[\x00-\x1f\x7f]/.test(p.name)||Buffer.byteLength(p.name)>120)throw Error('Invalid plugin display name');
  const used=new Set(),v2=p.version===2,ids=v2?parameterIds(p,'clap'):null;
+ if(p.modules.some(m=>isDynamicsKind(m.kind)))used.add(0xfffffffe);
  const params=p.modules.map((m,i)=>{
   const id=createHash('sha256').update(m.id).digest().readUInt32LE(0);
-  if(id===0xffffffff||id===0xfffffffe||used.has(id))throw Error('Parameter ID collision');used.add(id);
+  if(id===0xffffffff||used.has(id))throw Error('Parameter ID collision');used.add(id);
   const spec=v2?registry[m.kind].parameters.value:kinds[m.kind];return {id,defaultValue:v2?m.parameters.value:m.value,name:m.kind==='gain'?'Gain '+(i+1)+' (dB)':spec.label+' '+(i+1),moduleId:m.id,kind:m.kind,min:spec.min,max:spec.max,unit:units[m.kind],...(v2?{key:'value',moduleIndex:i}:{})};
  });
  if(v2)for(let i=0;i<p.modules.length;i++){
@@ -41,7 +42,7 @@ function header(p){
  'inline constexpr char identity[]='+cppString(p.identity)+';\n'+
  'inline constexpr char name[]='+cppString(p.project.name)+';\n'+
  'inline constexpr bool schemaV2='+String(p.project.version===2)+';\n'+
- 'inline constexpr bool hasDynamics='+String(p.project.modules.some(m=>['studio_compressor','lookahead_limiter','studio_gate','downward_expander'].includes(m.kind)))+';\n'+
+ 'inline constexpr bool hasDynamics='+String(p.project.modules.some(m=>isDynamicsKind(m.kind)))+';\n'+
  'inline constexpr bool extendedState='+String(p.params.some(x=>x.key==='gain'||x.key==='q'))+';\n'+
  'inline constexpr std::size_t moduleCount='+p.project.modules.length+';\n'+
  'struct Parameter { std::uint32_t id; double initial; const char* name; const char* kind; double min; double max; const char* unit; std::size_t module; bool mix; std::uint8_t key; double migrationDefault; };\n'+

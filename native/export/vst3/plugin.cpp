@@ -85,7 +85,7 @@ class Processor final:public AudioEffect{
  template<class T>bool render(ProcessData& d,std::array<Cursor,N+1>& c,Values& v,T** in,T** out,int32 channels){
   using namespace chipdip::v2;
   constexpr int32 chunk=static_cast<int32>(std::min<size_t>(128,BlockChain::maxEvents/N));
-  std::array<double,chunk> l{},r{},dryL{},dryR{};
+  std::array<double,chunk> l{},r{};
   std::array<double*,2> audio{l.data(),r.data()};
   std::array<bool,chunk> bypass{};
   std::array<Event,N*chunk> events{};
@@ -104,8 +104,8 @@ class Processor final:public AudioEffect{
      }
     }
     v[N]=c[N].at(j,true);bypass[i]=v[N]>=.5;
-    l[i]=dryL[i]=(d.inputs[0].silenceFlags&1)?0.:in[0][j];
-    if(channels==2)r[i]=dryR[i]=(d.inputs[0].silenceFlags&2)?0.:in[1][j];
+    l[i]=(d.inputs[0].silenceFlags&1)?0.:in[0][j];
+    if(channels==2)r[i]=(d.inputs[0].silenceFlags&2)?0.:in[1][j];
    }
    if(!chain->process(std::span(audio.data(),channels),n,std::span<const Event>(events.data(),used),std::span<const bool>(bypass.data(),n)))return false;
    submitted=nextSubmitted;

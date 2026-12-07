@@ -22,10 +22,12 @@ function normalize(input){
  const legacy=validate({...base,version:1,modules:modules.map(m=>({id:m.id,kind:Object.hasOwn(kinds,m.kind)?m.kind:'gain',value:Object.hasOwn(kinds,m.kind)?m.parameters.value:0}))});
  const result={...legacy,version:2,modules};if(Object.hasOwn(p,'layout'))result.layout=validateLayout(layout,modules);return result;
 }
+function isDynamicsKind(kind){return ['studio_compressor','lookahead_limiter','studio_gate','downward_expander'].includes(kind);}
 function parameterIds(project,format){
  if(!['clap','vst3','auv2','standalone'].includes(format))throw Error('Invalid format');
- const masked=format==='vst3'||format==='auv2', used=new Set(masked?[0x7fffffff,0x7ffffffe]:[0xffffffff,0xfffffffe]), result=[];
- for(const m of normalize(project).modules)for(const key of Object.keys(registry[m.kind].parameters)){
+ const p=normalize(project),masked=format==='vst3'||format==='auv2',used=new Set(masked?[0x7fffffff]:[0xffffffff]),result=[];
+ if(format==='clap'&&p.modules.some(m=>isDynamicsKind(m.kind)))used.add(0xfffffffe);
+ for(const m of p.modules)for(const key of Object.keys(registry[m.kind].parameters)){
   // Preserve the original value ID exactly. Namespaced new IDs are collision-checked.
   const digest=createHash('sha256').update(key==='value'?m.id:'chipdip:param:v2:'+JSON.stringify([m.id,key])).digest();
   const raw=digest.readUInt32LE(0),id=masked?raw&0x7fffffff:raw;
@@ -33,4 +35,4 @@ function parameterIds(project,format){
  }
  return result;
 }
-module.exports={registry,normalize,parameterIds,MAX_CHAIN_PARAMETERS,parameterTotal,requireParameterBudget};
+module.exports={registry,normalize,parameterIds,MAX_CHAIN_PARAMETERS,parameterTotal,requireParameterBudget,isDynamicsKind};

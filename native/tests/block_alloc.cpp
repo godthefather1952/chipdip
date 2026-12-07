@@ -67,6 +67,15 @@ int main(){
   }
  }
  }
+ {
+  std::array<ModuleConfig,16> cfg;for(auto& c:cfg)c={"studio_compressor",-18,1};
+  BlockChain chain(cfg,2,48000);if(chain.latencyFrames()!=0)return 4;
+  std::array<double,128> l{},r{};std::array<double*,2> audio{l.data(),r.data()};std::array<Event,96> events{};size_t e=0;
+  for(size_t i=0;i<cfg.size();++i){events[e++]={0,i,Parameter::value,-20,true};events[e++]={0,i,Parameter::mix,.5,true};events[e++]={0,i,Parameter::ratio,2,true};events[e++]={0,i,Parameter::attack,5,true};events[e++]={0,i,Parameter::release,80,true};events[e++]={0,i,Parameter::makeup,1,true};}
+  l.fill(.02);r.fill(-.01);hits=0;armed=true;const bool ok=chain.process(audio,l.size(),events);armed=false;
+  if(!ok||hits||e!=maxChainParameters||!std::all_of(l.begin(),l.end(),[](double x){return std::isfinite(x);}))return 4;
+  std::cout<<"PASS 96 DSP parameters, all native timelines, zero process allocations\n";
+ }
  std::cout<<"PASS zero allocations in process; C++ new hooks active"
 #ifdef CHIPDIP_WRAP_C_ALLOC
  <<" and C allocation linker wrappers active"

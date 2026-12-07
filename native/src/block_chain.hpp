@@ -7,7 +7,7 @@
 #include <span>
 #include <cstdint>
 namespace chipdip::v2 {
-// Prepared control-thread objects. No host exposure yet. Planar mono/stereo,
+// Prepared control-thread objects. Planar mono/stereo,
 // bounded sample-offset events; every registered parameter has its own timeline.
 struct ModuleConfig { std::string kind; double value,mix=1,gain=eqGain.initial,q=eqQ.initial,ratio=4,attack=10,release=100,makeup=0,range=80; };
 enum class Parameter : uint8_t { value,mix,gain,q,ratio,attack,release,makeup,range,count };
