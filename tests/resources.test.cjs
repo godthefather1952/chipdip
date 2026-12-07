@@ -16,6 +16,10 @@ test('native resource resolution is explicit, allowlisted and fail closed',t=>{
  fs.writeFileSync(path.join(native,file),'fixture',{mode:0o700});
  assert.equal(packaged(name),fs.realpathSync(path.join(native,file)));
  assert.throws(()=>packaged('../'+name),/Invalid native/);
+ assert.throws(()=>packaged('../x'),/Invalid native/);
+ assert.throws(()=>packaged('cmd.exe'),/Invalid native/);
+ const cwd=process.cwd();
+ try{process.chdir(dev);assert.equal(packaged(name),fs.realpathSync(path.join(native,file)));assert.equal(development(name),fs.realpathSync(path.join(dev,file)));}finally{process.chdir(cwd);}
  assert.throws(()=>packaged('chipdip-render'),/unavailable/);
  assert.throws(()=>createResolver({packaged:true,resourcesPath:'relative'}),/Invalid resource root/);
  if(process.platform!=='win32'){
@@ -25,4 +29,9 @@ test('native resource resolution is explicit, allowlisted and fail closed',t=>{
   fs.symlinkSync(path.join(dev,file),path.join(native,file));
   assert.throws(()=>packaged(name),/unavailable/);
  }
+ // Directory symlinks on POSIX and junctions on Windows need no elevated Windows symlink privilege.
+ fs.rmSync(native,{recursive:true,force:true});
+ fs.symlinkSync(dev,native,process.platform==='win32'?'junction':'dir');
+ assert.throws(()=>packaged(name),/unavailable/);
+ fs.unlinkSync(native);
 });
