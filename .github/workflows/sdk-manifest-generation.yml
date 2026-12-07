@@ -42,6 +42,9 @@ jobs:
         with:
           name: trusted-sdk-manifest-candidates
           path: ${{ runner.temp }}/trusted-manifests
+      - name: Build Windows process supervisor
+        if: runner.os == 'Windows'
+        run: npm run native:build
       - name: Verify actual SDK cache against Ubuntu manifest
         shell: bash
         run: node tests/sdk-manifest-cache.cjs "$RUNNER_TEMP/trusted-manifests"
