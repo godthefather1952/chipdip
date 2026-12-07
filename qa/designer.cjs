@@ -210,7 +210,7 @@ async function run(){
    const qc=page.locator('#layout-canvas g[data-parameter="q"]');assert.equal(await qc.count(),1);await qc.click();
    assert.equal(Number(await el('layout-value').inputValue()),2.5);
    await el('render').click();await waitText('status','Native render and measurement complete.');
-   const m=/Input RMS (-?[\\d.]+) dBFS \\| Output RMS (-?[\\d.]+) dBFS/.exec(await el('metrics').innerText());assert(m);assert(Math.abs(Number(m[2])-Number(m[1])-12)<.08);
+   const metrics=await el('metrics').innerText();const m=/Input RMS (-?[\d.]+) dBFS \| Output RMS (-?[\d.]+) dBFS/.exec(metrics);assert(m,'Unparseable native EQ measurement: '+metrics);assert(Math.abs(Number(m[2])-Number(m[1])-12)<.08);
    await el('save').click();await waitText('status','Project saved.');
    const saved=JSON.parse(await fs.readFile(path.join(work,'layout.chipdip'),'utf8'));assert.equal(saved.modules[0].parameters.gain,12);assert.equal(saved.modules[0].parameters.q,2.5);
    await close();await launch();await el('open').click();await waitText('status','Project opened.');
