@@ -1,7 +1,7 @@
 name: CHIPDIP SDK integrity
 on:
   push:
-    branches: [develop, 'track/bc07-sdk-integrity', 'track/bc07-canonical-anchors', 'track/bc07-integration']
+    branches: [develop, 'track/bc07-sdk-integrity', 'track/bc07-canonical-anchors', 'track/bc07-integration', 'track/bc08-**']
   workflow_dispatch:
 permissions:
   contents: read
