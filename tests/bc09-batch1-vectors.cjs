@@ -55,7 +55,9 @@ function modulationWet(kind,f,rate,x,ch){
  default:throw Error('unknown modulation '+kind);
  }
 }
-function modulationStimulus(rate,frame,ch){const t=frame/rate,seg=Math.floor(t/.03)%4;let x;
+// Exact integer segment boundaries (mirrors native/tests/batch1_vectors.hpp; floating t/.03 is compiler-dependent on a boundary).
+function integralRate(rate){if(!Number.isSafeInteger(rate)||rate<1)throw Error('integral stimulus rate required');return rate;}
+function modulationStimulus(rate,frame,ch){const t=frame/rate,seg=Math.floor(frame*100/(3*integralRate(rate)))%4;let x;
  switch(seg){case 0:x=.4*Math.sin(2*Math.PI*(ch?330:220)*t)+.2*Math.sin(2*Math.PI*1760*t+ch);break;case 1:x=ch?-.3:.45;break;case 2:x=0;break;default:x=(ch?-.6:.6)*Math.sin(2*Math.PI*97*t)*Math.sin(2*Math.PI*5*t);}
  return Math.fround(x);}
 // BC09-03 values are exactly representable in float32 so AU/VST3 parameter paths stay exact.
@@ -118,7 +120,7 @@ function cases(kind){
  }));
 }
 async function writeVectors(file,kind,params){const rows=cases(kind);assert(rows.length>0);const header=[kind,params.length,rows.length].join(' ');const meta=params.map(p=>[p.id,p.min,p.max,p.key].join(' '));const data=rows.map(x=>[x.rate,x.value,x.mix,x.gain,x.q,x.hz,...x.matrix].join(' '));await fs.writeFile(file,[header,...meta,...data].join('\n')+'\n');}
-function distortionStimulus(rate,frame,ch){const t=frame/rate,seg=Math.floor(t/.025)%5,local=(t%.025)/.025;let x;
+function distortionStimulus(rate,frame,ch){const t=frame/rate,R=integralRate(rate),q=frame*40,seg=Math.floor(q/R)%5,local=(q%R)/R;let x;
  switch(seg){case 0:x=(ch?-1:1)*1.4*local*Math.sin(2*Math.PI*(ch?331:220)*t);break;case 1:x=ch?-.4:.7;break;case 2:x=0;break;case 3:x=.5*Math.sin(2*Math.PI*220*t+ch)+.4*Math.sin(2*Math.PI*1330*t);break;default:x=(ch?.03:-.02)*Math.sin(2*Math.PI*97*t);}
  return Math.fround(x);}
 function sample(row,frame){if(modulationKinds.includes(row.kind))return [modulationStimulus(row.rate,frame,0),modulationStimulus(row.rate,frame,1)];if(distortionKinds.includes(row.kind))return [distortionStimulus(row.rate,frame,0),distortionStimulus(row.rate,frame,1)];if(row.kind==='de_esser'){const phase=2*Math.PI*frame/row.rate,segment=Math.floor(frame/(row.rate*.1))%4,lo=.035*Math.sin(phase*250),hi=.18*Math.sin(phase*9000);return segment===0?[lo,hi]:segment===1?[hi,lo]:segment===2?[lo,-lo]:[hi,-hi*.7];}const w=2*Math.PI*row.hz*frame/row.rate;return [.08*Math.cos(w),.055*Math.cos(w+.8)];}

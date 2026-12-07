@@ -20,8 +20,11 @@ struct Row{
  bool modulation=false;
  static bool isModulation(const std::string& k){return k=="vibrato"||k=="flanger"||k=="phaser"||k=="ring_modulator"||k=="auto_filter"||k=="harmonic_tremolo"||k=="auto_pan"||k=="stereo_tremolo";}
  // BC09-04 independent whole-array modulation oracle (closed-form LFO phase, absolute-index interpolation).
+ // Segment boundaries use exact integer frame arithmetic: t/.03 in floating point is compiler-dependent exactly on
+ // a boundary (MSVC and GCC disagreed at 48 kHz), which fed the plugin and the oracle different segments.
+ uint64_t integralRate()const{const auto r=static_cast<uint64_t>(rate);if(rate<1||static_cast<double>(r)!=rate)throw std::runtime_error("integral stimulus rate required");return r;}
  double modulationStimulus(size_t i,size_t ch)const{const double t=double(i)/rate;double x;
-  switch(static_cast<size_t>(t/.03)%4){case 0:x=.4*std::sin(2*pi*(ch?330.:220.)*t)+.2*std::sin(2*pi*1760*t+double(ch));break;case 1:x=ch?-.3:.45;break;case 2:x=0;break;default:x=(ch?-.6:.6)*std::sin(2*pi*97*t)*std::sin(2*pi*5*t);}
+  switch(static_cast<size_t>((uint64_t(i)*100/(3*integralRate()))%4)){case 0:x=.4*std::sin(2*pi*(ch?330.:220.)*t)+.2*std::sin(2*pi*1760*t+double(ch));break;case 1:x=ch?-.3:.45;break;case 2:x=0;break;default:x=(ch?-.6:.6)*std::sin(2*pi*97*t)*std::sin(2*pi*5*t);}
   return static_cast<double>(static_cast<float>(x));}
  std::vector<double> modulationWet(const std::vector<double>& x,size_t ch)const{
   const size_t n=x.size();std::vector<double> y(n);const double f=value,sr=rate;
@@ -53,8 +56,8 @@ struct Row{
   throw std::runtime_error("unknown distortion fixture");
  }
  double stimulus(size_t i,size_t ch)const{
-  const double t=double(i)/rate,local=std::fmod(t,.025)/.025;double x;
-  switch(static_cast<size_t>(t/.025)%5){case 0:x=(ch?-1.:1.)*1.4*local*std::sin(2*pi*(ch?331.:220.)*t);break;case 1:x=ch?-.4:.7;break;case 2:x=0;break;case 3:x=.5*std::sin(2*pi*220*t+double(ch))+.4*std::sin(2*pi*1330*t);break;default:x=(ch?.03:-.02)*std::sin(2*pi*97*t);}
+  const double t=double(i)/rate;const uint64_t R=integralRate(),q=uint64_t(i)*40;const double local=double(q%R)/double(R);double x;
+  switch(static_cast<size_t>((q/R)%5)){case 0:x=(ch?-1.:1.)*1.4*local*std::sin(2*pi*(ch?331.:220.)*t);break;case 1:x=ch?-.4:.7;break;case 2:x=0;break;case 3:x=.5*std::sin(2*pi*220*t+double(ch))+.4*std::sin(2*pi*1330*t);break;default:x=(ch?.03:-.02)*std::sin(2*pi*97*t);}
   return static_cast<double>(static_cast<float>(x));
  }
  double plain(const std::string& key)const{if(key=="value")return value;if(key=="mix")return mix;if(key=="gain")return gain;if(key=="q")return q;if(deesser){if(key=="frequency")return gain;if(key=="range")return q;if(key=="attack")return matrix[0];if(key=="release")return matrix[1];}throw std::runtime_error("unknown fixture parameter");}

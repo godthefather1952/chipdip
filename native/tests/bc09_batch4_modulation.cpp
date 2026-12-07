@@ -85,18 +85,21 @@ void longDuration(const Fixture& f,double& peak){
 }
 // Independent phase-integral oracle across ramped and immediate rate automation: a DC input through the
 // ring modulator exposes sin(phase) directly; phase_k = sum_{j<k} 2*pi*f_j/fs with f_j from the documented
-// linear 5 ms ramp (closed form, not the production accumulator), accumulated in long double.
+// linear 5 ms ramp (closed form, not the production accumulator). The sum is kept EXACT in integers
+// (N*f_j is integral for these integral rates) and reduced modulo one cycle before sin(), so the oracle does not
+// depend on long double width (64-bit on MSVC, 80-bit on GCC) and the 1e-9 tolerance holds on every platform.
 void phaseIntegral(double& peak){
  const double sr=48000,v0=440,v1=1900,v2=20;const size_t n=60000,e1=1000,e2=30000,N=static_cast<size_t>(std::round(sr*.005));
  const ModuleConfig cfg{"ring_modulator",v0,1};BlockChain chain(std::span(&cfg,1),1,sr);
  std::vector<Event> events{{e1,0,Parameter::value,v1},{e2,0,Parameter::value,v2,true}};
- std::vector<double> out(n,.5);long double ph=0;size_t next=0;
+ std::vector<double> out(n,.5);size_t next=0;
  for(size_t at=0;at<n;){const size_t m=std::min<size_t>(at%3?257:113,n-at);std::array<Event,2> shifted{};size_t count=0;
   while(next<events.size()&&events[next].offset<at+m){shifted[count]=events[next++];shifted[count++].offset-=at;}
   std::array<double*,1> p{out.data()+at};if(!chain.process(std::span(p),m,std::span(shifted.data(),count)))throw std::runtime_error("phase automation failed");at+=m;}
+ const uint64_t I0=uint64_t(v0),I1=uint64_t(v1),I2=uint64_t(v2),D=uint64_t(N)*uint64_t(sr);uint64_t A=0; // A = N*sum f_j mod N*sr
  for(size_t k=0;k<n;++k){
-  const double f=k<e1?v0:k<e2?v0+(v1-v0)*std::min(1.,double(k-e1+1)/double(N)):v2;
-  const double expected=.5*std::sin(static_cast<double>(std::fmod(ph,2*pi)));ph+=2*pi*static_cast<long double>(f)/sr;
+  const uint64_t scaled=k<e1?N*I0:k<e2?N*I0+(I1-I0)*std::min<uint64_t>(N,k-e1+1):N*I2; // N*f_k, exact
+  const double expected=.5*std::sin(2*pi*(double(A)/double(D)));A=(A+scaled)%D;
   const double e=std::fabs(out[k]-expected);peak=std::max(peak,e);
   if(!std::isfinite(out[k])||e>1e-9){std::cerr<<"GOLDEN_AUDIO_MISMATCH ring_modulator phase-integral frame="<<k<<" actual="<<out[k]<<" expected="<<expected<<"\n";throw Mismatch{};}
  }
