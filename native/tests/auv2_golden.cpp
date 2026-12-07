@@ -6,6 +6,7 @@
 #undef chipdip
 #include "eq_golden.hpp"
 #include "batch1_vectors.hpp"
+#include "v4_golden.hpp"
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -162,17 +163,40 @@ void latencyTest(AudioComponent component,bool capacity){
  }
  std::cout<<"PASS AUv2 "<<(capacity?"96 DSP parameters and host edits":"reported latency and aligned bypass impulse")<<"\n";
 }
+OSStatus v4Input(void*,AudioUnitRenderActionFlags*,const AudioTimeStamp* time,UInt32,UInt32 n,AudioBufferList* data){
+ if(!time||!(time->mFlags&kAudioTimeStampSampleTimeValid)||time->mSampleTime<0)return kAudio_ParamError;size_t ch=0;
+ for(UInt32 b=0;b<data->mNumberBuffers;++b){auto& buffer=data->mBuffers[b];auto* p=static_cast<float*>(buffer.mData);if(!p||buffer.mDataByteSize<n*buffer.mNumberChannels*4)return kAudio_ParamError;for(UInt32 i=0;i<n;++i)for(UInt32 c=0;c<buffer.mNumberChannels;++c)p[i*buffer.mNumberChannels+c]=float(v4test::sample(static_cast<size_t>(time->mSampleTime)+i,ch+c));ch+=buffer.mNumberChannels;}return noErr;
+}
+void v4StateTest(AudioComponent component,const v4test::Fixture& f,bool roundtrip){
+ AudioUnit unit=nullptr;ok(AudioComponentInstanceNew(component,&unit),"V4 instantiate");AudioStreamBasicDescription fmt{};fmt.mSampleRate=v4test::rate;fmt.mFormatID=kAudioFormatLinearPCM;fmt.mFormatFlags=kAudioFormatFlagIsFloat|kAudioFormatFlagIsPacked|kAudioFormatFlagIsNonInterleaved;fmt.mBytesPerPacket=fmt.mBytesPerFrame=4;fmt.mFramesPerPacket=1;fmt.mChannelsPerFrame=2;fmt.mBitsPerChannel=32;
+ for(auto scope:{kAudioUnitScope_Input,kAudioUnitScope_Output})ok(AudioUnitSetProperty(unit,kAudioUnitProperty_StreamFormat,scope,0,&fmt,sizeof(fmt)),"V4 stream");
+ UInt32 maxFrames=512;ok(AudioUnitSetProperty(unit,kAudioUnitProperty_MaximumFramesPerSlice,kAudioUnitScope_Global,0,&maxFrames,sizeof(maxFrames)),"V4 frames");AURenderCallbackStruct cb{v4Input,nullptr};ok(AudioUnitSetProperty(unit,kAudioUnitProperty_SetRenderCallback,kAudioUnitScope_Input,0,&cb,sizeof(cb)),"V4 callback");
+ auto plist=[&](){CFPropertyListRef state=nullptr;UInt32 n=sizeof(state);ok(AudioUnitGetProperty(unit,kAudioUnitProperty_ClassInfo,kAudioUnitScope_Global,0,&state,&n),"V4 class info");check(state&&CFGetTypeID(state)==CFDictionaryGetTypeID(),"V4 dictionary");return state;};
+ auto payload=[&](CFPropertyListRef state){auto dict=static_cast<CFDictionaryRef>(state);auto raw=static_cast<CFDataRef>(CFDictionaryGetValue(dict,CFSTR("Processor State")));check(raw&&CFGetTypeID(raw)==CFDataGetTypeID(),"V4 processor payload");return v4test::Bytes(CFDataGetBytePtr(raw),CFDataGetBytePtr(raw)+CFDataGetLength(raw));};
+ auto replace=[&](const v4test::Bytes& bytes){auto original=plist();auto copy=CFPropertyListCreateDeepCopy(nullptr,original,kCFPropertyListMutableContainersAndLeaves);CFRelease(original);check(copy,"V4 mutable preset");auto dict=static_cast<CFMutableDictionaryRef>(const_cast<void*>(copy));auto data=CFDataCreate(nullptr,bytes.data(),bytes.size());check(data,"V4 data");CFDictionarySetValue(dict,CFSTR("Processor State"),data);CFRelease(data);return copy;};
+ auto load=[&](CFPropertyListRef state){const auto code=AudioUnitSetProperty(unit,kAudioUnitProperty_ClassInfo,kAudioUnitScope_Global,0,&state,sizeof(state));CFRelease(state);return code;};
+ if(roundtrip){const auto bytes=v4test::read(f.file(".saved.plist"));auto data=CFDataCreate(nullptr,bytes.data(),bytes.size());check(data,"V4 plist bytes");auto state=CFPropertyListCreateWithData(nullptr,data,kCFPropertyListImmutable,nullptr,nullptr);CFRelease(data);check(state,"V4 plist decode");ok(load(state),"V4 ClassInfo roundtrip");}
+ else ok(load(replace(v4test::read(f.file(".state")))),"V4 ClassInfo migration");
+ ok(AudioUnitInitialize(unit),"V4 initialize");Float64 seconds=0;UInt32 sz=sizeof(seconds);ok(AudioUnitGetProperty(unit,kAudioUnitProperty_Latency,kAudioUnitScope_Global,0,&seconds,&sz),"V4 latency");check(std::abs(seconds*v4test::rate-v4test::latency)<1e-7,"V4 latency frames");
+ auto verify=[&](){for(const auto& q:f.controls){AudioUnitParameterInfo info{};UInt32 n=sizeof(info);ok(AudioUnitGetProperty(unit,kAudioUnitProperty_ParameterInfo,kAudioUnitScope_Global,q.id,&info,&n),"V4 AU info");AudioUnitParameterValue v=0;ok(AudioUnitGetParameter(unit,q.id,kAudioUnitScope_Global,0,&v),"V4 AU value");const double normalized=(v-info.minValue)/(info.maxValue-info.minValue);check(std::abs(normalized-q.normalized())<2e-5,"V4 AU restored control");if((info.flags&kAudioUnitParameterFlag_CFNameRelease)&&info.cfNameString)CFRelease(info.cfNameString);}};
+ verify();auto saved=plist();const auto bytes=payload(saved);f.checkState(bytes,0x564443,true);
+ if(roundtrip){CFRelease(saved);check(load(replace(f.malformed(bytes)))!=noErr,"V4 incomplete ClassInfo accepted");auto after=plist();check(payload(after)==bytes,"V4 rejected ClassInfo changed processor state");CFRelease(after);verify();}
+ else{auto data=CFPropertyListCreateData(nullptr,saved,kCFPropertyListBinaryFormat_v1_0,0,nullptr);CFRelease(saved);check(data,"V4 encode ClassInfo");v4test::write(f.file(".saved.plist"),v4test::Bytes(CFDataGetBytePtr(data),CFDataGetBytePtr(data)+CFDataGetLength(data)));CFRelease(data);}
+ for(size_t at=0;at<v4test::frames;){const UInt32 n=static_cast<UInt32>(std::min<size_t>(257,v4test::frames-at));std::array<float,257> l{},r{};struct{UInt32 count;AudioBuffer buffers[2];} data{2,{{1,n*4,l.data()},{1,n*4,r.data()}}};AudioTimeStamp time{};time.mFlags=kAudioTimeStampSampleTimeValid;time.mSampleTime=at;AudioUnitRenderActionFlags flags=0;ok(AudioUnitRender(unit,&flags,&time,0,n,reinterpret_cast<AudioBufferList*>(&data)),"V4 AU render");for(size_t i=0;i<n;++i){v4test::verify(f,at+i,0,l[i],3e-6);v4test::verify(f,at+i,1,r[i],3e-6);}at+=n;}
+ ok(AudioUnitUninitialize(unit),"V4 uninitialize");ok(AudioComponentInstanceDispose(unit),"V4 dispose");std::cout<<"PASS V4 "<<(roundtrip?"roundtrip":"migrate")<<" V"<<f.version<<" AU ClassInfo defaults and audio\n";
+}
 }
 int main(int argc,char** argv){try{
- const bool latencyMode=argc==4&&(std::string(argv[3])=="--latency"||std::string(argv[3])=="--capacity");const bool batchMode=argc==5&&std::string(argv[3])=="--batch";const bool eqMode=argc==10&&std::string(argv[3])=="--eq";const bool stateMode=argc==8&&std::string(argv[3])=="--state";
- check(latencyMode||batchMode||eqMode||stateMode||(argc>=7&&(argc-3)%4==0),"usage: component subtype kind initial min max ... or --state mode dir value-id mix-id");
- std::vector<Config> cfg;if(!stateMode&&!eqMode&&!batchMode&&!latencyMode)for(int i=3;i<argc;i+=4)cfg.push_back({argv[i],std::stod(argv[i+1]),std::stod(argv[i+2]),std::stod(argv[i+3])});
+ const bool v4Mode=argc==6&&std::string(argv[3])=="--v4-state";const bool latencyMode=argc==4&&(std::string(argv[3])=="--latency"||std::string(argv[3])=="--capacity");const bool batchMode=argc==5&&std::string(argv[3])=="--batch";const bool eqMode=argc==10&&std::string(argv[3])=="--eq";const bool stateMode=argc==8&&std::string(argv[3])=="--state";
+ check(v4Mode||latencyMode||batchMode||eqMode||stateMode||(argc>=7&&(argc-3)%4==0),"usage: component subtype kind initial min max ... or --state mode dir value-id mix-id");
+ std::vector<Config> cfg;if(!stateMode&&!eqMode&&!batchMode&&!latencyMode&&!v4Mode)for(int i=3;i<argc;i+=4)cfg.push_back({argv[i],std::stod(argv[i+1]),std::stod(argv[i+2]),std::stod(argv[i+3])});
  auto url=CFURLCreateFromFileSystemRepresentation(nullptr,reinterpret_cast<const UInt8*>(argv[1]),std::strlen(argv[1]),true);
  check(url,"component URL");auto bundle=CFBundleCreate(nullptr,url);CFRelease(url);
  check(bundle&&CFBundleLoadExecutable(bundle),"load component");
  auto factory=reinterpret_cast<AudioComponentFactoryFunction>(CFBundleGetFunctionPointerForName(bundle,CFSTR("AUWrapperFactory")));check(factory,"factory");
  AudioComponentDescription desc{kAudioUnitType_Effect,code(argv[2]),code("ChDp"),0,0};
  auto component=AudioComponentRegister(&desc,CFSTR("CHIPDIP BC09 golden fixture"),1,factory);check(component,"register exact factory");
+ if(v4Mode){v4StateTest(component,v4test::Fixture(std::filesystem::u8path(argv[4])),std::string(argv[5])=="roundtrip");CFRelease(bundle);return 0;}
  if(latencyMode){latencyTest(component,std::string(argv[3])=="--capacity");CFRelease(bundle);return 0;}
  if(batchMode){batchTest(component,batch1::Fixture(std::filesystem::u8path(argv[4])));CFRelease(bundle);return 0;}
  if(eqMode){eqStateTest(component,argv[4],std::filesystem::u8path(argv[5]),eqtest::parseIds(argv+6));CFRelease(bundle);return 0;}

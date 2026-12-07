@@ -7,6 +7,7 @@
 #undef chipdip
 #include "eq_golden.hpp"
 #include "batch1_vectors.hpp"
+#include "v4_golden.hpp"
 #include <array>
 #include <bit>
 #include <cmath>
@@ -144,10 +145,25 @@ void latencyTest(const clap_plugin_t* p,const clap_plugin_params_t* params,bool 
  }if(!capacity)req(latencyNotifications==3,"CLAP latency notification on rate changes");
  std::cout<<"PASS CLAP "<<(capacity?"96 DSP parameters and 3936 events":"reported latency and aligned bypass impulse")<<"\n";
 }
+void v4StateTest(const clap_plugin_t* p,const clap_plugin_params_t* params,const v4test::Fixture& f,bool roundtrip){
+ auto* state=static_cast<const clap_plugin_state_t*>(p->get_extension(p,CLAP_EXT_STATE));req(state&&params&&params->count(p)==f.controls.size()+1,"V4 interfaces");
+ auto load=[&](const v4test::Bytes& b){Stream s;s.bytes=b;clap_istream_t in{&s,readState};return state->load(p,&in);};
+ auto save=[&](){Stream s;clap_ostream_t out{&s,writeState};req(state->save(p,&out),"V4 save");return s.bytes;};
+ req(load(v4test::read(f.file(roundtrip?".saved.state":".state"))),"V4 load");
+ auto verify=[&](){for(const auto& q:f.controls){double x=0;req(params->get_value(p,q.id,&x)&&std::abs(x-q.plain)<1e-8,"V4 restored control");}double bypass=1;req(params->get_value(p,0xfffffffeu,&bypass)&&bypass==0,"V4 bypass default");};
+ verify();const auto saved=save();f.checkState(saved,0x504443,true);
+ if(roundtrip){req(saved==v4test::read(f.file(".saved.state")),"V4 fresh CLAP serialization");req(!load(f.malformed(saved)),"V4 incomplete state accepted");req(saved==save(),"V4 rejection changed CLAP state");verify();}
+ else v4test::write(f.file(".saved.state"),saved);
+ req(p->activate(p,v4test::rate,1,257)&&p->start_processing(p),"V4 activate");p->reset(p);
+ std::array<double,257> l{},r{},ol{},orr{};double* ip[]={l.data(),r.data()},*op[]={ol.data(),orr.data()};clap_audio_buffer_t in{},out{};in.data64=ip;out.data64=op;in.channel_count=out.channel_count=2;clap_process_t d{};d.audio_inputs=&in;d.audio_outputs=&out;d.audio_inputs_count=d.audio_outputs_count=1;
+ for(size_t at=0;at<v4test::frames;){const auto n=std::min<size_t>(257,v4test::frames-at);d.frames_count=n;d.steady_time=at;for(size_t i=0;i<n;++i){l[i]=v4test::sample(at+i,0);r[i]=v4test::sample(at+i,1);}
+  req(p->process(p,&d)==CLAP_PROCESS_CONTINUE,"V4 CLAP render");for(size_t i=0;i<n;++i){v4test::verify(f,at+i,0,ol[i],2e-8);v4test::verify(f,at+i,1,orr[i],2e-8);}at+=n;
+ }p->stop_processing(p);p->deactivate(p);std::cout<<"PASS V4 "<<(roundtrip?"roundtrip":"migrate")<<" V"<<f.version<<" CLAP defaults and audio\n";
+}
 }
 int main(int argc,char** argv){try{
- const bool latencyMode=argc==4&&(std::string(argv[3])=="--latency"||std::string(argv[3])=="--capacity");const bool batchMode=argc==5&&std::string(argv[3])=="--batch";const bool eqMode=argc==10&&std::string(argv[3])=="--eq";const bool stateMode=argc==8&&std::string(argv[3])=="--state";
- req(latencyMode||batchMode||eqMode||stateMode||(argc>=5&&(argc-3)%2==0),"usage: host binary identity kind value ... or --state mode dir value-id mix-id");
+ const bool v4Mode=argc==6&&std::string(argv[3])=="--v4-state";const bool latencyMode=argc==4&&(std::string(argv[3])=="--latency"||std::string(argv[3])=="--capacity");const bool batchMode=argc==5&&std::string(argv[3])=="--batch";const bool eqMode=argc==10&&std::string(argv[3])=="--eq";const bool stateMode=argc==8&&std::string(argv[3])=="--state";
+ req(v4Mode||latencyMode||batchMode||eqMode||stateMode||(argc>=5&&(argc-3)%2==0),"usage: host binary identity kind value ... or --state mode dir value-id mix-id");
  const auto path=std::filesystem::u8path(argv[1]);
 #if defined(_WIN32)
  auto lib=LoadLibraryW(path.c_str());req(lib!=nullptr,"load");auto* entry=reinterpret_cast<const clap_plugin_entry_t*>(GetProcAddress(lib,"clap_entry"));
@@ -160,7 +176,8 @@ int main(int argc,char** argv){try{
  clap_host_t host{CLAP_VERSION,nullptr,"BC09 golden","CHIPDIP","","0.1",ext,request,request,request};
  auto* p=factory->create_plugin(factory,&host,desc->id);req(p&&p->init(p),"init");
  auto* params=static_cast<const clap_plugin_params_t*>(p->get_extension(p,CLAP_EXT_PARAMS));
- if(latencyMode){latencyTest(p,params,std::string(argv[3])=="--capacity");}
+ if(v4Mode){v4StateTest(p,params,v4test::Fixture(std::filesystem::u8path(argv[4])),std::string(argv[5])=="roundtrip");}
+ else if(latencyMode){latencyTest(p,params,std::string(argv[3])=="--capacity");}
  else if(batchMode){batchTest(p,params,batch1::Fixture(std::filesystem::u8path(argv[4])));}
  else if(eqMode){eqTest(p,params,argv[4],std::filesystem::u8path(argv[5]),eqtest::parseIds(argv+6));}
  else if(stateMode){stateTest(p,params,argv[4],std::filesystem::u8path(argv[5]),static_cast<clap_id>(std::stoul(argv[6])),static_cast<clap_id>(std::stoul(argv[7])));}
