@@ -43,7 +43,9 @@ async function run(){
   app=await electron.launch({executablePath:exe,args:['--user-data-dir='+user],cwd,env,chromiumSandbox:true,timeout:60000});
   const page=await app.firstWindow({timeout:60000});await page.waitForLoadState('domcontentloaded');await page.locator('#layout-new').waitFor({state:'visible'});
   assert.equal(await page.title(),'CHIPDIP');assert.equal(await page.evaluate(()=>typeof window.require),'undefined');
-  const info=await app.evaluate(({app,BrowserWindow})=>{const p=BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences();return {packaged:app.isPackaged,resources:process.resourcesPath,cwd:process.cwd(),profile:app.getPath('userData'),prefs:{sandbox:p.sandbox,contextIsolation:p.contextIsolation,nodeIntegration:p.nodeIntegration}};});
+  const info=await app.evaluate(({app,BrowserWindow})=>{const p=BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences();return {node:process.versions.node,builtin:typeof process.getBuiltinModule,packaged:app.isPackaged,resources:process.resourcesPath,cwd:process.cwd(),profile:app.getPath('userData'),prefs:{sandbox:p.sandbox,contextIsolation:p.contextIsolation,nodeIntegration:p.nodeIntegration}};});
+  console.log('Packaged Electron Node '+info.node+'; getBuiltinModule='+info.builtin);
+  assert.equal(info.builtin,'function','Packaged Electron lacks getBuiltinModule');
   assert.equal(info.packaged,true);assert.deepEqual(info.prefs,{sandbox:true,contextIsolation:true,nodeIntegration:false});
   assert.equal(await fs.realpath(info.cwd),await fs.realpath(cwd));
   assert.equal(await fs.realpath(info.profile),await fs.realpath(user));
