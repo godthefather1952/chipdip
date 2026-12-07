@@ -10,7 +10,8 @@ function render(exe,p,file){
  assert.equal(run.status,0,run.stderr+' '+run.error);return fs.readFileSync(file);
 }
 try{
- const cases=[...g.v1.modules.map(m=>({...g.v1,layout:undefined,modules:[m]})),g.v1];
+ const {layout,...base}=g.v1;
+ const cases=[...g.v1.modules.map(m=>({...base,modules:[m]})),g.v1];
  for(let i=0;i<cases.length;i++){
   const p=cases[i],m=toLegacyV1(migrateV1(p));
   const expected=render(baseline,p,path.join(dir,'baseline.wav'));
