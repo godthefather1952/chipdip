@@ -10,9 +10,13 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main') && github.run_id || 'latest' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main' }}
 jobs:
-  designer-linux:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 35
+  designer:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,10 +29,12 @@ jobs:
         run: npm install --no-save --package-lock=false playwright@1.59.1
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
-      - name: Install native CLAP build prerequisites
-        run: sudo apt-get update && sudo apt-get install -y libx11-dev xvfb xauth
+      - if: runner.os == 'Linux'
+        name: Install native CLAP build prerequisites
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libx11-xcb-dev libxcb-util-dev libxcb-cursor-dev libxcb-keysyms1-dev libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libcairo2-dev libfreetype6-dev libpango1.0-dev libwayland-dev libwayland-bin wayland-protocols libgtkmm-3.0-dev xvfb xauth
       - run: npm run native:build
-      - name: Preflight Electron and virtual display
+      - if: runner.os == 'Linux'
+        name: Preflight Electron and virtual display
         shell: bash
         run: bash qa/linux-preflight.sh
       - name: Run real Electron designer acceptance
@@ -39,9 +45,9 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p qa-output
-          xvfb-run -a -s "-screen 0 1600x1200x24" node qa/designer.cjs 2>&1 | tee qa-output/launch.log
+          if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a -s "-screen 0 1600x1200x24" node qa/designer.cjs 2>&1 | tee qa-output/launch.log; else node qa/designer.cjs 2>&1 | tee qa-output/launch.log; fi
       - name: Remove QA-only AppArmor profile
-        if: always()
+        if: always() && runner.os == 'Linux'
         shell: bash
         run: |
           if sudo test -f /etc/apparmor.d/chipdip-electron-qa; then
@@ -51,7 +57,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: chipdip-designer-linux-evidence
+          name: chipdip-designer-${{ matrix.os }}-evidence
           path: qa-output/
           if-no-files-found: warn
           retention-days: 14

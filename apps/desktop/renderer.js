@@ -35,7 +35,7 @@ $('export-source').onclick=async()=>{
  $('export-status').textContent='Choose a destination for generated source…';
  try{const r=await api.exportSource(project(),$('export-format').value,$('export-identity').value.trim(),$('export-folder').value);
   $('export-status').textContent=r?'Source exported to '+r.destination+'. Build instructions are inside the folder.':'Export canceled.';
- }catch(e){$('export-status').textContent=e.message||'Source export failed.';}finally{b.disabled=false;}
+ }catch(e){$('export-status').textContent=e.message||'Source export failed.';}finally{$('build-format').disabled=false;b.disabled=false;}
 };
 $('render').onclick=()=>run(async()=>{const p=project();invalidate();$('render').disabled=true;status('Rendering native DSP…');try{const r=await api.render(p);if(JSON.stringify(p)!==JSON.stringify(project())){status('Project changed; render again.');return;}url=URL.createObjectURL(new Blob([r.bytes],{type:'audio/wav'}));$('audio').src=url;const m=r.metrics;$('metrics').textContent='Input RMS '+m.inputRmsDb.toFixed(2)+' dBFS | Output RMS '+m.outputRmsDb.toFixed(2)+' dBFS | Pre-protection peak '+m.outputPeakDb.toFixed(2)+' dBFS | Preview-clipped frames '+m.previewClippedFrames;showAnalysis(m);$('remember').disabled=false;status('Native render and measurement complete.');}finally{$('render').disabled=false;}});
 $('remember').onclick=()=>run(async()=>{showLibrary(await api.saveMeasurement());status('Measurement saved locally.');});
@@ -239,16 +239,21 @@ chain();
 
 const buildStages=['toolchain','source','configure','compile','validate','export'];
 function paintBuild(stage,done=false){$('build-stages').replaceChildren(...buildStages.map((s,i)=>{const li=document.createElement('li');li.textContent=s+' — '+(done||i<buildStages.indexOf(stage)?'complete':s===stage?'running':'pending');return li;}));}
-paintBuild('');
+const builtArtifacts=new Map();
+const buildLabels={clap:'CLAP',vst3:'VST3',auv2:'AUv2',standalone:'Standalone'};
+function selectBuild(){const f=$('build-format').value;$('build-au-codes').hidden=f!=='auv2';$('build-start').textContent='Build '+buildLabels[f];$('build-artifact').textContent=builtArtifacts.get(f)||'';$('build-reveal').disabled=!builtArtifacts.has(f);}
+$('build-format').onchange=selectBuild;
+api.buildPlatform().then(p=>{$('build-format').querySelector('[value=auv2]').disabled=p!=='darwin';}).catch(()=>{});
+selectBuild();paintBuild('');
 api.onBuildStage(stage=>{if(buildStages.includes(stage)){paintBuild(stage);$('build-status').textContent='Building: '+stage; }});
 $('build-start').onclick=async()=>{
- const b=$('build-start');if(b.disabled)return;b.disabled=true;$('build-cancel').disabled=false;$('build-reveal').disabled=true;$('export-source').disabled=true;$('build-errors').hidden=true;$('build-log').textContent='';paintBuild('');
+ const b=$('build-start');if(b.disabled)return;const format=$('build-format').value;builtArtifacts.delete(format);$('build-artifact').textContent='';$('build-format').disabled=true;b.disabled=true;$('build-cancel').disabled=false;$('build-reveal').disabled=true;$('export-source').disabled=true;$('build-errors').hidden=true;$('build-log').textContent='';paintBuild('');
  $('build-status').textContent='Choose build destination…';
- try{const result=await api.startBuild(project(),$('export-identity').value.trim(),$('build-folder').value);
- if(result.ok){paintBuild('',true);$('build-status').textContent='Build complete: '+result.artifact;$('build-reveal').disabled=false;}
+ try{const result=await api.startBuild(project(),$('export-identity').value.trim(),$('build-folder').value,format,$('build-manufacturer').value,$('build-subtype').value);
+ if(result.ok){builtArtifacts.set(format,result.artifact);$('build-artifact').textContent=result.artifact;paintBuild('',true);$('build-status').textContent='Build complete: '+result.artifact;$('build-reveal').disabled=false;}
  else{$('build-status').textContent='Build '+(result.reason==='cancelled'?'cancelled':'failed: '+result.reason);$('build-log').textContent=(result.stage?'Stage: '+result.stage+'\n':'')+(result.log||JSON.stringify(result.issues||[],null,2));$('build-errors').hidden=result.reason==='cancelled';}
  }catch(e){$('build-status').textContent='Build failed';$('build-log').textContent=e.message;$('build-errors').hidden=false;}
- finally{b.disabled=false;$('build-cancel').disabled=true;$('export-source').disabled=false;}
+ finally{$('build-format').disabled=false;b.disabled=false;$('build-cancel').disabled=true;$('export-source').disabled=false;}
 };
 $('build-cancel').onclick=async()=>{try{await api.cancelBuild();$('build-status').textContent='Cancellation requested…';}catch(e){$('build-status').textContent=e.message;}};
-$('build-reveal').onclick=async()=>{try{await api.revealBuild();}catch(e){$('build-status').textContent=e.message;}};
+$('build-reveal').onclick=async()=>{try{await api.revealBuild($('build-format').value);}catch(e){$('build-status').textContent=e.message;}};

@@ -22,7 +22,7 @@ async function compile(format,project,identity,destination,{signal,onProgress=()
  if(t.tools.visualStudio){const v=t.tools.visualStudio;opts.push('-G',Number(v.version.split('.')[0])===17?'Visual Studio 17 2022':'Visual Studio 18 2026','-A',process.arch==='arm64'?'ARM64':process.arch==='ia32'?'Win32':'x64','-DCMAKE_GENERATOR_INSTANCE='+v.path);}
  if(t.tools.compiler)opts.push('-DCMAKE_CXX_COMPILER='+t.tools.compiler.path);
  if(t.tools.sdk)opts.push('-DCMAKE_OSX_SYSROOT='+t.tools.sdk.path);
- const run=async(stage,file,args)=>{const r=await runStage(file,args,{cwd,signal,timeout:600000,limit:262144});return {...r,stage};};
+ const run=async(stage,file,args)=>{const r=await runStage(file,args,{cwd,signal,timeout:600000,limit:262144});return {...r,stage,log:r.ok?r.log:('Command: '+JSON.stringify([file,...args])+'\nExit code: '+String(r.code)+'\nReason: '+r.reason+'\n'+r.log)};};
  if(au){
  let sdk;try{sdk=await require('./vst3-sdk.cjs').acquireSdk({signal});}catch(e){return {ok:false,stage:'sdk',reason:'sdk-verification-failed',log:e.message};}
  let apple;try{apple=await require('./audio-unit-sdk.cjs').acquireSdk({signal});}catch(e){return {ok:false,stage:'sdk',reason:'sdk-verification-failed',log:e.message};}

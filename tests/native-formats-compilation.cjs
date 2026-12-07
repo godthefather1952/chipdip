@@ -18,6 +18,21 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
  await assert.rejects(fs.stat(out+'-failed'),{code:'ENOENT'});
  assert.deepEqual((await fs.readdir(os.tmpdir())).filter(n=>n.startsWith(prefix)&&!before.has(n)),[]);
  console.log('PASS forced compiler failure, workspace cleanup, no partial export');
+ if(format==='standalone'){
+ const main=path.join(fixture,'native/export/standalone_main.cpp');
+ await fs.copyFile(path.join(root,'native/export/standalone_main.cpp'),main);
+ const dsp=path.join(fixture,'native/src/dsp.hpp'),original=await fs.readFile(dsp,'utf8');
+ const needle='case Kind::gain:return x*coefficient;';
+ assert.ok(original.includes(needle),'mutation target missing');
+ for(const [label,factor] of [['large',0.5],['subtle',Math.pow(10,0.2/20)]]){
+ await fs.writeFile(dsp,original.replace(needle,'case Kind::gain:return x*coefficient*'+factor+';'));
+ const dest=out+'-defect-'+label;
+ const defect=await require(path.join(fixture,'packages/build-engine/native-formats.cjs'))[key](project,identity,dest,options);
+ assert.equal(defect.ok,false,JSON.stringify(defect));assert.equal(defect.stage,'validate');assert.equal(defect.code,1);assert.match(defect.log,/--loopback-test/);
+ await assert.rejects(fs.stat(dest),{code:'ENOENT'});
+ console.log('PASS independent oracle rejects '+label+' production gain defect');
+ }
+ }
  }finally{await fs.rm(fixture,{recursive:true,force:true});}
  if(format==='auv2'){
  const {acquireSdk}=require('../packages/build-engine/audio-unit-sdk.cjs');const sdk=await acquireSdk();assert.equal(await acquireSdk(),sdk);
