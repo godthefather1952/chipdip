@@ -201,6 +201,30 @@ async function run(){
    await page.locator('#chain .stage').first().getByRole('button',{name:'×',exact:true}).click();
    assert.equal(await control().count(),0);assert.equal(await el('layout-undo').isDisabled(),true);
   });
+  await check('BC09-03 distortion selection, controls, native preview, save and reopen',async()=>{
+   while(await page.locator('#chain .stage').count())await page.locator('#chain .stage').last().getByRole('button',{name:'×',exact:true}).click();
+   const before=0;
+   await el('kind').selectOption('hard_clipper');await el('add').click();assert.equal(await page.locator('#chain .stage').count(),before+1);
+   const clip=page.locator('#chain .stage').last(),clipValue=clip.locator('input').first();
+   assert.equal(Number(await clipValue.inputValue()),-6);assert.equal(await clip.locator('input[data-parameter="gain"]').count(),0,'distortion exposes no EQ gain');
+   await clipValue.fill('-24');
+   await el('kind').selectOption('sample_rate_reducer');await el('add').click();
+   const hold=page.locator('#chain .stage').last(),holdValue=hold.locator('input').first();assert.equal(Number(await holdValue.inputValue()),8000);await holdValue.fill('12000');
+   await el('render').click();await waitText('status','Native render and measurement complete.');
+   const metrics=await el('metrics').innerText();const m=/Input RMS (-?[\d.]+) dBFS \| Output RMS (-?[\d.]+) dBFS/.exec(metrics);assert(m,'Unparseable native distortion measurement: '+metrics);
+   // Independent expectation: RMS of a sine (measured input RMS) hard-clipped at -24 dBFS; the 12 kHz hold keeps RMS within 0.5 dB.
+   const A=10**(Number(m[1])/20)*Math.SQRT2,c=10**(-24/20);let sum=0;const N=200000;for(let i=0;i<N;i++){const x=A*Math.sin(2*Math.PI*i/N);sum+=Math.min(Math.max(x,-c),c)**2;}
+   const clipped=10*Math.log10(sum/N);assert(Math.abs(Number(m[2])-clipped)<.5,'clipped RMS '+m[2]+' vs '+clipped);assert(Number(m[2])<Number(m[1])-3);
+   await el('save').click();await waitText('status','Project saved.');
+   const saved=JSON.parse(await fs.readFile(path.join(work,'layout.chipdip'),'utf8'));
+   const kinds=saved.modules.map(x=>x.kind);assert(kinds.includes('hard_clipper')&&kinds.includes('sample_rate_reducer'));
+   assert.equal(saved.modules.find(x=>x.kind==='hard_clipper').parameters.value,-24);assert.equal(saved.modules.find(x=>x.kind==='sample_rate_reducer').parameters.value,12000);
+   await close();await launch();await el('open').click();await waitText('status','Project opened.');
+   const reopened=page.locator('#chain .stage');assert.equal(await reopened.count(),before+2);
+   assert.equal(Number(await reopened.nth(before).locator('input').first().inputValue()),-24);assert.equal(Number(await reopened.nth(before+1).locator('input').first().inputValue()),12000);
+   for(let i=0;i<2;i++)await page.locator('#chain .stage').last().getByRole('button',{name:'×',exact:true}).click();
+   assert.equal(await page.locator('#chain .stage').count(),before);
+  });
   await check('EQ module selection, controls, saved V2 migration and native preview',async()=>{
    await el('kind').selectOption('parametric_bell');await el('add').click();
    const gain=page.locator('#chain input[data-parameter="gain"]'),q=page.locator('#chain input[data-parameter="q"]');

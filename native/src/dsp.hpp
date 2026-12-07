@@ -43,7 +43,7 @@ struct Stage{
    case Kind::tube_saturation:case Kind::tape_saturation:if(v<0||v>24)return false;coefficient=linear(v);break;
    case Kind::waveshaper:if(v<0||v>.95)return false;coefficient=2*v/(1-v);break;
    case Kind::bitcrusher:if(v<1||v>16)return false;coefficient=std::exp2(1-v);break;
-   case Kind::sample_rate_reducer:if(v<100||v>48000)return false;coefficient=std::min(1.,std::round(v)/rate);break; // whole-Hz hold rate
+   case Kind::sample_rate_reducer:if(v<100||v>48000)return false;coefficient=std::min(rate,std::round(v));break; // whole-Hz increment, exact for integer rates
    default:return false;
   }
   value=v;return true;
@@ -180,7 +180,7 @@ struct Stage{
    case Kind::tape_saturation:{const double u=coefficient*x;return std::atan(1.5707963267948966*u)*.6366197723675814;}
    case Kind::waveshaper:return (1+coefficient)*x/(1+coefficient*std::abs(x));
    case Kind::bitcrusher:return std::round(x/coefficient)*coefficient;
-   case Kind::sample_rate_reducer:phase+=coefficient;if(phase>=1){phase-=1;state=x;}return state;
+   case Kind::sample_rate_reducer:phase+=coefficient;if(phase>=rate){phase-=rate;state=x;}return state;
    // Scalar mono interpretation: stereo-only stages are identity.
    case Kind::stereo_width:case Kind::stereo_balance:return x;
   }

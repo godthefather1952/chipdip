@@ -268,7 +268,7 @@ foreach(kind soft_clipper hard_clipper overdrive tube_saturation tape_saturation
  elseif(kind STREQUAL "bitcrusher")
   bc09_mutate(distortion_dsp "std::round(x/coefficient)*coefficient;" "std::floor(x/coefficient)*coefficient;")
  elseif(kind STREQUAL "sample_rate_reducer")
-  bc09_mutate(distortion_dsp "if(phase>=1){phase-=1;state=x;}" "if(phase>1){phase-=1;state=x;}")
+  bc09_mutate(distortion_dsp "if(phase>=rate){phase-=rate;state=x;}" "if(phase>rate){phase-=rate;state=x;}")
  endif()
  file(WRITE "${mutant_dir}/dsp.hpp" "${distortion_dsp}")
  foreach(header block_chain.hpp module_registry.hpp dynamics.hpp)

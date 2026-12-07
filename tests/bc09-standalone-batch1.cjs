@@ -14,6 +14,16 @@ function state(params,row){const b=Buffer.alloc(8+params.length*12);b.writeUInt3
    const out=await fs.readFile(output);assert.equal(out.length,b.length);assert.equal(out.readUInt32LE(24),row.rate);assert.equal(out.readUInt16LE(22),2);assert.equal(out.readUInt16LE(20),3);
    for(let j=row.kind==='de_esser'||batch.distortionKinds.includes(row.kind)?0:Math.floor(row.rate*.4);j<(b.length-44)/8;j++){const e=batch.expected(row,j);for(let ch=0;ch<2;ch++){const actual=out.readFloatLE(44+j*8+ch*4);if(!Number.isFinite(actual)||Math.abs(actual-e[ch])>2e-6){if(!c.defect)throw Error('GOLDEN_AUDIO_MISMATCH '+c.batch+' '+JSON.stringify(row)+' frame '+j);mismatch=true;break;}}if(mismatch)break;}
    await Promise.all([input,output,st].map(x=>fs.rm(x)));if(mismatch)break;passed++;
-  }if(c.defect){assert(mismatch,'mutant survived '+c.batch);console.log('PASS standalone exported mutant rejected '+c.batch+' GOLDEN_AUDIO_MISMATCH');}else{assert.equal(passed,batch.cases(c.batch).length);console.log('PASS standalone '+c.batch+' '+passed+' independent audio cases');}
+  }
+  if(!c.defect&&batch.distortionKinds.includes(c.batch)){
+   // BC09-03: fresh-process V2 state rejection must be atomic (no output written, non-zero exit).
+   const row=batch.cases(c.batch)[1],input=path.join(src,'reject.wav'),good=state(p.params,row);await fs.writeFile(input,wav(row));
+   const bad=[good.subarray(0,good.length-1),Buffer.from(good),Buffer.from(good)];bad[1].writeDoubleLE(p.params[0].max+1,12);bad[2].writeDoubleLE(NaN,24);
+   for(const [k,b] of bad.entries()){const st=path.join(src,'bad'+k),output=path.join(src,'rejected'+k+'.wav');await fs.writeFile(st,b);
+    const r=spawnSync(bin,['--render-state',st,input,output],{encoding:'utf8',timeout:180000,windowsHide:true});assert.notEqual(r.status,0,'malformed distortion state accepted '+c.batch+' '+k);
+    await assert.rejects(fs.stat(output),'rejected state wrote output '+c.batch);await fs.rm(st);}
+   await fs.rm(input);console.log('PASS standalone '+c.batch+' malformed V2 state rejected atomically');
+  }
+  if(c.defect){assert(mismatch,'mutant survived '+c.batch);console.log('PASS standalone exported mutant rejected '+c.batch+' GOLDEN_AUDIO_MISMATCH');}else{assert.equal(passed,batch.cases(c.batch).length);console.log('PASS standalone '+c.batch+' '+passed+' independent audio cases');}
  }}finally{await fs.rm(root,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1;});

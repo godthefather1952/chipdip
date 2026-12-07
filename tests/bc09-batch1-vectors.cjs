@@ -28,11 +28,11 @@ const mutations={
  tape_saturation:['dsp.hpp','std::atan(1.5707963267948966*u)*.6366197723675814;','std::atan(1.5707963267948966*u)*.64;'],
  waveshaper:['dsp.hpp','(1+coefficient)*x/(1+coefficient*std::abs(x));','(1+coefficient)*x/(1+coefficient*.98*std::abs(x));'],
  bitcrusher:['dsp.hpp','std::round(x/coefficient)*coefficient;','std::floor(x/coefficient)*coefficient;'],
- sample_rate_reducer:['dsp.hpp','if(phase>=1){phase-=1;state=x;}','if(phase>1){phase-=1;state=x;}']
+ sample_rate_reducer:['dsp.hpp','if(phase>=rate){phase-=rate;state=x;}','if(phase>rate){phase-=rate;state=x;}']
 };
 // BC09-03 values are exactly representable in float32 so AU/VST3 parameter paths stay exact.
 const distortionValues={soft_clipper:[-6,-18],hard_clipper:[-6,-1],overdrive:[12,30],tube_saturation:[6,20],tape_saturation:[6,18],waveshaper:[.5,.75],bitcrusher:[8,3.5]};
-const holdRates={44100:[11025,22050,48000],48000:[6000,12000],96000:[12000,24000]};
+const holdRates={44100:[8000,11025,48000],48000:[6000,7001],96000:[12000,24000]};
 function distortionTransfer(kind,v,x){
  const tanh=y=>y>20?1:y<-20?-1:(Math.exp(2*y)-1)/(Math.exp(2*y)+1),g=10**(v/20),u=g*x;
  switch(kind){
@@ -95,8 +95,8 @@ function distortionStimulus(rate,frame,ch){const t=frame/rate,seg=Math.floor(t/.
 function sample(row,frame){if(distortionKinds.includes(row.kind))return [distortionStimulus(row.rate,frame,0),distortionStimulus(row.rate,frame,1)];if(row.kind==='de_esser'){const phase=2*Math.PI*frame/row.rate,segment=Math.floor(frame/(row.rate*.1))%4,lo=.035*Math.sin(phase*250),hi=.18*Math.sin(phase*9000);return segment===0?[lo,hi]:segment===1?[hi,lo]:segment===2?[lo,-lo]:[hi,-hi*.7];}const w=2*Math.PI*row.hz*frame/row.rate;return [.08*Math.cos(w),.055*Math.cos(w+.8)];}
 function expected(row,frame){if(distortionKinds.includes(row.kind)){
  if(!row.oracle){const n=Math.floor(row.rate*.4)+2048;row.oracle=new Float64Array(n*2);
-  for(let c=0;c<2;c++){let held=0;const r=Math.min(1,Math.round(row.value)/row.rate);
-   for(let i=0;i<n;i++){const x=sample(row,i)[c];let y;if(row.kind==='sample_rate_reducer'){if(Math.floor((i+1)*r)>Math.floor(i*r))held=x;y=held;}else y=distortionTransfer(row.kind,row.value,x);row.oracle[i*2+c]=x+(y-x)*row.mix;}}}
+  for(let c=0;c<2;c++){let held=0;const hz=Math.min(row.rate,Math.round(row.value));
+   for(let i=0;i<n;i++){const x=sample(row,i)[c];let y;if(row.kind==='sample_rate_reducer'){if(Math.floor((i+1)*hz/row.rate)>Math.floor(i*hz/row.rate))held=x;y=held;}else y=distortionTransfer(row.kind,row.value,x);row.oracle[i*2+c]=x+(y-x)*row.mix;}}}
  return [row.oracle[frame*2],row.oracle[frame*2+1]];}
  if(row.kind==='de_esser'){if(!row.oracle){const n=Math.floor(row.rate*.4)+2048;row.oracle=new Float64Array(n*2);const a=Math.exp(-2*Math.PI*row.frequency/row.rate),at=Math.exp(-1000/(row.rate*row.attack)),rel=Math.exp(-1000/(row.rate*row.release));let prior=[0,0],hp=[0,0],g=0;for(let i=0;i<n;i++){const x=sample(row,i);for(let c=0;c<2;c++){hp[c]=a*(hp[c]+x[c]-prior[c]);prior[c]=x[c];}const peak=Math.max(Math.abs(hp[0]),Math.abs(hp[1])),target=-Math.min(row.range,Math.max(0,20*Math.log10(Math.max(peak,1e-30))-row.value)*.75),coef=target<g?at:rel;g=coef*g+(1-coef)*target;const gain=1-row.mix+row.mix*10**(g/20);for(let c=0;c<2;c++)row.oracle[i*2+c]=x[c]*gain;}}return [row.oracle[frame*2],row.oracle[frame*2+1]];}const w=2*Math.PI*row.hz*frame/row.rate,v=row.matrix;const term=(i,phase,amp)=>amp*(v[i]*Math.cos(w+phase)-v[i+1]*Math.sin(w+phase));return [term(0,0,.08)+term(2,.8,.055),term(4,0,.08)+term(6,.8,.055)];}
 module.exports={kinds,advancedKinds,distortionKinds,distortionTransfer,entries,project,mutate,cases,writeVectors,sample,expected};

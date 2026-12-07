@@ -45,8 +45,9 @@ double stimulus(size_t i,size_t ch,double sr){
 std::vector<double> reference(const Fixture& f,double sr,double v,double mix,size_t ch,size_t n){
  std::vector<double> out(n);const std::string_view k=f.name;
  if(k=="sample_rate_reducer"){
-  const double r=std::min(1.,std::nearbyint(v)/sr);double held=0;
-  for(size_t i=0;i<n;++i){if(std::floor(double(i+1)*r)>std::floor(double(i)*r))held=stimulus(i,ch,sr);const double x=stimulus(i,ch,sr);out[i]=x+(held-x)*mix;}
+  // Exact integer latch schedule: frame i latches when floor((i+1)*hz/sr) increments.
+  const uint64_t hz=static_cast<uint64_t>(std::min(sr,std::nearbyint(v))),rate=static_cast<uint64_t>(sr);double held=0;
+  for(size_t i=0;i<n;++i){if((i+1)*hz/rate>i*hz/rate)held=stimulus(i,ch,sr);const double x=stimulus(i,ch,sr);out[i]=x+(held-x)*mix;}
   return out;
  }
  for(size_t i=0;i<n;++i){const double x=stimulus(i,ch,sr),y=transfer(k,v,x);out[i]=x+(y-x)*mix;}
@@ -110,18 +111,28 @@ void partition(const Fixture& f,double rate){
   q={x.data()+at,y.data()+at};if(!b.process(q,n,std::span(shifted.data(),count)))throw std::runtime_error("partition failed");at+=n;
  }
  for(size_t i=0;i<1024;++i)if(!std::isfinite(l[i])||!std::isfinite(r[i])||l[i]!=x[i]||r[i]!=y[i])throw std::runtime_error("automation partition mismatch");
- a.reset();b.reset();for(size_t i=0;i<1024;++i){l[i]=.9*std::sin(i*.05);r[i]=-.5;}x=l;y=r;p={l.data(),r.data()};q={x.data(),y.data()};
- if(!a.process(p,1024)||!b.process(q,1024)||l!=x||r!=y)throw std::runtime_error("reset parity");
- const auto saved=l;Event bad{0,0,Parameter::mix,std::numeric_limits<double>::quiet_NaN()};
- if(a.process(p,1024,std::span(&bad,1))||l!=saved)throw std::runtime_error("invalid event changed audio");
- bad={0,0,Parameter::value,1e9};if(a.process(p,1024,std::span(&bad,1))||l!=saved)throw std::runtime_error("out-of-range event changed audio");
+ // Reset must match a freshly constructed instance holding the post-automation parameters.
+ ModuleConfig after{f.name,f.value,.8};BlockChain fresh(std::span(&after,1),2,rate);
+ a.reset();std::array<double,1024> fl{},fr{};for(size_t i=0;i<1024;++i){l[i]=fl[i]=.9*std::sin(i*.05);r[i]=fr[i]=-.5+.3*std::cos(i*.11);}
+ p={l.data(),r.data()};std::array<double*,2> pf{fl.data(),fr.data()};
+ if(!a.process(p,1024)||!fresh.process(pf,1024)||l!=fl||r!=fr)throw std::runtime_error("reset differs from fresh instance");
+ // Rejected events must leave audio and all history (incl. held samples) identical to an untouched control.
+ std::array<double,1024> cl{},cr{};auto feed=[&](size_t k){for(size_t i=0;i<1024;++i){l[i]=cl[i]=1.1*std::sin((i+k)*.071);r[i]=cr[i]=.4*std::sin((i+k)*.023);}};
+ std::array<double*,2> pc{cl.data(),cr.data()};
+ BlockChain probe(std::span(&after,1),2,rate),twin(std::span(&after,1),2,rate);feed(0);p={l.data(),r.data()};pc={cl.data(),cr.data()};
+ if(!probe.process(p,1024)||!twin.process(pc,1024)||l!=cl)throw std::runtime_error("twin divergence");
+ for(const Event bad:{Event{0,0,Parameter::mix,std::numeric_limits<double>::quiet_NaN()},Event{0,0,Parameter::value,1e9},Event{900,0,Parameter::value,-1e9}}){
+  feed(1024);const auto before=l;if(probe.process(p,1024,std::span(&bad,1))||l!=before)throw std::runtime_error("rejected event changed audio");
+ }
+ for(size_t k:{2048u,3072u}){feed(k);if(!probe.process(p,1024)||!twin.process(pc,1024)||l!=cl||r!=cr)throw std::runtime_error("rejected event mutated history");}
  ModuleConfig invalid{f.name,1e9,1};bool threw=false;try{BlockChain c(std::span(&invalid,1),2,rate);}catch(const std::invalid_argument&){threw=true;}
  if(!threw)throw std::runtime_error("out-of-range configuration accepted");
 }
 std::vector<double> values(const Fixture& f,double sr){
  if(std::string_view(f.name)!="sample_rate_reducer")return {f.value,f.other};
  // Whole-Hz dyadic hold ratios keep the index oracle exact; 48 kHz at 44.1 kHz checks the r=1 identity cap.
- if(sr==44100)return {11025,22050,48000};if(sr==384000)return {24000,48000};return {sr/8,sr/4};
+ // Includes the 8 kHz default and non-dyadic rates; integer accumulation keeps them exact.
+ if(sr==44100)return {8000,11025,7001,48000};if(sr==384000)return {24000,8000};return {sr/8,7001,8000};
 }
 }
 int main(int argc,char** argv){try{
