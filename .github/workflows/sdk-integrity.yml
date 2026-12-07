@@ -1,7 +1,7 @@
 name: CHIPDIP SDK integrity
 on:
   push:
-    branches: ['track/bc07-sdk-integrity']
+    branches: ['track/bc07-sdk-integrity', 'track/bc07-canonical-anchors']
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,3 +20,6 @@ jobs:
         with:
           node-version: '22'
       - run: node tests/sdk-integrity.cjs
+      - run: cmake -S native -B build/native -DCHIPDIP_CLAP_HOST_TESTS=OFF
+      - run: cmake --build build/native --config Release --target chipdip-sdk-lock
+      - run: node tests/sdk-lock.cjs
