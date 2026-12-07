@@ -2,7 +2,9 @@
 // frozen BC08 scalar DSP, never the production block chain.
 #define CLAP_EXPORT
 #include <clap/clap.h>
+#define chipdip bc08_clap_oracle
 #include "../../tests/fixtures/bc09/legacy/dsp.hpp"
+#undef chipdip
 #include <array>
 #include <bit>
 #include <cmath>
@@ -39,7 +41,7 @@ int main(int argc,char** argv){try{
  for(int i=3;i<argc;i+=2){clap_param_info_t info{};req(params->get_info(p,(i-3)/2,&info)&&info.default_value==std::stod(argv[i+1]),"parameter default");}
  for(double sr:{44100.,48000.,96000.}){
   req(p->activate(p,sr,1,257)&&p->start_processing(p),"activate");p->reset(p);
-  std::array<std::vector<chipdip::Stage>,2> reference;
+  std::array<std::vector<bc08_clap_oracle::Stage>,2> reference;
   for(auto& chain:reference)for(int i=3;i<argc;i+=2)chain.emplace_back(argv[i],std::stod(argv[i+1]),sr);
   std::array<double,257> l{},r{},ol{},orr{};double* inPtr[]={l.data(),r.data()},*outPtr[]={ol.data(),orr.data()};
   clap_audio_buffer_t in{},out{};in.data64=inPtr;out.data64=outPtr;in.channel_count=out.channel_count=2;
