@@ -1,0 +1,110 @@
+[
+  {
+    "version": 1,
+    "format": "clap",
+    "file": "v1-clap.state",
+    "sourceCommit": "b32a9c547b0754fcccc18022aba348689c46cf1e",
+    "identity": "com.chipdip.golden.v4legacy",
+    "subtype": null,
+    "sha256": "6197cefdd81b5945594a526f99b26d52aa2facb064c85dad014d4f0596ac3afc",
+    "bytes": 20,
+    "processorSha256": "6197cefdd81b5945594a526f99b26d52aa2facb064c85dad014d4f0596ac3afc",
+    "hostApi": "clap_plugin_state.save"
+  },
+  {
+    "version": 1,
+    "format": "vst3",
+    "file": "v1-vst3.state",
+    "sourceCommit": "b32a9c547b0754fcccc18022aba348689c46cf1e",
+    "identity": "com.chipdip.golden.v4legacy",
+    "subtype": null,
+    "sha256": "04b2189c7e5b4ff8837b3e806c62f1bb61a747b6fb373bc18528063c1a157c24",
+    "bytes": 32,
+    "processorSha256": "04b2189c7e5b4ff8837b3e806c62f1bb61a747b6fb373bc18528063c1a157c24",
+    "hostApi": "IComponent.getState"
+  },
+  {
+    "version": 1,
+    "format": "auv2",
+    "file": "v1-auv2.plist",
+    "sourceCommit": "b32a9c547b0754fcccc18022aba348689c46cf1e",
+    "identity": "com.chipdip.au.golden.v4legacy",
+    "subtype": "D003",
+    "sha256": "e388d1079b580a584144724fe529eed160a2af16187e39caf568cdb461491729",
+    "bytes": 294,
+    "processorSha256": "04b2189c7e5b4ff8837b3e806c62f1bb61a747b6fb373bc18528063c1a157c24",
+    "hostApi": "AudioUnitGetProperty ClassInfo"
+  },
+  {
+    "version": 2,
+    "format": "clap",
+    "file": "v2-clap.state",
+    "sourceCommit": "5a10106551acef50637d71a6857df994c005f6db",
+    "identity": "com.chipdip.golden.v4legacy",
+    "subtype": null,
+    "sha256": "4535346e38d6b1586a5d2ea6bf2c06749287010ad2132dd956f4ee99926d1723",
+    "bytes": 32,
+    "processorSha256": "4535346e38d6b1586a5d2ea6bf2c06749287010ad2132dd956f4ee99926d1723",
+    "hostApi": "clap_plugin_state.save"
+  },
+  {
+    "version": 2,
+    "format": "vst3",
+    "file": "v2-vst3.state",
+    "sourceCommit": "5a10106551acef50637d71a6857df994c005f6db",
+    "identity": "com.chipdip.golden.v4legacy",
+    "subtype": null,
+    "sha256": "0984ee870535c9b721cc0df87470e56d867e76a0fdedfcac2ae4b65025b334d6",
+    "bytes": 44,
+    "processorSha256": "0984ee870535c9b721cc0df87470e56d867e76a0fdedfcac2ae4b65025b334d6",
+    "hostApi": "IComponent.getState"
+  },
+  {
+    "version": 2,
+    "format": "auv2",
+    "file": "v2-auv2.plist",
+    "sourceCommit": "5a10106551acef50637d71a6857df994c005f6db",
+    "identity": "com.chipdip.au.golden.v4legacy",
+    "subtype": "D003",
+    "sha256": "77cbe6e589fd28a65f10d160479e192cc723c081f98d14ec8618ec4b2c08318b",
+    "bytes": 340,
+    "processorSha256": "0984ee870535c9b721cc0df87470e56d867e76a0fdedfcac2ae4b65025b334d6",
+    "hostApi": "AudioUnitGetProperty ClassInfo"
+  },
+  {
+    "version": 3,
+    "format": "clap",
+    "file": "v3-clap.state",
+    "sourceCommit": "32aac3a3fcec8161596ac13b2b22d5ac4f315f76",
+    "identity": "com.chipdip.golden.v4eq",
+    "subtype": null,
+    "sha256": "6cdd7ac4b0f29a17dcf2eb870c51c9aa80579f2eb07043e92548aa1fae7a0418",
+    "bytes": 80,
+    "processorSha256": "6cdd7ac4b0f29a17dcf2eb870c51c9aa80579f2eb07043e92548aa1fae7a0418",
+    "hostApi": "clap_plugin_state.save"
+  },
+  {
+    "version": 3,
+    "format": "vst3",
+    "file": "v3-vst3.state",
+    "sourceCommit": "32aac3a3fcec8161596ac13b2b22d5ac4f315f76",
+    "identity": "com.chipdip.golden.v4eq",
+    "subtype": null,
+    "sha256": "7b7890f9499488d658239dac13ae0804f1e84b0feb1491417bd15eb520caba51",
+    "bytes": 92,
+    "processorSha256": "7b7890f9499488d658239dac13ae0804f1e84b0feb1491417bd15eb520caba51",
+    "hostApi": "IComponent.getState"
+  },
+  {
+    "version": 3,
+    "format": "auv2",
+    "file": "v3-auv2.plist",
+    "sourceCommit": "32aac3a3fcec8161596ac13b2b22d5ac4f315f76",
+    "identity": "com.chipdip.au.golden.v4eq",
+    "subtype": "D004",
+    "sha256": "2d37eed169bcece3ec1446e93a2601e23f8706aeeb854f81d4970b22c3474ee8",
+    "bytes": 420,
+    "processorSha256": "7b7890f9499488d658239dac13ae0804f1e84b0feb1491417bd15eb520caba51",
+    "hostApi": "AudioUnitGetProperty ClassInfo"
+  }
+]
