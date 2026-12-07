@@ -9,7 +9,7 @@ async function acquireSdk({signal}={}){
  const root=path.join(os.homedir(),'.chipdip','sdk-cache');
  await fs.mkdir(root,{recursive:true,mode:0o700});
  const sdk=path.join(root,'vst3-'+SHA);
- const run=async(args)=>{const r=await runStage(git,['-c','core.hooksPath='+path.join(root,'disabled-hooks'),...args],{cwd:root,signal,timeout:300000,limit:1048576});if(!r.ok||r.truncated)throw Error('SDK Git operation failed: '+(r.reason||'output limit')+' '+r.log);return r.stdout.trimEnd();};
+ const run=async(args)=>{const r=await runStage(git,['-c','core.autocrlf=false','-c','core.hooksPath='+path.join(root,'disabled-hooks'),...args],{cwd:root,signal,timeout:300000,limit:1048576});if(!r.ok||r.truncated)throw Error('SDK Git operation failed: '+(r.reason||'output limit')+' '+r.log);return r.stdout.trimEnd();};
  async function verify(dir){
  if(!(await fs.lstat(dir)).isDirectory())throw Error('SDK cache is not a directory');
  if(await run(['-C',dir,'rev-parse','HEAD'])!==SHA)throw Error('SDK revision mismatch');
@@ -26,7 +26,7 @@ async function acquireSdk({signal}={}){
  }
  try{await fs.lstat(sdk);}catch(e){if(e.code!=='ENOENT')throw e;
  const tmp=await fs.mkdtemp(path.join(root,'incoming-'));
- try{await run(['clone','--no-checkout','https://github.com/steinbergmedia/vst3sdk.git',tmp]);await run(['-C',tmp,'checkout','--detach',SHA]);await run(['-C',tmp,'submodule','update','--init','--recursive','--checkout','--jobs','2']);await verify(tmp);
+ try{await run(['clone','--no-checkout','https://github.com/steinbergmedia/vst3sdk.git',tmp]);await run(['-C',tmp,'config','core.autocrlf','false']);await run(['-C',tmp,'checkout','--detach',SHA]);await run(['-C',tmp,'submodule','update','--init','--recursive','--checkout','--jobs','2']);await verify(tmp);
  try{await fs.rename(tmp,sdk);}catch(e){if(!['EEXIST','ENOTEMPTY','EPERM'].includes(e.code))throw e;await verify(sdk);}
  }finally{await fs.rm(tmp,{recursive:true,force:true});}
  }
