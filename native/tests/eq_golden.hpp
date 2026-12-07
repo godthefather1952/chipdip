@@ -26,6 +26,6 @@ inline std::vector<uint8_t> legacy(uint32_t magic,const std::array<uint32_t,4>& 
  std::vector<uint8_t> b;put(b,magic,4);put(b,normalized?3:2,4);record(b,ids[0],normalized?(frequency-40)/(18000-40):frequency);record(b,ids[1],mix);if(normalized)record(b,0x7fffffffu,0);return b;
 }
 inline void write(const std::filesystem::path& p,const std::vector<uint8_t>& b){std::ofstream f(p,std::ios::binary|std::ios::trunc);require(bool(f.write(reinterpret_cast<const char*>(b.data()),b.size())),"write state fixture");}
-inline std::vector<uint8_t> read(const std::filesystem::path& p){std::ifstream f(p,std::ios::binary);require(bool(f),"read state fixture");return {std::istreambuf_iterator<char>(f),{}};}
+inline std::vector<uint8_t> read(const std::filesystem::path& p){std::ifstream f(p,std::ios::binary);require(bool(f),"read state fixture");return std::vector<uint8_t>(std::istreambuf_iterator<char>(f),std::istreambuf_iterator<char>());}
 inline std::array<uint32_t,4> parseIds(char** argv){return {static_cast<uint32_t>(std::stoul(argv[0])),static_cast<uint32_t>(std::stoul(argv[1])),static_cast<uint32_t>(std::stoul(argv[2])),static_cast<uint32_t>(std::stoul(argv[3]))};}
 }

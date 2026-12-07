@@ -4,6 +4,7 @@
 #define chipdip bc08_au_oracle
 #include "legacy_dsp.hpp"
 #undef chipdip
+#include "eq_golden.hpp"
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -59,17 +60,57 @@ void stateTest(AudioComponent component,const std::string& mode,const std::files
  if(mode=="roundtrip")save("au-v2-copy.plist");
  ok(AudioUnitUninitialize(unit),"uninitialize");ok(AudioComponentInstanceDispose(unit),"dispose");std::cout<<"PASS native AUv2 state "<<mode<<"\n";
 }
+struct EqInput{double hz=1000;};
+OSStatus eqInput(void* ctx,AudioUnitRenderActionFlags*,const AudioTimeStamp* time,UInt32,UInt32 n,AudioBufferList* data){
+ if(!ctx||!time||!(time->mFlags&kAudioTimeStampSampleTimeValid)||time->mSampleTime<0)return kAudio_ParamError;
+ size_t ch=0;for(UInt32 b=0;b<data->mNumberBuffers;++b){auto& buffer=data->mBuffers[b];auto* p=static_cast<float*>(buffer.mData);if(!p||buffer.mDataByteSize<n*buffer.mNumberChannels*sizeof(float))return kAudio_ParamError;
+  for(UInt32 i=0;i<n;++i)for(UInt32 c=0;c<buffer.mNumberChannels;++c)p[i*buffer.mNumberChannels+c]=float((ch+c?-1.:1.)*eqtest::signal(static_cast<size_t>(time->mSampleTime)+i,static_cast<EqInput*>(ctx)->hz));ch+=buffer.mNumberChannels;}
+ return noErr;
+}
+void eqStateTest(AudioComponent component,const std::string& mode,const std::filesystem::path& dir,const std::array<uint32_t,4>& ids){
+ using namespace eqtest;
+ const bool old=mode=="save-v2",migrate=mode=="migrate";check(old||migrate||mode=="roundtrip","EQ state mode");
+ AudioUnit unit=nullptr;ok(AudioComponentInstanceNew(component,&unit),"EQ instantiate");
+ AudioStreamBasicDescription fmt{};fmt.mSampleRate=rate;fmt.mFormatID=kAudioFormatLinearPCM;fmt.mFormatFlags=kAudioFormatFlagIsFloat|kAudioFormatFlagIsPacked|kAudioFormatFlagIsNonInterleaved;fmt.mBytesPerPacket=fmt.mBytesPerFrame=4;fmt.mFramesPerPacket=1;fmt.mChannelsPerFrame=2;fmt.mBitsPerChannel=32;
+ for(auto scope:{kAudioUnitScope_Input,kAudioUnitScope_Output})ok(AudioUnitSetProperty(unit,kAudioUnitProperty_StreamFormat,scope,0,&fmt,sizeof(fmt)),"EQ stream format");
+ UInt32 maxFrames=512;ok(AudioUnitSetProperty(unit,kAudioUnitProperty_MaximumFramesPerSlice,kAudioUnitScope_Global,0,&maxFrames,sizeof(maxFrames)),"EQ max frames");
+ EqInput ctx;AURenderCallbackStruct cb{eqInput,&ctx};ok(AudioUnitSetProperty(unit,kAudioUnitProperty_SetRenderCallback,kAudioUnitScope_Input,0,&cb,sizeof(cb)),"EQ callback");
+ auto save=[&](const char* name){CFPropertyListRef state=nullptr;UInt32 n=sizeof(state);ok(AudioUnitGetProperty(unit,kAudioUnitProperty_ClassInfo,kAudioUnitScope_Global,0,&state,&n),"EQ class info");check(state,"EQ state");
+  CFDataRef bytes=CFPropertyListCreateData(nullptr,state,kCFPropertyListBinaryFormat_v1_0,0,nullptr);CFRelease(state);check(bytes,"EQ encode");std::vector<uint8_t> b(CFDataGetBytePtr(bytes),CFDataGetBytePtr(bytes)+CFDataGetLength(bytes));CFRelease(bytes);eqtest::write(dir/name,b);};
+ auto restore=[&](const char* name){const auto b=eqtest::read(dir/name);check(!b.empty()&&b.size()<1024*1024,"EQ state bound");auto data=CFDataCreate(nullptr,b.data(),b.size());check(data,"EQ data");auto plist=CFPropertyListCreateWithData(nullptr,data,kCFPropertyListImmutable,nullptr,nullptr);CFRelease(data);check(plist,"EQ decode");ok(AudioUnitSetProperty(unit,kAudioUnitProperty_ClassInfo,kAudioUnitScope_Global,0,&plist,sizeof(plist)),"EQ class-info restore");CFRelease(plist);};
+ if(!old)restore(migrate?"au-eq-v2.plist":"au-eq-v3.plist");
+ ok(AudioUnitInitialize(unit),"EQ initialize");
+ UInt32 n=0;ok(AudioUnitGetPropertyInfo(unit,kAudioUnitProperty_ParameterList,kAudioUnitScope_Global,0,&n,nullptr),"EQ list size");check(n>0&&n<=4096&&n%sizeof(AudioUnitParameterID)==0,"EQ list bound");
+ std::vector<AudioUnitParameterID> listed(n/sizeof(AudioUnitParameterID));ok(AudioUnitGetProperty(unit,kAudioUnitProperty_ParameterList,kAudioUnitScope_Global,0,listed.data(),&n),"EQ list");
+ const std::array<double,4> mins{40,0,-18,.25},maxs{18000,1,18,8};std::array<AudioUnitParameterInfo,4> info{};
+ for(size_t i=0;i<(old?2u:4u);++i){check(std::find(listed.begin(),listed.end(),ids[i])!=listed.end(),"EQ stable AU ID");UInt32 z=sizeof(info[i]);ok(AudioUnitGetProperty(unit,kAudioUnitProperty_ParameterInfo,kAudioUnitScope_Global,ids[i],&info[i],&z),"EQ info");
+  check((std::abs(info[i].minValue-mins[i])<1e-5&&std::abs(info[i].maxValue-maxs[i])<1e-5)||(info[i].minValue==0&&info[i].maxValue==1),"EQ AU range");
+  if((info[i].flags&kAudioUnitParameterFlag_CFNameRelease)&&info[i].cfNameString)CFRelease(info[i].cfNameString);}
+ if(old)for(size_t i=2;i<4;++i)check(std::find(listed.begin(),listed.end(),ids[i])==listed.end(),"legacy fixture unexpectedly has new ID");
+ auto set=[&](size_t i,double v){const double normalized=(v-mins[i])/(maxs[i]-mins[i]);const auto x=info[i].minValue+(info[i].maxValue-info[i].minValue)*normalized;ok(AudioUnitSetParameter(unit,ids[i],kAudioUnitScope_Global,0,float(x),0),"EQ set");};
+ auto verify=[&](size_t i,double v){AudioUnitParameterValue x=0;ok(AudioUnitGetParameter(unit,ids[i],kAudioUnitScope_Global,0,&x),"EQ read");const double plain=mins[i]+(maxs[i]-mins[i])*(x-info[i].minValue)/(info[i].maxValue-info[i].minValue);check(std::abs(plain-v)<.002,"EQ AU restored value");};
+ if(old){set(0,frequency);set(1,mix);}else{verify(0,frequency);verify(1,mix);verify(2,migrate?0:gain);verify(3,migrate?defaultQ:q);}
+ size_t offset=0;
+ auto render=[&](double hz,bool neutral){ctx.hz=hz;const size_t start=offset;for(size_t b=0;b<80;++b){constexpr UInt32 count=257;std::array<float,count> l{},r{};struct{UInt32 count;AudioBuffer buffers[2];} data{2,{{1,count*4,l.data()},{1,count*4,r.data()}}};AudioTimeStamp time{};time.mFlags=kAudioTimeStampSampleTimeValid;time.mSampleTime=offset;AudioUnitRenderActionFlags flags=0;
+  ok(AudioUnitRender(unit,&flags,&time,0,count,reinterpret_cast<AudioBufferList*>(&data)),"EQ render");
+  if(offset-start>=12000)for(size_t i=0;i<count;++i){const double e=expected(offset+i,hz,neutral);check(std::abs(l[i]-e)<3e-6&&std::abs(r[i]+e)<3e-6,"EQ GOLDEN_AUDIO_MISMATCH");}offset+=count;}};
+ if(old){render(1000,true);save("au-eq-v2.plist");}
+ else{if(migrate){render(1000,true);set(2,gain);set(3,q);}render(700,false);render(1000,false);verify(2,gain);verify(3,q);if(migrate)save("au-eq-v3.plist");else save("au-eq-v3-copy.plist");}
+ ok(AudioUnitUninitialize(unit),"EQ uninitialize");ok(AudioComponentInstanceDispose(unit),"EQ dispose");
+ std::cout<<"PASS AUv2 EQ "<<mode<<" independent response and state\n";
+}
 }
 int main(int argc,char** argv){try{
- const bool stateMode=argc==8&&std::string(argv[3])=="--state";
- check(stateMode||(argc>=7&&(argc-3)%4==0),"usage: component subtype kind initial min max ... or --state mode dir value-id mix-id");
- std::vector<Config> cfg;if(!stateMode)for(int i=3;i<argc;i+=4)cfg.push_back({argv[i],std::stod(argv[i+1]),std::stod(argv[i+2]),std::stod(argv[i+3])});
+ const bool eqMode=argc==10&&std::string(argv[3])=="--eq";const bool stateMode=argc==8&&std::string(argv[3])=="--state";
+ check(eqMode||stateMode||(argc>=7&&(argc-3)%4==0),"usage: component subtype kind initial min max ... or --state mode dir value-id mix-id");
+ std::vector<Config> cfg;if(!stateMode&&!eqMode)for(int i=3;i<argc;i+=4)cfg.push_back({argv[i],std::stod(argv[i+1]),std::stod(argv[i+2]),std::stod(argv[i+3])});
  auto url=CFURLCreateFromFileSystemRepresentation(nullptr,reinterpret_cast<const UInt8*>(argv[1]),std::strlen(argv[1]),true);
  check(url,"component URL");auto bundle=CFBundleCreate(nullptr,url);CFRelease(url);
  check(bundle&&CFBundleLoadExecutable(bundle),"load component");
  auto factory=reinterpret_cast<AudioComponentFactoryFunction>(CFBundleGetFunctionPointerForName(bundle,CFSTR("AUWrapperFactory")));check(factory,"factory");
  AudioComponentDescription desc{kAudioUnitType_Effect,code(argv[2]),code("ChDp"),0,0};
  auto component=AudioComponentRegister(&desc,CFSTR("CHIPDIP BC09 golden fixture"),1,factory);check(component,"register exact factory");
+ if(eqMode){eqStateTest(component,argv[4],std::filesystem::u8path(argv[5]),eqtest::parseIds(argv+6));CFRelease(bundle);return 0;}
  if(stateMode){stateTest(component,argv[4],std::filesystem::u8path(argv[5]),static_cast<AudioUnitParameterID>(std::stoul(argv[6])),static_cast<AudioUnitParameterID>(std::stoul(argv[7])));CFRelease(bundle);return 0;}
  for(double sr:{44100.,48000.,96000.}){
   AudioUnit unit=nullptr;ok(AudioComponentInstanceNew(component,&unit),"instantiate");

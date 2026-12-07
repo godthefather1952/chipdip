@@ -30,5 +30,7 @@ function run(exe,args){const x=spawnSync(exe,args,{encoding:'utf8',timeout:18000
  const old=await within(m.cases.find(c=>c.id==='case0').bundle),next=await within(m.state.bundle);
  for(const mode of ['save-v1','migrate','roundtrip']){const result=run(host,[mode==='save-v1'?old:next,'G000','--state',mode,stateRoot,String(m.state.valueId),String(m.state.mixId)]);assert.equal(result.status,0,'AU state '+mode);assert.match(result.stdout,new RegExp('PASS native AUv2 state '+mode));}
  console.log('PASS AUv2 native class-info V1 migration and V2 fresh-instance audio round-trip');
+ assert.equal(m.eq.ids.length,4);const eqOld=await within(m.eq.eqold),eqNew=await within(m.eq.eqnew);
+ for(const mode of ['save-v2','migrate','roundtrip']){const result=run(host,[mode==='save-v2'?eqOld:eqNew,m.eq.subtype,'--eq',mode,stateRoot,...m.eq.ids.map(String)]);assert.equal(result.status,0,'AU EQ state '+mode);assert.match(result.stdout,new RegExp('PASS AUv2 EQ '+mode+' independent response and state'));}
  console.log('PASS 36/36 AUv2 golden cases, 12/12 auval validations, 0.2 dB defect detected on '+process.arch);
 })().catch(e=>{console.error(e);process.exitCode=1;});
