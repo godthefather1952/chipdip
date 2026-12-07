@@ -1,12 +1,7 @@
 name: CHIPDIP AUv2 development export
 on:
   push:
-    branches: [develop, main, 'track/**']
-    paths:
-      - 'native/export/auv2/**'
-      - 'packages/export-engine/auv2.cjs'
-      - 'tests/auv2-export.test.cjs'
-      - '.github/workflows/auv2-export.yml'
+    branches: [develop, main, 'track/**', '**-integration', '*-integration']
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,7 +9,35 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main') && github.run_id || 'latest' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main' }}
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: scope
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch || "$GITHUB_REF_NAME" == develop || "$GITHUB_REF_NAME" == main || "$GITHUB_REF_NAME" == *-integration ]]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif [[ ! "$BEFORE" =~ ^[0-9a-f]{40}$ ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif ! git diff --name-only "$BEFORE" "$AFTER" > "$RUNNER_TEMP/scoped-changes"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            node -e 'const fs=require("node:fs");const patterns=process.argv.slice(1);const files=fs.readFileSync(process.env.RUNNER_TEMP+"/scoped-changes","utf8").split(/\r?\n/);const match=(p,f)=>{const rx=p.split(/(\*\*|\*)/).map(x=>x==="**"?".*":x==="*"?"[^/]*":x.replace(/[.+?^$\{\}()|\[\]\\]/g,"\\
+jobs:
+")).join("");return new RegExp("^"+rx+"$").test(f)};console.log("run="+files.some(f=>patterns.some(p=>match(p,f))))' 'native/export/auv2/**' 'packages/export-engine/auv2.cjs' 'tests/auv2-export.test.cjs' '.github/workflows/auv2-export.yml' >> "$GITHUB_OUTPUT"
+          fi
   auv2-native:
+    needs: scope
+    if: ${{ needs.scope.outputs.run == 'true' }}
     runs-on: macos-15-intel
     timeout-minutes: 35
     steps:
