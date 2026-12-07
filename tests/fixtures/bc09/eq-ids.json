@@ -1,0 +1,74 @@
+[
+  {
+    "moduleId": "eq-low_shelf",
+    "key": "gain",
+    "clap": 2843930093,
+    "standalone": 2843930093,
+    "vst3": 696446445,
+    "auv2": 696446445
+  },
+  {
+    "moduleId": "eq-low_shelf",
+    "key": "q",
+    "clap": 1595026193,
+    "standalone": 1595026193,
+    "vst3": 1595026193,
+    "auv2": 1595026193
+  },
+  {
+    "moduleId": "eq-high_shelf",
+    "key": "gain",
+    "clap": 3274129187,
+    "standalone": 3274129187,
+    "vst3": 1126645539,
+    "auv2": 1126645539
+  },
+  {
+    "moduleId": "eq-high_shelf",
+    "key": "q",
+    "clap": 1033066617,
+    "standalone": 1033066617,
+    "vst3": 1033066617,
+    "auv2": 1033066617
+  },
+  {
+    "moduleId": "eq-parametric_bell",
+    "key": "gain",
+    "clap": 2688502903,
+    "standalone": 2688502903,
+    "vst3": 541019255,
+    "auv2": 541019255
+  },
+  {
+    "moduleId": "eq-parametric_bell",
+    "key": "q",
+    "clap": 3992801152,
+    "standalone": 3992801152,
+    "vst3": 1845317504,
+    "auv2": 1845317504
+  },
+  {
+    "moduleId": "eq-notch",
+    "key": "q",
+    "clap": 1681823422,
+    "standalone": 1681823422,
+    "vst3": 1681823422,
+    "auv2": 1681823422
+  },
+  {
+    "moduleId": "eq-bandpass",
+    "key": "q",
+    "clap": 2696927176,
+    "standalone": 2696927176,
+    "vst3": 549443528,
+    "auv2": 549443528
+  },
+  {
+    "moduleId": "eq-allpass",
+    "key": "q",
+    "clap": 500078197,
+    "standalone": 500078197,
+    "vst3": 500078197,
+    "auv2": 500078197
+  }
+]

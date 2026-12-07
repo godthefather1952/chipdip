@@ -11,14 +11,14 @@ void u16(std::ostream& o,uint16_t n){for(int i=0;i<2;++i)o.put(static_cast<char>
 void u32(std::ostream& o,uint32_t n){for(int i=0;i<4;++i)o.put(static_cast<char>((n>>(8*i))&255));}
 int main(int argc,char** argv){
  try{
-  const bool v2mode=argc>4&&std::string_view(argv[4])=="--v2";const int first=v2mode?5:4,stride=v2mode?3:2;
+  const bool extended=argc>4&&std::string_view(argv[4])=="--v2-eq";const bool v2mode=extended||(argc>4&&std::string_view(argv[4])=="--v2");const int first=v2mode?5:4,stride=extended?5:v2mode?3:2;
   if(argc<first||(argc-first)%stride||(argc-first)/stride>16)throw std::runtime_error("usage: render output.wav hz db [kind value]...");
   auto parse=[](const char* arg){size_t n=0;std::string s(arg);double x=std::stod(s,&n);if(n!=s.size()||!std::isfinite(x))throw std::runtime_error("invalid number");return x;};
   const double hz=parse(argv[2]),level=parse(argv[3]);
   constexpr int sr=48000,frames=96000;constexpr uint32_t bytes=frames*4;
   if(hz<20||hz>18000||level<-60||level>-6)throw std::runtime_error("invalid tone");
   std::vector<Stage> stages;std::vector<chipdip::v2::ModuleConfig> configs;
-  for(int i=first;i<argc;i+=stride){if(v2mode)configs.push_back({argv[i],parse(argv[i+1]),parse(argv[i+2])});else stages.emplace_back(argv[i],parse(argv[i+1]),sr);}
+  for(int i=first;i<argc;i+=stride){if(v2mode)configs.push_back({argv[i],parse(argv[i+1]),parse(argv[i+2]),extended?parse(argv[i+3]):chipdip::v2::eqGain.initial,extended?parse(argv[i+4]):chipdip::v2::eqQ.initial});else stages.emplace_back(argv[i],parse(argv[i+1]),sr);}
   std::unique_ptr<chipdip::v2::BlockChain> chain;if(v2mode)chain=std::make_unique<chipdip::v2::BlockChain>(configs,1,sr);
   std::ofstream o(std::filesystem::u8path(argv[1]),std::ios::binary);if(!o)throw std::runtime_error("cannot write wave");
   o.write("RIFF",4);u32(o,36+bytes);o.write("WAVEfmt ",8);u32(o,16);u16(o,1);u16(o,2);u32(o,sr);u32(o,sr*4);u16(o,4);u16(o,16);o.write("data",4);u32(o,bytes);

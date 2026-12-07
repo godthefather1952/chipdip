@@ -201,6 +201,26 @@ async function run(){
    await page.locator('#chain .stage').first().getByRole('button',{name:'×',exact:true}).click();
    assert.equal(await control().count(),0);assert.equal(await el('layout-undo').isDisabled(),true);
   });
+  await check('EQ module selection, controls, saved V2 migration and native preview',async()=>{
+   await el('kind').selectOption('parametric_bell');await el('add').click();
+   const gain=page.locator('#chain input[data-parameter="gain"]'),q=page.locator('#chain input[data-parameter="q"]');
+   assert.equal(Number(await gain.inputValue()),0);assert.equal(Number(await q.inputValue()),Math.SQRT1_2);
+   await gain.fill('12');await q.fill('2.5');await page.locator('#chain input').first().fill('440');
+   await el('layout-module').selectOption({label:'Bell (Hz) · Q'});await el('layout-add').click();
+   const qc=page.locator('#layout-canvas g[data-parameter="q"]');assert.equal(await qc.count(),1);await qc.click();
+   assert.equal(Number(await el('layout-value').inputValue()),2.5);
+   await el('render').click();await waitText('status','Native render and measurement complete.');
+   const metrics=await el('metrics').innerText();const m=/Input RMS (-?[\d.]+) dBFS \| Output RMS (-?[\d.]+) dBFS/.exec(metrics);assert(m,'Unparseable native EQ measurement: '+metrics);assert(Math.abs(Number(m[2])-Number(m[1])-12)<.08);
+   await el('save').click();await waitText('status','Project saved.');
+   const saved=JSON.parse(await fs.readFile(path.join(work,'layout.chipdip'),'utf8'));assert.equal(saved.modules[0].parameters.gain,12);assert.equal(saved.modules[0].parameters.q,2.5);
+   await close();await launch();await el('open').click();await waitText('status','Project opened.');
+   assert.equal(Number(await page.locator('#chain input[data-parameter="gain"]').inputValue()),12);
+   assert.equal(Number(await page.locator('#chain input[data-parameter="q"]').inputValue()),2.5);
+   delete saved.modules[0].parameters.gain;delete saved.modules[0].parameters.q;await fs.writeFile(path.join(work,'layout.chipdip'),JSON.stringify(saved));
+   await el('open').click();await waitText('status','Project opened.');
+   await page.waitForFunction(()=>Number(document.querySelector('#chain input[data-parameter="gain"]')?.value)===0);assert.equal(Number(await page.locator('#chain input[data-parameter="gain"]').inputValue()),0);
+   assert.equal(Number(await page.locator('#chain input[data-parameter="q"]').inputValue()),Math.SQRT1_2);
+  });
   await check('No uncaught renderer errors',async()=>assert.deepEqual(pageErrors,[]));
  }catch(e){
   console.error('Desktop QA failure at '+phase+': '+String(e.message).slice(0,1500));

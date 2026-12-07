@@ -1,0 +1,5 @@
+execute_process(COMMAND "${HOST}" "${KIND}" RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(NOT "${status}" STREQUAL "42" OR NOT "${err}" MATCHES "GOLDEN_AUDIO_MISMATCH ${KIND} ")
+ message(FATAL_ERROR "Expected numerical mismatch from ${KIND}: ${status}\n${out}\n${err}")
+endif()
+message(STATUS "PASS deliberate defect: ${err}")

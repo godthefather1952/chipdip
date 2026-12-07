@@ -2,8 +2,8 @@
 // Source-only generator. Validated data enters a fixed native template, never AI code.
 const {validate,kinds}=require('../project-engine/project.cjs');
 const {normalize,parameterIds,registry}=require('../project-engine/module-registry.cjs');
-const supported=Object.freeze(['gain','lowpass','highpass','saturation','compressor','limiter','gate','delay','tremolo','chorus','ambience']);
-const units=Object.freeze({gain:'dB',lowpass:'Hz',highpass:'Hz',saturation:'drive',compressor:'dB',limiter:'dB',gate:'dB',delay:'ms',tremolo:'Hz',chorus:'Hz',ambience:'feedback'});
+const supported=Object.freeze(Object.keys(registry));
+const units=Object.freeze({gain:'dB',lowpass:'Hz',highpass:'Hz',saturation:'drive',compressor:'dB',limiter:'dB',gate:'dB',delay:'ms',tremolo:'Hz',chorus:'Hz',ambience:'feedback',dc_blocker:'Hz',stereo_width:'ratio',stereo_balance:'balance',low_shelf:'Hz',high_shelf:'Hz',parametric_bell:'Hz',notch:'Hz',bandpass:'Hz',allpass:'Hz'});
 const {createHash}=require('node:crypto'),fs=require('node:fs/promises'),path=require('node:path');
 const ROOT=path.resolve(__dirname,'../..');
 const {layoutHeader}=require('./layout.cjs');
@@ -17,12 +17,21 @@ function plan(project,identity){
  const params=p.modules.map((m,i)=>{
   const id=createHash('sha256').update(m.id).digest().readUInt32LE(0);
   if(id===0xffffffff||used.has(id))throw Error('Parameter ID collision');used.add(id);
-  const spec=kinds[m.kind];return {id,defaultValue:v2?m.parameters.value:m.value,name:m.kind==='gain'?'Gain '+(i+1)+' (dB)':spec.label+' '+(i+1),moduleId:m.id,kind:m.kind,min:spec.min,max:spec.max,unit:units[m.kind],...(v2?{key:'value',moduleIndex:i}:{})};
+  const spec=v2?registry[m.kind].parameters.value:kinds[m.kind];return {id,defaultValue:v2?m.parameters.value:m.value,name:m.kind==='gain'?'Gain '+(i+1)+' (dB)':spec.label+' '+(i+1),moduleId:m.id,kind:m.kind,min:spec.min,max:spec.max,unit:units[m.kind],...(v2?{key:'value',moduleIndex:i}:{})};
  });
  if(v2)for(let i=0;i<p.modules.length;i++){
   const m=p.modules[i],spec=registry[m.kind].parameters.mix,id=ids.find(x=>x.moduleId===m.id&&x.key==='mix').id;
   if(used.has(id))throw Error('Parameter ID collision');used.add(id);
   params.push({id,defaultValue:m.parameters.mix,name:'Wet mix '+(i+1),moduleId:m.id,kind:m.kind,min:spec.min,max:spec.max,unit:'mix',key:'mix',moduleIndex:i});
+ }
+ if(v2)for(let i=0;i<p.modules.length;i++){
+  const m=p.modules[i];
+  for(const [key,spec] of Object.entries(registry[m.kind].parameters)){
+   if(key==='value'||key==='mix')continue;
+   const id=ids.find(x=>x.moduleId===m.id&&x.key===key).id;
+   if(used.has(id))throw Error('Parameter ID collision');used.add(id);
+   params.push({id,defaultValue:m.parameters[key],name:spec.label+' '+(i+1),moduleId:m.id,kind:m.kind,min:spec.min,max:spec.max,unit:key==='gain'?'dB':'Q',key,moduleIndex:i});
+  }
  }
  return {identity,project:p,params};
 }
@@ -31,10 +40,11 @@ function header(p){
  'inline constexpr char identity[]='+cppString(p.identity)+';\n'+
  'inline constexpr char name[]='+cppString(p.project.name)+';\n'+
  'inline constexpr bool schemaV2='+String(p.project.version===2)+';\n'+
+ 'inline constexpr bool extendedState='+String(p.params.some(x=>x.key==='gain'||x.key==='q'))+';\n'+
  'inline constexpr std::size_t moduleCount='+p.project.modules.length+';\n'+
- 'struct Parameter { std::uint32_t id; double initial; const char* name; const char* kind; double min; double max; const char* unit; std::size_t module; bool mix; };\n'+
+ 'struct Parameter { std::uint32_t id; double initial; const char* name; const char* kind; double min; double max; const char* unit; std::size_t module; bool mix; std::uint8_t key; double migrationDefault; };\n'+
  'inline constexpr std::array<Parameter,'+p.params.length+'> params{{\n'+
- p.params.map((x,i)=>'{'+x.id+'u,'+String(x.defaultValue)+','+cppString(x.name)+','+cppString(x.kind)+','+x.min+','+x.max+','+cppString(x.unit)+','+(x.moduleIndex??i)+','+String(x.key==='mix')+'}').join(',\n')+
+ p.params.map((x,i)=>'{'+x.id+'u,'+String(x.defaultValue)+','+cppString(x.name)+','+cppString(x.kind)+','+x.min+','+x.max+','+cppString(x.unit)+','+(x.moduleIndex??i)+','+String(x.key==='mix')+','+({value:0,mix:1,gain:2,q:3}[x.key||'value'])+','+String(x.key==='gain'?0:x.key==='q'?registry[x.kind].parameters.q.default:x.key==='mix'?1:x.defaultValue)+'}').join(',\n')+
  '\n}};\n}\n';
 }
 async function exportSource(project,identity,out){
@@ -47,7 +57,7 @@ async function exportSource(project,identity,out){
    await fs.copyFile(path.join(ROOT,src),path.join(folder,dest),require('node:fs').constants.COPYFILE_EXCL);
   await fs.writeFile(path.join(folder,'generated_project.hpp'),header(p),{flag:'wx'});
   await fs.writeFile(path.join(folder,'generated_layout.hpp'),layoutHeader(p),{flag:'wx'});
-  await fs.writeFile(path.join(folder,'manifest.json'),JSON.stringify({format:'clap',schema:p.project.version,identity:p.identity,project:p.project,params:p.params,limitations:['eleven prototype stages; delay-time automation uses a 5 ms tap crossfade','filter projects require sample rates above 36 kHz','stereo float32/float64','no custom native GUI','unsigned development build']},null,2),{flag:'wx'});
+  await fs.writeFile(path.join(folder,'manifest.json'),JSON.stringify({format:'clap',schema:p.project.version,identity:p.identity,project:p.project,params:p.params,limitations:['built-in stages; delay-time automation uses a 5 ms tap crossfade','filter projects require sample rates above 36 kHz','stereo float32/float64','no custom native GUI','unsigned development build']},null,2),{flag:'wx'});
   await fs.writeFile(path.join(folder,'README.md'),'# Generated CHIPDIP CLAP source\nBuild: cmake -S . -B build && cmake --build build --config Release\nUses C++20 and pinned CLAP headers; no CHIPDIP app, Node, or AI runtime is required by the compiled plugin. Include the CLAP SDK MIT notice when distributing. This is an unsigned development export; native DAW acceptance is pending.\n',{flag:'wx'});
   return p;
  }catch(e){await fs.rm(folder,{recursive:true,force:true});throw e;}

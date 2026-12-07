@@ -6,9 +6,12 @@
 #include <cstdint>
 namespace chipdip::v2 {
 // Prepared control-thread objects. No host exposure yet. Planar mono/stereo,
-// bounded sample-offset events; value and wet mix share one timeline per module.
-struct ModuleConfig { std::string kind; double value,mix=1; };
-enum class Parameter : uint8_t { value,mix };
+// bounded sample-offset events; every registered parameter has its own timeline.
+struct ModuleConfig { std::string kind; double value,mix=1,gain=eqGain.initial,q=eqQ.initial; };
+enum class Parameter : uint8_t { value,mix,gain,q,count };
+inline void assignParameter(ModuleConfig& c,std::string_view kind,Parameter p,double v){
+ switch(p){case Parameter::value:c.kind=kind;c.value=v;break;case Parameter::mix:c.mix=v;break;case Parameter::gain:c.gain=v;break;case Parameter::q:c.q=v;break;default:throw std::invalid_argument("invalid parameter key");}
+}
 struct Event { size_t offset,module; Parameter parameter; double target; bool immediate=false; };
 struct Ramp {
  double current,target,step=0; size_t left=0;
@@ -21,7 +24,11 @@ struct Ramp {
 };
 class BlockChain {
  struct Module {
-  ModuleSpec spec; Ramp value,mix; std::vector<Stage> channels;
+  ModuleSpec spec; Ramp value,mix,gain,q; std::vector<Stage> channels;
+  Ramp& ramp(Parameter p) noexcept {switch(p){case Parameter::value:return value;case Parameter::mix:return mix;case Parameter::gain:return gain;case Parameter::q:return q;default:return value;}}
+  void applyEq(Stage& s,double f,double g,double quality) noexcept {
+   if(s.value!=f||s.gainDb!=g||s.quality!=quality)s.setRealtimeEq(f,g,quality);
+  }
   // Delay automation crossfades two fixed taps. Rapid retargets coalesce until the current fade ends.
   double delayTarget,fadeTarget; size_t fadeLeft=0,fadeTotal=0;
   void request(double v) noexcept {delayTarget=v;}
@@ -38,14 +45,19 @@ class BlockChain {
    stage.buffer[stage.cursor]=x+.25*y;stage.cursor=(stage.cursor+1)%stage.buffer.size();return .75*x+.25*y;
   }
   void endDelay() noexcept {if(fadeLeft&&!--fadeLeft){value.set(fadeTarget,0);for(auto& s:channels)s.setRealtimeValue(fadeTarget);}}
-  Module(const ModuleConfig& c,const ModuleSpec& s,size_t n,double rate):spec(s),value(c.value),mix(c.mix),delayTarget(c.value),fadeTarget(c.value){
-   channels.reserve(n);for(size_t i=0;i<n;++i)channels.emplace_back(c.kind,c.value,rate);
+  Module(const ModuleConfig& c,const ModuleSpec& s,size_t n,double rate):spec(s),value(c.value),mix(c.mix),gain(c.gain),q(c.q),delayTarget(c.value),fadeTarget(c.value){
+   channels.reserve(n);for(size_t i=0;i<n;++i){channels.emplace_back(c.kind,c.value,rate);if(Stage::hasEqQ(c.kind))applyEq(channels.back(),c.value,c.gain,c.q);}
   }
  };
  std::vector<Module> modules; size_t count; double rate;
  static bool valid(double x,const ParameterSpec& p) noexcept {return std::isfinite(x)&&x>=p.min&&x<=p.max;}
  bool validValue(double x,const ModuleSpec& s) const noexcept {
-  return valid(x,s.value)&&((s.kind!="lowpass"&&s.kind!="highpass")||x<rate/2);
+  return valid(x,s.value)&&(!Stage::isFrequency(s.kind)||x<rate/2);
+ }
+ static const ParameterSpec* parameterSpec(const ModuleSpec& s,Parameter p) noexcept {
+  switch(p){case Parameter::value:return &s.value;case Parameter::mix:return &s.mix;
+   case Parameter::gain:return Stage::hasEqGain(s.kind)?&eqGain:nullptr;
+   case Parameter::q:return Stage::hasEqQ(s.kind)?&eqQ:nullptr;default:return nullptr;}
  }
  size_t rampFrames(const ParameterSpec& s) const noexcept {const double n=rate*(s.smoothingMs/1000); // finite even at DBL_MAX for the registered ramps
   constexpr size_t limit=static_cast<size_t>(-1)/2;
@@ -58,11 +70,11 @@ public:
   for(const auto& c:config){const size_t n=Stage::historySamples(c.kind,rate);if(n>(Stage::maxHistorySamples-history)/count)throw std::invalid_argument("block history resource limit");history+=n*count;}
   modules.reserve(config.size());
   for(const auto& c:config){auto s=std::find_if(registry.begin(),registry.end(),[&](const auto& x){return x.kind==c.kind;});
-   if(s==registry.end()||!validValue(c.value,*s)||!valid(c.mix,s->mix))throw std::invalid_argument("invalid module configuration");
+   if(s==registry.end()||!validValue(c.value,*s)||!valid(c.mix,s->mix)||!valid(c.gain,eqGain)||!valid(c.q,eqQ)||(!Stage::hasEqGain(c.kind)&&c.gain!=eqGain.initial)||(!Stage::hasEqQ(c.kind)&&c.q!=eqQ.initial))throw std::invalid_argument("invalid module configuration");
    modules.emplace_back(c,*s,count,rate);
   }
  }
- void reset() noexcept {for(auto& m:modules){for(auto& s:m.channels)s.reset();m.value.set(m.spec.kind=="delay"?m.delayTarget:m.value.target,0);m.fadeLeft=0;m.mix.set(m.mix.target,0);for(auto& s:m.channels)s.setRealtimeValue(m.value.current);}}
+ void reset() noexcept {for(auto& m:modules){for(auto& s:m.channels)s.reset();m.value.set(m.spec.kind=="delay"?m.delayTarget:m.value.target,0);m.fadeLeft=0;m.mix.set(m.mix.target,0);m.gain.set(m.gain.target,0);m.q.set(m.q.target,0);for(auto& s:m.channels){if(Stage::hasEqQ(m.spec.kind))m.applyEq(s,m.value.current,m.gain.current,m.q.current);else s.setRealtimeValue(m.value.current);}}}
  bool process(std::span<double*> audio,size_t frames,std::span<const Event> events={}) noexcept {
   if(audio.size()!=count||frames>maxFrames||events.size()>maxEvents)return false;
   for(auto* p:audio)if(!p)return false;
@@ -72,21 +84,31 @@ public:
    if(e.offset>=frames||e.offset<previous||e.module>=modules.size())return false;
    const auto& m=modules[e.module];previous=e.offset;
    if(e.parameter==Parameter::value){if(!validValue(e.target,m.spec))return false;}
-   else if(e.parameter==Parameter::mix){if(!valid(e.target,m.spec.mix))return false;}
-   else return false;
+   else{const auto* spec=parameterSpec(m.spec,e.parameter);if(!spec||!valid(e.target,*spec))return false;}
   }
   // Reject bad input before any state or samples are changed.
   for(auto* p:audio)for(size_t i=0;i<frames;++i)if(!std::isfinite(p[i]))return false;
   size_t at=0;
   for(size_t i=0;i<frames;++i){
    while(at<events.size()&&events[at].offset==i){const auto& e=events[at++];auto& m=modules[e.module];
-    if(e.parameter==Parameter::value){if(m.spec.kind=="delay")m.request(e.target);else m.value.set(e.target,e.immediate?0:rampFrames(m.spec.value));}else m.mix.set(e.target,e.immediate?0:rampFrames(m.spec.mix));
+    if(e.parameter==Parameter::value&&m.spec.kind=="delay")m.request(e.target);else m.ramp(e.parameter).set(e.target,e.immediate?0:rampFrames(*parameterSpec(m.spec,e.parameter)));
    }
    for(auto& m:modules){
     const bool delay=m.spec.kind=="delay";if(delay)m.beginDelay(rampFrames(m.spec.value));
-    const double value=m.value.next(),mix=m.mix.next();
+    const double value=m.value.next(),mix=m.mix.next(),gain=m.gain.next(),q=m.q.next();
+    if(m.spec.kind=="stereo_width"||m.spec.kind=="stereo_balance"){
+     if(count==2){
+      const double l=audio[0][i],r=audio[1][i];
+      double wl=l,wr=r;
+      if(m.spec.kind=="stereo_width"){const double mid=(l+r)*.5,side=(l-r)*.5;wl=mid+value*side;wr=mid-value*side;}
+      else{wl=l*(1-std::max(0.,value));wr=r*(1+std::min(0.,value));}
+      // Preserve exact identity at neutral and dry settings.
+      if(mix!=0&&!(m.spec.kind=="stereo_width"?value==1:value==0)){audio[0][i]=mix==1?wl:l+(wl-l)*mix;audio[1][i]=mix==1?wr:r+(wr-r)*mix;}
+     }
+     continue;
+    }
     for(size_t ch=0;ch<count;++ch){
-     auto& stage=m.channels[ch];if(!delay&&stage.value!=value)stage.setRealtimeValue(value);
+     auto& stage=m.channels[ch];if(Stage::hasEqQ(m.spec.kind))m.applyEq(stage,value,gain,q);else if(!delay&&stage.value!=value)stage.setRealtimeValue(value);
      const double x=audio[ch][i],wet=delay?m.delaySample(stage,x):stage.process(x);
      // Branch at unity to preserve legacy sample bits; keep state warm at zero.
      audio[ch][i]=mix==1?wet:mix==0?x:x+(wet-x)*mix;

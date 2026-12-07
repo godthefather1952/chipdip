@@ -1,0 +1,54 @@
+'use strict';
+const fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict');
+const {registry}=require('../packages/project-engine/module-registry.cjs');
+const kinds=['dc_blocker','stereo_width','stereo_balance','low_shelf','high_shelf','parametric_bell','notch','bandpass','allpass'];
+const gainKinds=new Set(kinds.slice(3,6)),qKinds=new Set(kinds.slice(3)),q0=Math.SQRT1_2;
+const mutations={
+ dc_blocker:['dsp.hpp','b0=inv;b1=-inv;','b0=inv;b1=inv;'],
+ stereo_width:['block_chain.hpp','wl=mid+value*side;wr=mid-value*side;','wl=mid+value*.98*side;wr=mid-value*.98*side;'],
+ stereo_balance:['block_chain.hpp','wl=l*(1-std::max(0.,value));wr=r*(1+std::min(0.,value));','wl=l*(1-std::max(0.,-value));wr=r*(1+std::min(0.,-value));'],
+ low_shelf:['dsp.hpp','biquad(A,A*d,A*A,A,d,1,k)','biquad(A,A*d,A*A*.98,A,d,1,k)'],
+ high_shelf:['dsp.hpp','biquad(A*A,A*d,A,1,d,A,k)','biquad(A*A*.98,A*d,A,1,d,A,k)'],
+ parametric_bell:['dsp.hpp','biquad(1,A/quality,1,1,1/(A*quality),1,k)','biquad(1,A*.98/quality,1,1,1/(A*quality),1,k)'],
+ notch:['dsp.hpp','b0=b2=(1+k2)*inv;b1=a1;','b0=b2=(1+k2)*inv;b1=0;'],
+ bandpass:['dsp.hpp','b2=-b0;','b2=b0;'],
+ allpass:['dsp.hpp','b0=a2;b1=a1;b2=1;','b0=1;b1=a1;b2=1;']
+};
+function project(kind){const spec=registry[kind].parameters;return {version:2,name:'Batch '+kind,toneHz:440,inputDb:-18,modules:[{id:'batch-'+kind,kind,parameters:Object.fromEntries(Object.entries(spec).map(([k,v])=>[k,v.default]))}]};}
+function entries(){return kinds.flatMap((kind,i)=>[false,true].map(defect=>({p:project(kind),id:'batch'+i+(defect?'mutant':'good'),subtype:'B'+String(i*2+Number(defect)).padStart(3,'0'),batch:kind,defect})));}
+async function mutate(folder,kind){const [name,before,after]=mutations[kind],file=path.join(folder,name),s=await fs.readFile(file,'utf8');assert.equal(s.split(before).length,2,'unique mutation anchor '+kind);await fs.writeFile(file,s.replace(before,after));}
+const C=(r,i=0)=>[r,i],add=(a,b)=>C(a[0]+b[0],a[1]+b[1]),scale=(a,x)=>C(a[0]*x,a[1]*x),div=(a,b)=>{const d=b[0]**2+b[1]**2;return C((a[0]*b[0]+a[1]*b[1])/d,(a[1]*b[0]-a[0]*b[1])/d);};
+function matrix(kind,rate,value,mix,gain,q,hz){
+ if(kind==='stereo_width'){const cross=mix*(1-value)/2;return [C(1-cross),C(cross),C(cross),C(1-cross)];}
+ if(kind==='stereo_balance')return [C(1-mix*Math.max(0,value)),C(0),C(0),C(1+mix*Math.min(0,value))];
+ const t=Math.tan(Math.PI*hz/rate)/Math.tan(Math.PI*value/rate),p=C(0,t),p2=C(-t*t),one=C(1),A=10**(gain/40),D=Math.sqrt(A)/q;
+ const sum=(...a)=>a.reduce(add,C(0));let h;
+ switch(kind){
+ case 'dc_blocker':h=div(p,add(one,p));break;
+ case 'low_shelf':h=scale(div(sum(p2,scale(p,D),C(A)),sum(scale(p2,A),scale(p,D),one)),A);break;
+ case 'high_shelf':h=scale(div(sum(scale(p2,A),scale(p,D),one),sum(p2,scale(p,D),C(A))),A);break;
+ case 'parametric_bell':h=div(sum(p2,scale(p,A/q),one),sum(p2,scale(p,1/(A*q)),one));break;
+ case 'notch':h=div(add(p2,one),sum(p2,scale(p,1/q),one));break;
+ case 'bandpass':h=div(scale(p,1/q),sum(p2,scale(p,1/q),one));break;
+ case 'allpass':h=div(sum(p2,scale(p,-1/q),one),sum(p2,scale(p,1/q),one));break;
+ default:throw Error('unknown fixture');
+ }
+ const wet=add(C(1-mix),scale(h,mix));return [wet,C(0),C(0),wet];
+}
+function cases(kind){
+ const base=registry[kind].parameters.value.default;
+ let variants;
+ if(gainKinds.has(kind))variants=[[base,1,18,q0],[base,.65,-18,q0],[base,1,0,q0],[base,.65,12,.25],[base,1,-12,8],[base,0,18,8]];
+ else if(qKinds.has(kind))variants=[[base,1,0,.25],[base,.65,0,8],[base,1,0,8],[base,0,0,.25]];
+ else if(kind==='stereo_width')variants=[[.35,1,0,q0],[1.7,.65,0,q0],[1,1,0,q0],[.35,0,0,q0]];
+ else if(kind==='stereo_balance')variants=[[.65,1,0,q0],[-.4,.65,0,q0],[0,1,0,q0],[.65,0,0,q0]];
+ else variants=[[20,1,0,q0],[75,.65,0,q0],[75,0,0,q0]];
+ return [44100,48000,96000].flatMap(rate=>variants.flatMap(([value,mix,gain,q])=>{
+  const frequencies=kind.startsWith('stereo_')?[1000]:kind==='dc_blocker'?[0,value*.2,value,value*3]:[value*.2,value,Math.min(value*3,rate*.42)];
+  return frequencies.map(hz=>({rate,value,mix,gain,q,hz,matrix:matrix(kind,rate,value,mix,gain,q,hz).flat()}));
+ }));
+}
+async function writeVectors(file,kind,params){const rows=cases(kind);assert(rows.length>0);const header=[kind,params.length,rows.length].join(' ');const meta=params.map(p=>[p.id,p.min,p.max,p.key].join(' '));const data=rows.map(x=>[x.rate,x.value,x.mix,x.gain,x.q,x.hz,...x.matrix].join(' '));await fs.writeFile(file,[header,...meta,...data].join('\n')+'\n');}
+function sample(row,frame){const w=2*Math.PI*row.hz*frame/row.rate;return [.08*Math.cos(w),.055*Math.cos(w+.8)];}
+function expected(row,frame){const w=2*Math.PI*row.hz*frame/row.rate,v=row.matrix;const term=(i,phase,amp)=>amp*(v[i]*Math.cos(w+phase)-v[i+1]*Math.sin(w+phase));return [term(0,0,.08)+term(2,.8,.055),term(4,0,.08)+term(6,.8,.055)];}
+module.exports={kinds,entries,project,mutate,cases,writeVectors,sample,expected};

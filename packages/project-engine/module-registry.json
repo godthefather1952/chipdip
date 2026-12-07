@@ -218,5 +218,257 @@
         "smoothingMs": 5
       }
     }
+  },
+  "dc_blocker": {
+    "parameters": {
+      "value": {
+        "min": 5,
+        "max": 100,
+        "default": 20,
+        "label": "DC blocker cutoff (Hz)",
+        "step": 1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "stereo_width": {
+    "parameters": {
+      "value": {
+        "min": 0,
+        "max": 2,
+        "default": 1,
+        "label": "Stereo width",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "stereo_balance": {
+    "parameters": {
+      "value": {
+        "min": -1,
+        "max": 1,
+        "default": 0,
+        "label": "Stereo balance",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "low_shelf": {
+    "parameters": {
+      "value": {
+        "min": 40,
+        "max": 18000,
+        "default": 250,
+        "label": "Low shelf (Hz)",
+        "step": 1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "gain": {
+        "min": -18,
+        "max": 18,
+        "default": 0,
+        "label": "Gain (dB)",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "q": {
+        "min": 0.25,
+        "max": 8,
+        "default": 0.7071067811865476,
+        "label": "Q",
+        "step": 0.001,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "high_shelf": {
+    "parameters": {
+      "value": {
+        "min": 40,
+        "max": 18000,
+        "default": 4000,
+        "label": "High shelf (Hz)",
+        "step": 1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "gain": {
+        "min": -18,
+        "max": 18,
+        "default": 0,
+        "label": "Gain (dB)",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "q": {
+        "min": 0.25,
+        "max": 8,
+        "default": 0.7071067811865476,
+        "label": "Q",
+        "step": 0.001,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "parametric_bell": {
+    "parameters": {
+      "value": {
+        "min": 40,
+        "max": 18000,
+        "default": 1000,
+        "label": "Bell (Hz)",
+        "step": 1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "gain": {
+        "min": -18,
+        "max": 18,
+        "default": 0,
+        "label": "Gain (dB)",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "q": {
+        "min": 0.25,
+        "max": 8,
+        "default": 0.7071067811865476,
+        "label": "Q",
+        "step": 0.001,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "notch": {
+    "parameters": {
+      "value": {
+        "min": 40,
+        "max": 18000,
+        "default": 1000,
+        "label": "Notch (Hz)",
+        "step": 1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "q": {
+        "min": 0.25,
+        "max": 8,
+        "default": 0.7071067811865476,
+        "label": "Q",
+        "step": 0.001,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "bandpass": {
+    "parameters": {
+      "value": {
+        "min": 40,
+        "max": 18000,
+        "default": 1000,
+        "label": "Band-pass (Hz)",
+        "step": 1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "q": {
+        "min": 0.25,
+        "max": 8,
+        "default": 0.7071067811865476,
+        "label": "Q",
+        "step": 0.001,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "allpass": {
+    "parameters": {
+      "value": {
+        "min": 40,
+        "max": 18000,
+        "default": 1000,
+        "label": "All-pass (Hz)",
+        "step": 1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "q": {
+        "min": 0.25,
+        "max": 8,
+        "default": 0.7071067811865476,
+        "label": "Q",
+        "step": 0.001,
+        "smoothingMs": 5
+      }
+    }
   }
 }

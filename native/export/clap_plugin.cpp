@@ -35,14 +35,14 @@
 
 namespace {
 constexpr auto N=generated::params.size();
-static_assert(N>=1&&N<=32);
+static_assert(N>=1&&N<=64);
 static_assert(std::atomic<double>::is_always_lock_free);
 const char* const features[]={CLAP_PLUGIN_FEATURE_AUDIO_EFFECT,CLAP_PLUGIN_FEATURE_STEREO,nullptr};
 const clap_plugin_descriptor_t desc={CLAP_VERSION,generated::identity,generated::name,"CHIPDIP","","","","0.1","Generated DSP chain",features};
 // Fixed descriptor-to-module mapping. Parameter indices are not DSP stage indices.
 inline auto configFrom(const std::array<double,N>& values){
  std::array<chipdip::v2::ModuleConfig,generated::moduleCount> cfg{};
- for(size_t i=0;i<N;++i){const auto& p=generated::params[i];if(p.mix)cfg[p.module].mix=values[i];else{cfg[p.module].kind=p.kind;cfg[p.module].value=values[i];}}
+ for(size_t i=0;i<N;++i){const auto& p=generated::params[i];chipdip::v2::assignParameter(cfg[p.module],p.kind,static_cast<chipdip::v2::Parameter>(p.key),values[i]);}
  return cfg;
 }
 struct Instance{
@@ -121,22 +121,22 @@ using State=std::array<uint8_t,8+maxStateRecords*12>;
 void put(State& b,size_t offset,uint64_t v,size_t count){for(size_t i=0;i<count;++i)b[offset+i]=static_cast<uint8_t>(v>>(8*i));}
 uint64_t take(const State& b,size_t offset,size_t count){uint64_t v=0;for(size_t i=0;i<count;++i)v|=uint64_t(b[offset+i])<<(8*i);return v;}
 bool CLAP_ABI save(const clap_plugin_t* p,const clap_ostream_t* stream){
- if(!stream||!stream->write)return false;State b{};put(b,0,generated::schemaV2?0x32504443:0x31504443,4);put(b,4,N,4);
+ if(!stream||!stream->write)return false;State b{};put(b,0,generated::extendedState?0x33504443:generated::schemaV2?0x32504443:0x31504443,4);put(b,4,N,4);
  for(size_t i=0;i<N;++i){put(b,8+12*i,generated::params[i].id,4);put(b,12+12*i,std::bit_cast<uint64_t>(s(p).values[i].load(std::memory_order_relaxed)),8);}
  size_t at=0;while(at<stateBytes){auto n=stream->write(stream,b.data()+at,stateBytes-at);if(n<=0||static_cast<uint64_t>(n)>stateBytes-at)return false;at+=static_cast<size_t>(n);}return true;
 }
 bool CLAP_ABI load(const clap_plugin_t* p,const clap_istream_t* stream){
  if(!stream||!stream->read)return false;State b{};
  size_t at=0;auto read=[&](size_t end){while(at<end){auto n=stream->read(stream,b.data()+at,end-at);if(n<=0||static_cast<uint64_t>(n)>end-at)return false;at+=static_cast<size_t>(n);}return true;};
- if(!read(8))return false;const auto magic=take(b,0,4),count=take(b,4,4);const bool legacy=magic==0x31504443;
- if((!legacy&&(!generated::schemaV2||magic!=0x32504443))||count>maxStateRecords||!read(8+count*12))return false;
+ if(!read(8))return false;const auto magic=take(b,0,4),count=take(b,4,4);const bool legacy=magic==0x31504443,oldV2=magic==0x32504443,extended=magic==0x33504443;
+ if((!legacy&&(!generated::schemaV2||(!oldV2&&!(extended&&generated::extendedState))))||count>maxStateRecords||!read(8+count*12))return false;
  std::array<double,N> values{};std::array<bool,N> seen{};std::array<clap_id,maxStateRecords> ids{};
- for(size_t i=0;i<N;++i)values[i]=generated::params[i].mix?1:generated::params[i].initial;
+ for(size_t i=0;i<N;++i)values[i]=generated::params[i].migrationDefault;
  for(size_t j=0;j<count;++j){const auto id=static_cast<clap_id>(take(b,8+12*j,4));const auto v=std::bit_cast<double>(take(b,12+12*j,8));
   if(id==CLAP_INVALID_ID||!std::isfinite(v)||std::find(ids.begin(),ids.begin()+j,id)!=ids.begin()+j)return false;ids[j]=id;
-  const auto i=index(id);if(i==N)continue;if((legacy&&generated::params[i].mix)||!valid(i,v))return false;seen[i]=true;values[i]=v;
+  const auto i=index(id);if(i==N)continue;if((legacy&&generated::params[i].key!=0)||(oldV2&&generated::params[i].key>1)||!valid(i,v))return false;seen[i]=true;values[i]=v;
  }
- for(size_t i=0;i<N;++i)if(!seen[i]&&(!legacy||!generated::params[i].mix))return false;
+ for(size_t i=0;i<N;++i)if(!seen[i]&&!(legacy&&generated::params[i].key!=0)&&!(oldV2&&generated::params[i].key>1))return false;
  auto& x=s(p);for(size_t i=0;i<N;++i)x.values[i].store(values[i],std::memory_order_relaxed);
  if(x.host&&x.host->get_extension){const auto* hp=static_cast<const clap_host_params_t*>(x.host->get_extension(x.host,CLAP_EXT_PARAMS));if(hp&&hp->rescan)hp->rescan(x.host,CLAP_PARAM_RESCAN_VALUES);}
  return true;
@@ -153,7 +153,7 @@ void CLAP_ABI destroy(const clap_plugin_t* p){
  delete &s(p);}
 bool CLAP_ABI activate(const clap_plugin_t* p,double sr,uint32_t min,uint32_t max){
  auto& x=s(p);if(x.active||!std::isfinite(sr)||sr<8000||sr>192000||!min||min>max)return false;
- for(const auto& q:generated::params)if(!q.mix&&(!std::strcmp(q.kind,"lowpass")||!std::strcmp(q.kind,"highpass"))&&q.max>=sr/2)return false;
+ for(const auto& q:generated::params)if(q.key==0&&chipdip::Stage::isFrequency(q.kind)&&q.max>=sr/2)return false;
  try{
   for(size_t i=0;i<N;++i)x.submitted[i]=x.values[i].load(std::memory_order_relaxed);
   x.chain=std::make_unique<chipdip::v2::BlockChain>(configFrom(x.submitted),2,sr);
@@ -179,12 +179,12 @@ template<class T>bool run(Instance& x,const clap_process_t* p,T** in,T** out){
  auto submitted=x.submitted;
  for(uint32_t at=0;at<p->frames_count;){
   const uint32_t n=std::min(block,p->frames_count-at);size_t used=0;
-  if(!at)for(size_t i=0;i<N;++i){const double v=x.values[i].load(std::memory_order_relaxed);if(v!=submitted[i]){indices[used]=i;events[used++]={0,generated::params[i].module,generated::params[i].mix?Parameter::mix:Parameter::value,v,false};submitted[i]=v;}}
+  if(!at)for(size_t i=0;i<N;++i){const double v=x.values[i].load(std::memory_order_relaxed);if(v!=submitted[i]){indices[used]=i;events[used++]={0,generated::params[i].module,static_cast<Parameter>(generated::params[i].key),v,false};submitted[i]=v;}}
   while(next<count){const auto* h=p->in_events->get(p->in_events,next);if(h->time>=at+n)break;++next;
    if(h->space_id!=CLAP_CORE_EVENT_SPACE_ID||h->type!=CLAP_EVENT_PARAM_VALUE||h->size<sizeof(clap_event_param_value_t))continue;
    const auto& e=*reinterpret_cast<const clap_event_param_value_t*>(h);const auto i=index(e.param_id);
    if(i==N||e.note_id!=-1||e.port_index!=-1||e.channel!=-1||e.key!=-1||!valid(i,e.value))continue;
-   indices[used]=i;events[used++]={h->time-at,generated::params[i].module,generated::params[i].mix?Parameter::mix:Parameter::value,e.value,true};submitted[i]=e.value;
+   indices[used]=i;events[used++]={h->time-at,generated::params[i].module,static_cast<Parameter>(generated::params[i].key),e.value,true};submitted[i]=e.value;
   }
   for(uint32_t i=0;i<n;++i){l[i]=in[0][at+i];r[i]=in[1][at+i];}
   if(!x.chain->process(audio,n,std::span<const Event>(events.data(),used)))return false;
