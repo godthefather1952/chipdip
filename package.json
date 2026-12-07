@@ -40,7 +40,14 @@
       "native/export/standalone_window_win32.hpp",
       "native/export/standalone_window_cocoa.mm",
       "native/vendor/miniaudio/miniaudio.h",
-      "package.json"
+      "package.json",
+      {
+        "from": "build/packaged-integrity",
+        "to": ".",
+        "filter": [
+          "trusted-resources.json"
+        ]
+      }
     ],
     "extraResources": [
       {
@@ -68,7 +75,8 @@
     "linux": {
       "target": "AppImage"
     },
-    "afterPack": "./scripts/check-packaged-resources.cjs"
+    "afterPack": "./scripts/check-packaged-resources.cjs",
+    "beforePack": "./scripts/prepare-resource-manifest.cjs"
   },
   "dependencies": {
     "json5": "2.2.3"

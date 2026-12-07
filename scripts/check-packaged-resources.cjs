@@ -36,7 +36,8 @@ async function check(context){
   assert(fs.readFileSync(path.join(native,filename)).equals(source),'Packaged helper differs: '+filename);
   hashes['native/'+name]=digest(source);
  }
- fs.writeFileSync(path.join(resources,'trusted-resources.json'),JSON.stringify({schema:1,platform,hashes},null,2)+'\n');
+ assert.deepEqual(JSON.parse(Buffer.from(extract(archive,'trusted-resources.json')).toString('utf8')),{schema:1,platform,hashes},'Embedded resource manifest mismatch');
+ assert(!fs.existsSync(path.join(resources,'trusted-resources.json')),'Unexpected loose integrity manifest');
  console.log('BC08-03 packaged inventory verified: '+inventory.archive.length+' archive entries, '+names.length+' native helpers ('+platform+')');
 }
 module.exports=check;

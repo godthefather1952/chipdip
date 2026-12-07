@@ -1,0 +1,45 @@
+'use strict';
+// Run with ELECTRON_RUN_AS_NODE=1 using Electron, not plain Node. Real ASAR fixtures.
+const assert=require('node:assert/strict'),fs=require('node:fs'),physical=require('original-fs'),os=require('node:os'),path=require('node:path');
+const {createRequire}=require('node:module'),{pathToFileURL}=require('node:url'),{spawnSync}=require('node:child_process');
+const root=path.resolve(__dirname,'..');
+const inventory=require('../packages/build-engine/resource-inventory.json');
+const {digest,helperNames}=require('../packages/build-engine/resource-integrity.cjs');
+const project={version:1,name:'Trusted QA gain',toneHz:1000,inputDb:-18,modules:[{id:'gain',kind:'gain',value:-3}]};
+async function child(resources,output){
+ const {configureResources}=require('../packages/build-engine/resources.cjs');
+ configureResources({packaged:true,resourcesPath:resources});
+ const formats=[['clap',require('../packages/build-engine/clap.cjs').compileClap],['vst3',require('../packages/build-engine/vst3.cjs').compileVst3],['standalone',require('../packages/build-engine/native-formats.cjs').compileStandalone]];
+ if(process.platform==='darwin')formats.push(['auv2',require('../packages/build-engine/native-formats.cjs').compileAuv2]);
+ for(const [format,compile] of formats){
+  const dest=path.join(output,format),stages=[];
+  const result=await compile(project,'com.chipdip.qa.integrity',dest,{manufacturer:'Chdp',subtype:'Gain',onProgress:s=>stages.push(s)});
+  assert.equal(result.ok,false);assert.equal(result.reason,'resource-integrity-failed',JSON.stringify(result));
+  assert.equal(result.stage,'resources');assert.deepEqual(stages,[],'Toolchain or build reached');assert(!fs.existsSync(dest),'Partial output left: '+format);
+ }
+}
+async function parent(){
+ const builderRequire=createRequire(require.resolve('app-builder-lib'));
+ const mod=await import(pathToFileURL(builderRequire.resolve('@electron/asar')).href);
+ const createPackage=mod.createPackage||mod.default?.createPackage;
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'chipdip integrity '));
+ try{
+  for(const kind of ['template','sdk','helper','manifest'])for(const action of ['modify','remove']){
+   const dir=path.join(temp,kind+'-'+action),src=path.join(dir,'src'),res=path.join(dir,'resources'),native=path.join(res,'native'),out=path.join(dir,'out');
+   fs.mkdirSync(src,{recursive:true});fs.mkdirSync(native,{recursive:true});fs.mkdirSync(out);
+   const hashes={};
+   for(const rel of inventory.archive){const dest=path.join(src,rel);fs.mkdirSync(path.dirname(dest),{recursive:true});const bytes=fs.readFileSync(path.join(root,rel));fs.writeFileSync(dest,bytes);hashes['archive/'+rel]=digest(bytes);}
+   for(const name of helperNames(process.platform)){const file=name+(process.platform==='win32'?'.exe':'');const bytes=fs.readFileSync(path.join(root,'build/native/bin',file));fs.writeFileSync(path.join(native,file),bytes,{mode:0o700});hashes['native/'+name]=digest(bytes);}
+   const manifest=path.join(src,'trusted-resources.json');
+   fs.writeFileSync(manifest,JSON.stringify({schema:1,platform:process.platform,hashes}));
+   const target={template:path.join(src,'native/export/clap_plugin.cpp'),sdk:path.join(src,'packages/build-engine/trusted-sdk/vst3.json'),helper:path.join(native,'chipdip-sdk-lock'+(process.platform==='win32'?'.exe':'')),manifest}[kind];
+   if(action==='remove')fs.unlinkSync(target);else fs.appendFileSync(target,'\nCORRUPTED');
+   await createPackage(src,path.join(res,'app.asar'));
+   const result=spawnSync(process.execPath,[__filename,'--child',res,out],{env:{...process.env,ELECTRON_RUN_AS_NODE:'1'},cwd:dir,encoding:'utf8',timeout:120000});
+   assert.equal(result.status,0,kind+'/'+action+' '+result.stdout+' '+result.stderr+' '+result.error);
+   assert.deepEqual(fs.readdirSync(out),[]);
+   console.log('PASS '+kind+'/'+action+' all supported compile entry points');
+  }
+ }finally{physical.rmSync(temp,{recursive:true,force:true});}
+}
+(process.argv[2]==='--child'?child(process.argv[3],process.argv[4]):parent()).catch(e=>{console.error(e);process.exitCode=1;});

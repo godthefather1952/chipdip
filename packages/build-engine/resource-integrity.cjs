@@ -7,11 +7,11 @@ function helperNames(platform){return [...inventory.helpers,...(platform==='win3
 function expectedKeys(platform){return [...inventory.archive.map(x=>'archive/'+x),...helperNames(platform).map(x=>'native/'+x)].sort();}
 function verifyPackagedResources(resourcesPath,resolveNative,platform=process.platform){
  if(!path.isAbsolute(resourcesPath))throw Error('Invalid packaged resource root');
- const archive=path.join(resourcesPath,'app.asar'),manifestPath=path.join(resourcesPath,'trusted-resources.json');
+ const archive=path.join(resourcesPath,'app.asar'),manifestPath=path.join(archive,'trusted-resources.json');
  const base=fs.realpathSync(resourcesPath);
- for(const file of [archive,manifestPath]){
-  if(!fs.lstatSync(file).isFile()||path.relative(base,fs.realpathSync(file))!==path.basename(file))throw Error('Invalid integrity resource: '+path.basename(file));
- }
+ const physicalFs=process.versions.electron?require('original-fs'):fs;
+ if(!physicalFs.lstatSync(archive).isFile()||path.relative(base,physicalFs.realpathSync(archive))!=='app.asar')throw Error('Invalid application archive');
+ if(!fs.lstatSync(manifestPath).isFile())throw Error('Invalid embedded resource manifest');
  const manifest=JSON.parse(fs.readFileSync(manifestPath,'utf8'));
  if(manifest.schema!==1||manifest.platform!==platform||!manifest.hashes||Object.keys(manifest.hashes).sort().join('\n')!==expectedKeys(platform).join('\n'))throw Error('Invalid trusted resource manifest');
  function check(key,file){
