@@ -1,6 +1,6 @@
 #pragma once
 #include "generated_project.hpp"
-#include "dsp.hpp"
+#include "block_chain.hpp"
 #include <array>
 #include <atomic>
 #include <vector>
@@ -8,17 +8,36 @@
 namespace standalone {
 struct Device {std::string_view id;unsigned channels;};
 inline constexpr std::array<Device,1> devices{{{"null-loopback",2}}};
+// Preserve v1 export ABI while routing the actual signal through the shared block engine.
+inline auto legacyConfig(){
+ std::array<chipdip::v2::ModuleConfig,generated::params.size()> config{};
+ for(size_t i=0;i<config.size();++i){const auto& p=generated::params[i];config[i]={p.kind,p.initial,1};}
+ return config;
+}
 class Callback {
- std::array<std::vector<chipdip::Stage>,2> chains;
- std::array<std::atomic<double>,generated::params.size()> values{};
+ static constexpr size_t N=generated::params.size(),block=256;
+ chipdip::v2::BlockChain chain;
+ std::array<std::atomic<double>,N> values{};
+ std::array<double,N> submitted{};
+ double rate;
  static_assert(std::atomic<double>::is_always_lock_free);
 public:
  double read(unsigned i)const noexcept{return values[i].load(std::memory_order_relaxed);}
- void set(unsigned i,double v)noexcept{if(i<values.size()&&std::isfinite(v)&&v>=generated::params[i].min&&v<=generated::params[i].max)values[i].store(v,std::memory_order_relaxed);}
- explicit Callback(double rate){for(unsigned i=0;i<values.size();++i)values[i].store(generated::params[i].initial);for(auto& c:chains)for(const auto& p:generated::params)c.emplace_back(p.kind,p.initial,rate);}
+ void set(unsigned i,double v)noexcept{if(i<N&&std::isfinite(v)&&v>=generated::params[i].min&&v<=generated::params[i].max&&((std::string_view(generated::params[i].kind)!="lowpass"&&std::string_view(generated::params[i].kind)!="highpass")||v<rate/2))values[i].store(v,std::memory_order_relaxed);}
+ explicit Callback(double sr):chain(legacyConfig(),2,sr),rate(sr){for(size_t i=0;i<N;++i){submitted[i]=generated::params[i].initial;values[i].store(submitted[i]);}}
  void process(const float* input,float* output,unsigned frames) noexcept {
-  for(auto& c:chains)for(unsigned j=0;j<values.size();++j){auto v=read(j);if(c[j].value!=v)c[j].setRealtimeValue(v);}
-  for(unsigned i=0;i<frames;++i)for(unsigned c=0;c<2;++c){double y=input?input[2*i+c]:0;for(auto& s:chains[c])y=s.process(y);output[2*i+c]=std::isfinite(y)?float(std::clamp(y,-1.,1.)):0.f;}
+  if(!output)return;
+  std::array<double,block> l{},r{};std::array<double*,2> audio{l.data(),r.data()};
+  std::array<chipdip::v2::Event,N> events{};size_t n=0;
+  for(size_t j=0;j<N;++j){const double v=read(j);if(v!=submitted[j])events[n++]={0,j,chipdip::v2::Parameter::value,v};}
+  for(unsigned at=0;at<frames;){
+   const auto count=std::min<unsigned>(block,frames-at);
+   for(unsigned i=0;i<count;++i){l[i]=input?input[2*(at+i)]:0;r[i]=input?input[2*(at+i)+1]:0;}
+   const bool ok=chain.process(audio,count,std::span<const chipdip::v2::Event>(events.data(),n));
+   if(ok){for(size_t j=0;j<n;++j)submitted[events[j].module]=events[j].target;n=0;}
+   for(unsigned i=0;i<count;++i){output[2*(at+i)]=ok&&std::isfinite(l[i])?float(std::clamp(l[i],-1.,1.)):0.f;output[2*(at+i)+1]=ok&&std::isfinite(r[i])?float(std::clamp(r[i],-1.,1.)):0.f;}
+   at+=count;
+  }
  }
 };
 // Independent scalar oracle: no Stage, linear(), or engine processing calls.
