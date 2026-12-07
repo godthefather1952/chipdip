@@ -24,7 +24,7 @@ async function launch(appRoot=root){
  assert.deepEqual(prefs,{sandbox:true,contextIsolation:true,nodeIntegration:false});
  assert.equal(await page.evaluate(()=>typeof window.require),'undefined');
  const dataPath=await app.evaluate(({app})=>app.getPath('userData'));
- assert.ok(path.resolve(dataPath).startsWith(path.resolve(work)+path.sep),'QA profile must be isolated');
+ await fs.mkdir(dataPath,{recursive:true});const actualProfile=await fs.realpath(dataPath),actualWork=await fs.realpath(work);assert.ok(actualProfile.startsWith(actualWork+path.sep),'QA profile must be isolated: '+actualProfile+' vs '+actualWork);
  await app.evaluate(({dialog},{file,directory})=>{
   dialog.showSaveDialog=async()=>({canceled:false,filePath:file});
   dialog.showOpenDialog=async(_window,options)=>({canceled:false,filePaths:[options?.properties?.includes('openDirectory')?directory:file]});

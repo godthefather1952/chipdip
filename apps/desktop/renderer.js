@@ -253,7 +253,7 @@ $('build-start').onclick=async()=>{
  if(result.ok){builtArtifacts.set(format,result.artifact);$('build-artifact').textContent=result.artifact;paintBuild('',true);$('build-status').textContent='Build complete: '+result.artifact;$('build-reveal').disabled=false;}
  else{$('build-status').textContent='Build '+(result.reason==='cancelled'?'cancelled':'failed: '+result.reason);$('build-log').textContent=(result.stage?'Stage: '+result.stage+'\n':'')+(result.log||JSON.stringify(result.issues||[],null,2));$('build-errors').hidden=result.reason==='cancelled';}
  }catch(e){$('build-status').textContent='Build failed';$('build-log').textContent=e.message;$('build-errors').hidden=false;}
- finally{b.disabled=false;$('build-cancel').disabled=true;$('export-source').disabled=false;}
+ finally{$('build-format').disabled=false;b.disabled=false;$('build-cancel').disabled=true;$('export-source').disabled=false;}
 };
 $('build-cancel').onclick=async()=>{try{await api.cancelBuild();$('build-status').textContent='Cancellation requested…';}catch(e){$('build-status').textContent=e.message;}};
 $('build-reveal').onclick=async()=>{try{await api.revealBuild($('build-format').value);}catch(e){$('build-status').textContent=e.message;}};
