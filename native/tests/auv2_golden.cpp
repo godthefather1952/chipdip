@@ -103,7 +103,11 @@ void eqStateTest(AudioComponent component,const std::string& mode,const std::fil
    auto dict=static_cast<CFMutableDictionaryRef>(const_cast<void*>(plist));auto raw=static_cast<CFDataRef>(CFDictionaryGetValue(dict,CFSTR("Processor State")));check(raw&&CFGetTypeID(raw)==CFDataGetTypeID(),"AU processor state");
    std::vector<uint8_t> bad(CFDataGetBytePtr(raw),CFDataGetBytePtr(raw)+CFDataGetLength(raw));
    auto u32=[&](size_t at){return uint32_t(bad.at(at))|uint32_t(bad.at(at+1))<<8|uint32_t(bad.at(at+2))<<16|uint32_t(bad.at(at+3))<<24;};
-   check(bad.size()==68&&u32(0)==0x33564443&&u32(4)==5,"AU V3 exact record envelope");size_t pos=0;for(size_t i=8;i<bad.size();i+=12)if(u32(i)==ids[3])pos=i;check(pos!=0,"AU V3 Q record");bad.erase(bad.begin()+pos,bad.begin()+pos+12);bad[4]=4;
+   check(bad.size()==68&&u32(0)==0x33564443&&u32(4)==5,"AU V3 exact record envelope");size_t pos=0,gainPos=0;for(size_t i=8;i<bad.size();i+=12){if(u32(i)==ids[3])pos=i;if(u32(i)==ids[2])gainPos=i;}
+   check(pos!=0&&gainPos!=0,"AU V3 Q and gain records");
+   // A different valid gain must not leak into the live processor from a rejected record set.
+   const auto changedGain=std::bit_cast<uint64_t>(.25);for(size_t i=0;i<8;++i)bad[gainPos+4+i]=static_cast<uint8_t>(changedGain>>(i*8));
+   bad.erase(bad.begin()+pos,bad.begin()+pos+12);bad[4]=4;
    auto broken=CFDataCreate(nullptr,bad.data(),bad.size());check(broken,"AU malformed payload");CFDictionarySetValue(dict,CFSTR("Processor State"),broken);CFRelease(broken);
    const auto status=AudioUnitSetProperty(unit,kAudioUnitProperty_ClassInfo,kAudioUnitScope_Global,0,&plist,sizeof(plist));CFRelease(plist);
    check(status!=noErr,"AU ClassInfo incorrectly accepted incomplete V3 processor state");verify(0,frequency);verify(1,mix);verify(2,gain);verify(3,q);render(700,false);std::cout<<"PASS AU ClassInfo incomplete V3 rejected without changing audio\n";
