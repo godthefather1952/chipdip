@@ -35,16 +35,17 @@ static standalone::Values readState(const char* file){
  std::ifstream in(file,std::ios::binary);if(!in)throw std::runtime_error("cannot open state");
  const auto magic=readLE(in,4),count=readLE(in,4);const bool legacy=magic==0x31534443;
  constexpr size_t N=generated::params.size();
- if((!legacy&&(!generated::schemaV2||magic!=0x32534443))||count!=(legacy?generated::moduleCount:N))throw std::runtime_error("invalid state header");
- auto v=standalone::defaults();std::array<bool,N> seen{};
+ if((!legacy&&(!generated::schemaV2||magic!=0x32534443))||count>1024)throw std::runtime_error("invalid state header");
+ auto v=standalone::defaults();std::array<bool,N> seen{};std::array<uint32_t,1024> ids{};
  for(size_t i=0;i<N;++i)if(generated::params[i].mix)v[i]=1;
  for(size_t j=0;j<count;++j){
   const auto id=readLE(in,4);uint64_t bits=readLE(in,4);bits|=uint64_t(readLE(in,4))<<32;
   size_t i=0;while(i<N&&generated::params[i].id!=id)++i;
-  if(i==N||seen[i]||(legacy&&generated::params[i].mix))throw std::runtime_error("invalid state parameter");
-  const auto x=std::bit_cast<double>(bits);if(!std::isfinite(x)||x<generated::params[i].min||x>generated::params[i].max)throw std::runtime_error("invalid state value");
+  const auto x=std::bit_cast<double>(bits);if(id==0xffffffffu||!std::isfinite(x)||std::find(ids.begin(),ids.begin()+j,id)!=ids.begin()+j)throw std::runtime_error("invalid or duplicate state record");ids[j]=id;
+  if(i==N)continue;if((legacy&&generated::params[i].mix)||x<generated::params[i].min||x>generated::params[i].max)throw std::runtime_error("invalid state value");
   seen[i]=true;v[i]=x;
  }
+ for(size_t i=0;i<N;++i)if(!seen[i]&&(!legacy||!generated::params[i].mix))throw std::runtime_error("missing state parameter");
  if(in.peek()!=EOF)throw std::runtime_error("trailing state data");return v;
 }
 static void saveState(const char* file,const standalone::Values& values){

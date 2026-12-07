@@ -42,7 +42,16 @@ void stateTest(const clap_plugin_t* p,const clap_plugin_params_t* params,const c
  auto verify=[&](clap_id id,double v){double x=0;req(params->get_value(p,id,&x)&&x==v,"parameter restore");};
  if(legacy){Input e(valueId,-12,0);params->flush(p,&e.api,nullptr);save("clap-v1.state");}
  else if(m=="migrate"){load("clap-v1.state");verify(mixId,1);}
- else if(m=="roundtrip"){load("clap-v2.state");verify(mixId,.25);}
+ else if(m=="roundtrip"){
+  load("clap-v2.state");verify(mixId,.25);
+  std::ifstream f(dir/"clap-v2.state",std::ios::binary);Stream future;future.bytes.assign(std::istreambuf_iterator<char>(f),{});req(future.bytes.size()==32,"state fixture size");
+  future.bytes[4]=3;const uint8_t record[]={0x23,0x01,0,0,0,0,0,0,0,0,0xe0,0x3f};future.bytes.insert(future.bytes.end(),record,record+12);
+  auto attempt=[&](Stream x){clap_istream_t in{&x,readState};return state->load(p,&in);};
+  req(attempt(future),"future unknown ID rejected");verify(valueId,-12);verify(mixId,.25);
+  auto duplicate=future;duplicate.bytes[4]=4;duplicate.bytes.insert(duplicate.bytes.end(),record,record+12);req(!attempt(duplicate),"duplicate unknown ID accepted");
+  auto invalid=future;invalid.bytes[42]=0xf8;invalid.bytes[43]=0x7f;req(!attempt(invalid),"NaN unknown accepted");verify(mixId,.25);
+  std::cout<<"PASS unknown CLAP record skipped; duplicate and NaN rejected\n";
+ }
  else throw std::runtime_error("unknown mode");
  verify(valueId,-12);
  req(p->activate(p,48000,1,257)&&p->start_processing(p),"activate");

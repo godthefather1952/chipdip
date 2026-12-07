@@ -32,7 +32,15 @@ void stateTest(IComponent* component,IEditController* controller,IAudioProcessor
  auto restore=[&](const char* file){auto b=read(file);MemoryStream s(b.data(),b.size());ok(component->setState(&s),"load state");ok(s.seek(0,IBStream::kIBSeekSet,nullptr),"rewind");ok(controller->setComponentState(&s),"controller state");};
  if(legacy){ParameterChanges edits(1);point(edits,valueId,0,.5);ProcessData d{};d.inputParameterChanges=&edits;ok(processor->process(d),"untimed edit");save("vst-v1.state");}
  else if(mode=="migrate"){restore("vst-v1.state");check(controller->getParamNormalized(mixId)==1,"legacy mix unity");}
- else if(mode=="roundtrip"){restore("vst-v2.state");check(controller->getParamNormalized(mixId)==.25,"mix restore");}
+ else if(mode=="roundtrip"){
+  restore("vst-v2.state");check(controller->getParamNormalized(mixId)==.25,"mix restore");
+  auto future=read("vst-v2.state");check(future.size()==44,"state fixture");future[4]=4;const char record[]={0x23,0x01,0,0,0,0,0,0,0,0,char(0xe0),0x3f};future.insert(future.end(),record,record+12);
+  auto attempt=[&](std::vector<char> b){MemoryStream s(b.data(),b.size());return component->setState(&s)==kResultOk;};
+  check(attempt(future),"future unknown ID rejected");
+  auto duplicate=future;duplicate[4]=5;duplicate.insert(duplicate.end(),record,record+12);check(!attempt(duplicate),"duplicate unknown ID accepted");
+  auto invalid=future;invalid[54]=char(0xf8);invalid[55]=0x7f;check(!attempt(invalid),"NaN unknown accepted");
+  std::cout<<"PASS unknown VST3 record skipped; duplicate and NaN rejected\n";
+ }
  else throw std::runtime_error("mode");
  if(!legacy)check(controller->getParamNormalized(valueId)==.5,"value restored");
  SpeakerArrangement arrangement=SpeakerArr::kStereo;ok(processor->setBusArrangements(&arrangement,1,&arrangement,1),"arrangement");ProcessSetup setup{};setup.processMode=kRealtime;setup.symbolicSampleSize=kSample64;setup.maxSamplesPerBlock=257;setup.sampleRate=48000;

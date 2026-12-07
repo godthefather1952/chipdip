@@ -25,6 +25,12 @@ function run(exe,args,success=true){const r=spawnSync(exe,args,{encoding:'utf8',
   run(v2,['--migrate-state',loc('mix.state'),loc('roundtrip.state')]);assert((await fs.readFile(loc('mix.state'))).equals(await fs.readFile(loc('roundtrip.state'))));
   run(v2,['--render-state',loc('roundtrip.state'),loc('input.wav'),loc('mix.wav')]);const out=await fs.readFile(loc('mix.wav'));
   for(let i=0;i<n;i++)assert.equal(out.readInt16LE(44+i*2),Math.round(b.readInt16LE(44+i*2)*(1+.25*(Math.pow(10,-6/20)-1))));
+  const known=await fs.readFile(loc('mix.state')),record=Buffer.alloc(12);record.writeUInt32LE(0x123);record.writeDoubleLE(.5,4);
+  const future=Buffer.concat([known,record]);future.writeUInt32LE(3,4);await fs.writeFile(loc('future.state'),future);
+  run(v2,['--migrate-state',loc('future.state'),loc('future-copy.state')]);assert((await fs.readFile(loc('future-copy.state'))).equals(known));
+  const duplicate=Buffer.concat([future,record]);duplicate.writeUInt32LE(4,4);await fs.writeFile(loc('duplicate.state'),duplicate);run(v2,['--migrate-state',loc('duplicate.state'),loc('duplicate-out.state')],false);
+  const invalid=Buffer.from(future);invalid.writeDoubleLE(NaN,36);await fs.writeFile(loc('invalid.state'),invalid);run(v2,['--migrate-state',loc('invalid.state'),loc('invalid-out.state')],false);
+  console.log('PASS unknown standalone record skipped; duplicate and NaN rejected');
   await fs.writeFile(loc('bad.state'),state.subarray(0,state.length-1));run(v2,['--migrate-state',loc('bad.state'),loc('bad-out.state')],false);
   console.log('PASS standalone V1 state migration bit-identical, V2 wet mix state round-trip and audio');
  }finally{await fs.rm(root,{recursive:true,force:true});}

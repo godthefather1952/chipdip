@@ -37,25 +37,29 @@ double effective(size_t i,double v,double sr){double x=plain(i,v);const auto& q=
 bool valid(double v){return std::isfinite(v)&&v>=0&&v<=1;}
 size_t index(ParamID id){if(id==bypassId)return N;for(size_t i=0;i<N;++i)if(generated::params[i].id==id)return i;return N+1;}
 constexpr size_t bytes=8+(N+1)*12;
-using State=std::array<uint8_t,bytes>;
+constexpr size_t maxStateRecords=1024;
+using State=std::array<uint8_t,8+maxStateRecords*12>;
 void put(State& b,size_t o,uint64_t v,size_t count){for(size_t i=0;i<count;++i)b[o+i]=static_cast<uint8_t>(v>>(8*i));}
 uint64_t take(const State& b,size_t o,size_t count){uint64_t v=0;for(size_t i=0;i<count;++i)v|=uint64_t(b[o+i])<<(8*i);return v;}
 ParamID idAt(size_t i){return i==N?bypassId:generated::params[i].id;}
 bool store(IBStream* stream,const Values& v){
  if(!stream)return false;State b{};put(b,0,generated::schemaV2?0x32564443:0x31564443,4);put(b,4,N+1,4);
  for(size_t i=0;i<=N;++i){put(b,8+12*i,idAt(i),4);put(b,12+12*i,std::bit_cast<uint64_t>(v[i]),8);}
- size_t at=0;while(at<b.size()){int32 n=0;if(stream->write(b.data()+at,static_cast<int32>(b.size()-at),&n)!=kResultOk||n<=0||size_t(n)>b.size()-at)return false;at+=n;}return true;
+ size_t at=0;while(at<bytes){int32 n=0;if(stream->write(b.data()+at,static_cast<int32>(bytes-at),&n)!=kResultOk||n<=0||size_t(n)>bytes-at)return false;at+=n;}return true;
 }
 bool restore(IBStream* stream,Values& v){
  if(!stream)return false;State b{};size_t at=0;
  auto read=[&](size_t end){while(at<end){int32 n=0;auto result=stream->read(b.data()+at,static_cast<int32>(end-at),&n);if((result!=kResultOk&&result!=kResultFalse)||n<=0||size_t(n)>end-at)return false;at+=n;}return true;};
  if(!read(8))return false;const auto magic=take(b,0,4),count=take(b,4,4);const bool legacy=magic==0x31564443;
- if((!legacy&&(!generated::schemaV2||magic!=0x32564443))||count!=(legacy?generated::moduleCount+1:N+1)||!read(8+count*12))return false;
- Values next=defaults();std::array<bool,N+1> seen{};
+ if((!legacy&&(!generated::schemaV2||magic!=0x32564443))||count>maxStateRecords||!read(8+count*12))return false;
+ Values next=defaults();std::array<bool,N+1> seen{};std::array<ParamID,maxStateRecords> ids{};
  for(size_t i=0;i<N;++i)if(generated::params[i].mix)next[i]=1;
- for(size_t j=0;j<count;++j){const auto i=index(static_cast<ParamID>(take(b,8+12*j,4)));if(i>N||seen[i]||(legacy&&i<N&&generated::params[i].mix))return false;
-  next[i]=std::bit_cast<double>(take(b,12+12*j,8));if(!valid(next[i]))return false;seen[i]=true;
- }v=next;return true;
+ for(size_t j=0;j<count;++j){const auto id=static_cast<ParamID>(take(b,8+12*j,4));const double x=std::bit_cast<double>(take(b,12+12*j,8));
+  if(id>=0x80000000u||!valid(x)||std::find(ids.begin(),ids.begin()+j,id)!=ids.begin()+j)return false;ids[j]=id;
+  const auto i=index(id);if(i>N)continue;if(legacy&&i<N&&generated::params[i].mix)return false;seen[i]=true;next[i]=x;
+ }
+ for(size_t i=0;i<=N;++i)if(!seen[i]&&(!legacy||i==N||!generated::params[i].mix))return false;
+v=next;return true;
 }
 
 class Processor final:public AudioEffect{
