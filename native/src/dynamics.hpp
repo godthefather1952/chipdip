@@ -50,7 +50,7 @@ public:
   if(delay){history.resize(delay);queue.resize(delay+2);}coefficients();reset();
  }
  size_t latencyFrames()const noexcept{return delay;}
- bool set(Settings next)noexcept{if(!valid(kind,next))return false;settings=next;coefficients();return true;}
+ bool set(Settings next)noexcept{if(!valid(kind,next))return false;const bool update=next.attackMs!=settings.attackMs||next.releaseMs!=settings.releaseMs||next.threshold!=settings.threshold||next.makeupDb!=settings.makeupDb;settings=next;if(update)coefficients();return true;}
  void reset()noexcept{reductionDb=0;limitGain=1;open=false;write=head=used=0;frame=0;std::fill(history.begin(),history.end(),std::array<double,2>{});}
  // Validate the entire block before processing any samples. This is the native
  // slice entry point until the shared BlockChain automation adapter is wired.
