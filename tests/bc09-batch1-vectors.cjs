@@ -30,7 +30,7 @@ const mutations={
  waveshaper:['dsp.hpp','(1+coefficient)*x/(1+coefficient*std::abs(x));','(1+coefficient)*x/(1+coefficient*.98*std::abs(x));'],
  bitcrusher:['dsp.hpp','std::round(x/coefficient)*coefficient;','std::floor(x/coefficient)*coefficient;'],
  sample_rate_reducer:['dsp.hpp','if(phase>=rate){phase-=rate;state=x;}','if(phase>rate){phase-=rate;state=x;}'],
- vibrato:['dsp.hpp','rate*(.005+.002*std::sin(advancePhase()))','rate*(.005+.0021*std::sin(advancePhase()))'],
+ vibrato:['dsp.hpp','rate*(.005+.003*std::sin(advancePhase()))','rate*(.005+.0031*std::sin(advancePhase()))'],
  flanger:['dsp.hpp','buffer[cursor]=x+.5*y;','buffer[cursor]=x+.45*y;'],
  phaser:['dsp.hpp','fc=1000*std::exp2(1.5*std::sin(advancePhase()))','fc=1000*std::exp2(1.4*std::sin(advancePhase()))'],
  ring_modulator:['dsp.hpp','return x*std::sin(advancePhase());','return x*std::cos(advancePhase());'],
@@ -40,12 +40,12 @@ const mutations={
  stereo_tremolo:['dsp.hpp','(channel?.75-.25*s:.75+.25*s)','(channel?.75+.25*s:.75+.25*s)']
 };
 // BC09-04 rates/carriers (float32-exact) and an independent whole-array oracle for stereo exports.
-const modulationValues={vibrato:[5,.75],flanger:[.25,3],phaser:[.5,4],ring_modulator:[440,2900],auto_filter:[1,7],harmonic_tremolo:[4,.25],auto_pan:[.5,9],stereo_tremolo:[4,.25]};
+const modulationValues={vibrato:[5,.75],flanger:[.3,3],phaser:[.5,4],ring_modulator:[440,1900],auto_filter:[1,7],harmonic_tremolo:[3,.25],auto_pan:[1,9],stereo_tremolo:[4,17]};
 function modulationWet(kind,f,rate,x,ch){
  const n=x.length,y=new Float64Array(n),lfo=i=>Math.sin((2*Math.PI*f*i/rate)%(2*Math.PI)),at=(s,i)=>i<0?0:s[i],interp=(s,p)=>{const i0=Math.floor(p),fr=p-i0;return at(s,i0)*(1-fr)+at(s,i0+1)*fr;};
  switch(kind){
- case 'vibrato':for(let i=0;i<n;i++)y[i]=interp(x,i-rate*(.005+.002*lfo(i)));return y;
- case 'flanger':{const w=new Float64Array(n);for(let i=0;i<n;i++){const d=interp(w,i-rate*(.003+.002*lfo(i)));w[i]=x[i]+d/2;y[i]=(x[i]+d)/2;}return y;}
+ case 'vibrato':for(let i=0;i<n;i++)y[i]=interp(x,i-rate*(.005+.003*lfo(i)));return y;
+ case 'flanger':{const w=new Float64Array(n);for(let i=0;i<n;i++){const d=interp(w,i-rate*(.00275+.00225*lfo(i)));w[i]=x[i]+d/2;y[i]=(x[i]+d)/2;}return y;}
  case 'phaser':{const px=[0,0,0,0],py=[0,0,0,0];for(let i=0;i<n;i++){const t=Math.tan(Math.PI*1000*2**(1.5*lfo(i))/rate),a=(t-1)/(t+1);let u=x[i];for(let s=0;s<4;s++){const v=a*(u-py[s])+px[s];px[s]=u;py[s]=v;u=v;}y[i]=(x[i]+u)/2;}return y;}
  case 'ring_modulator':for(let i=0;i<n;i++)y[i]=x[i]*lfo(i);return y;
  case 'auto_filter':{let lp=0;for(let i=0;i<n;i++){const c=1-Math.exp(-2*Math.PI*1000*2**(2*lfo(i))/rate);lp=(1-c)*lp+c*x[i];y[i]=lp;}return y;}

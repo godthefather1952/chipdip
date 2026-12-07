@@ -13,8 +13,8 @@ namespace{
 constexpr double pi=3.1415926535897932384626433832795;
 struct Fixture{const char* name;double value,other;};
 constexpr std::array<Fixture,8> fixtures{{
- {"vibrato",5,.7},{"flanger",.25,3},{"phaser",.5,4},{"ring_modulator",440,2900},
- {"auto_filter",1,7},{"harmonic_tremolo",4,.3},{"auto_pan",.5,9},{"stereo_tremolo",4,.2}
+ {"vibrato",5,.7},{"flanger",.3,3},{"phaser",.5,4},{"ring_modulator",440,1900},
+ {"auto_filter",1,7},{"harmonic_tremolo",3,.3},{"auto_pan",1,9},{"stereo_tremolo",4,17}
 }};
 double stimulus(size_t i,size_t ch,double sr){
  const double t=double(i)/sr;const size_t seg=static_cast<size_t>(t/.03)%4;
@@ -32,8 +32,8 @@ double interp(const Signal& s,double p){const double i0=std::floor(p),fr=p-i0;re
 // Wet output of one channel (ch) in a layout with `channels` channels.
 Signal wet(std::string_view k,double f,double sr,const Signal& x,size_t ch,size_t channels){
  const size_t n=x.size();Signal y(n);
- if(k=="vibrato"){for(size_t i=0;i<n;++i)y[i]=interp(x,double(i)-sr*(.005+.002*lfo(f,sr,i)));return y;}
- if(k=="flanger"){Signal w(n);for(size_t i=0;i<n;++i){const double d=interp(w,double(i)-sr*(.003+.002*lfo(f,sr,i)));w[i]=x[i]+d/2;y[i]=(x[i]+d)/2;}return y;}
+ if(k=="vibrato"){for(size_t i=0;i<n;++i)y[i]=interp(x,double(i)-sr*(.005+.003*lfo(f,sr,i)));return y;}
+ if(k=="flanger"){Signal w(n);for(size_t i=0;i<n;++i){const double d=interp(w,double(i)-sr*(.00275+.00225*lfo(f,sr,i)));w[i]=x[i]+d/2;y[i]=(x[i]+d)/2;}return y;}
  if(k=="phaser"){std::array<double,4> px{},py{};for(size_t i=0;i<n;++i){const double t=std::tan(pi*1000*std::pow(2.,1.5*lfo(f,sr,i))/sr),a=(t-1)/(t+1);double u=x[i];
    for(size_t s=0;s<4;++s){const double v=a*(u-py[s])+px[s];px[s]=u;py[s]=v;u=v;}y[i]=(x[i]+u)/2;}return y;}
  if(k=="ring_modulator"){for(size_t i=0;i<n;++i)y[i]=x[i]*lfo(f,sr,i);return y;}

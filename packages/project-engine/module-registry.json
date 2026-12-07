@@ -1008,7 +1008,7 @@
       "value": {
         "min": 0.05,
         "max": 5,
-        "default": 0.25,
+        "default": 0.3,
         "label": "Flanger rate (Hz)",
         "step": 0.01,
         "smoothingMs": 5
@@ -1047,7 +1047,7 @@
     "parameters": {
       "value": {
         "min": 20,
-        "max": 5000,
+        "max": 2000,
         "default": 440,
         "label": "Ring carrier (Hz)",
         "step": 1,
@@ -1088,7 +1088,7 @@
       "value": {
         "min": 0.1,
         "max": 10,
-        "default": 4,
+        "default": 3,
         "label": "Harmonic tremolo rate (Hz)",
         "step": 0.01,
         "smoothingMs": 5
@@ -1106,9 +1106,9 @@
   "auto_pan": {
     "parameters": {
       "value": {
-        "min": 0.05,
+        "min": 0.1,
         "max": 10,
-        "default": 0.5,
+        "default": 1,
         "label": "Auto-pan rate (Hz)",
         "step": 0.01,
         "smoothingMs": 5
@@ -1126,8 +1126,8 @@
   "stereo_tremolo": {
     "parameters": {
       "value": {
-        "min": 0.05,
-        "max": 10,
+        "min": 0.1,
+        "max": 20,
         "default": 4,
         "label": "Stereo tremolo rate (Hz)",
         "step": 0.01,

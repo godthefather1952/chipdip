@@ -6,8 +6,8 @@ const {validate,kinds}=require('../packages/project-engine/project.cjs');
 const {plan}=require('../packages/export-engine/clap.cjs'),{vstPlan}=require('../packages/export-engine/vst3.cjs'),{auPlan}=require('../packages/export-engine/auv2.cjs');
 const {modulationKinds,modulationWet,distortionKinds}=require('./bc09-batch1-vectors.cjs');
 const expected={
- vibrato:[.1,10,5],flanger:[.05,5,.25],phaser:[.05,5,.5],ring_modulator:[20,5000,440],
- auto_filter:[.05,10,1],harmonic_tremolo:[.1,10,4],auto_pan:[.05,10,.5],stereo_tremolo:[.05,10,4]
+ vibrato:[.1,10,5],flanger:[.05,5,.3],phaser:[.05,5,.5],ring_modulator:[20,2000,440],
+ auto_filter:[.05,10,1],harmonic_tremolo:[.1,10,3],auto_pan:[.1,10,1],stereo_tremolo:[.1,20,4]
 };
 test('BC09-04 registers eight value/mix modulation modules as kinds 39-46',()=>{
  const names=Object.keys(registry);

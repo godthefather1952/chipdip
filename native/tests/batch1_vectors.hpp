@@ -28,8 +28,8 @@ struct Row{
   auto lfo=[&](size_t i){return std::sin(std::fmod(2*pi*f*double(i)/sr,2*pi));};
   auto at=[](const std::vector<double>& s,long long i){return i<0?0.:s[static_cast<size_t>(i)];};
   auto interp=[&](const std::vector<double>& s,double p){const double i0=std::floor(p),fr=p-i0;return at(s,static_cast<long long>(i0))*(1-fr)+at(s,static_cast<long long>(i0)+1)*fr;};
-  if(kind=="vibrato"){for(size_t i=0;i<n;++i)y[i]=interp(x,double(i)-sr*(.005+.002*lfo(i)));}
-  else if(kind=="flanger"){std::vector<double> w(n);for(size_t i=0;i<n;++i){const double d=interp(w,double(i)-sr*(.003+.002*lfo(i)));w[i]=x[i]+d/2;y[i]=(x[i]+d)/2;}}
+  if(kind=="vibrato"){for(size_t i=0;i<n;++i)y[i]=interp(x,double(i)-sr*(.005+.003*lfo(i)));}
+  else if(kind=="flanger"){std::vector<double> w(n);for(size_t i=0;i<n;++i){const double d=interp(w,double(i)-sr*(.00275+.00225*lfo(i)));w[i]=x[i]+d/2;y[i]=(x[i]+d)/2;}}
   else if(kind=="phaser"){std::array<double,4> px{},py{};for(size_t i=0;i<n;++i){const double t=std::tan(pi*1000*std::pow(2.,1.5*lfo(i))/sr),a=(t-1)/(t+1);double u=x[i];for(size_t s=0;s<4;++s){const double v=a*(u-py[s])+px[s];px[s]=u;py[s]=v;u=v;}y[i]=(x[i]+u)/2;}}
   else if(kind=="ring_modulator"){for(size_t i=0;i<n;++i)y[i]=x[i]*lfo(i);}
   else if(kind=="auto_filter"){double lp=0;for(size_t i=0;i<n;++i){const double c=1-std::exp(-2*pi*1000*std::pow(2.,2*lfo(i))/sr);lp=(1-c)*lp+c*x[i];y[i]=lp;}}

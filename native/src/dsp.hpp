@@ -42,8 +42,8 @@ struct Stage{
   if(name=="auto_filter")return Kind::auto_filter;if(name=="harmonic_tremolo")return Kind::harmonic_tremolo;if(name=="auto_pan")return Kind::auto_pan;return Kind::stereo_tremolo;
  }
  static bool modulationRange(Kind k,double v) noexcept {
-  switch(k){case Kind::vibrato:case Kind::harmonic_tremolo:return v>=.1&&v<=10;case Kind::flanger:case Kind::phaser:return v>=.05&&v<=5;case Kind::ring_modulator:return v>=20&&v<=5000;
-   case Kind::auto_filter:case Kind::auto_pan:case Kind::stereo_tremolo:return v>=.05&&v<=10;default:return false;}
+  switch(k){case Kind::vibrato:case Kind::harmonic_tremolo:case Kind::auto_pan:return v>=.1&&v<=10;case Kind::flanger:case Kind::phaser:return v>=.05&&v<=5;case Kind::ring_modulator:return v>=20&&v<=2000;
+   case Kind::auto_filter:return v>=.05&&v<=10;case Kind::stereo_tremolo:return v>=.1&&v<=20;default:return false;}
  }
  // Stereo-aware stages: channel index and layout are set by the owning BlockChain module.
  size_t channel=0;bool stereo=false;
@@ -122,7 +122,7 @@ struct Stage{
  static constexpr size_t maxHistorySamples=8u*1024u*1024u;
  static size_t historySamples(const std::string& name,double sr){
   if(!std::isfinite(sr)||sr<=0)throw std::invalid_argument("invalid sample rate");
-  double n=0;if(name=="delay")n=std::ceil(sr*.1)+1;else if(name=="chorus")n=std::ceil(sr*.025)+2;else if(name=="ambience")n=std::max(1.,std::round(sr*.037));else if(name=="vibrato")n=std::ceil(sr*.008)+2;else if(name=="flanger")n=std::ceil(sr*.006)+2;
+  double n=0;if(name=="delay")n=std::ceil(sr*.1)+1;else if(name=="chorus")n=std::ceil(sr*.025)+2;else if(name=="ambience")n=std::max(1.,std::round(sr*.037));else if(name=="vibrato")n=std::ceil(sr*.009)+2;else if(name=="flanger")n=std::ceil(sr*.006)+2;
   if(!std::isfinite(n)||n>maxHistorySamples)throw std::invalid_argument("DSP history resource limit");return static_cast<size_t>(n);
  }
  Stage(const std::string& name,double v,double sr):value(v),rate(sr){
@@ -205,8 +205,8 @@ struct Stage{
    case Kind::waveshaper:return (1+coefficient)*x/(1+coefficient*std::abs(x));
    case Kind::bitcrusher:return std::round(x/coefficient)*coefficient;
    case Kind::sample_rate_reducer:phase+=coefficient;if(phase>=rate){phase-=rate;state=x;}return state;
-   case Kind::vibrato:{const double d=rate*(.005+.002*std::sin(advancePhase()));const double y=readDelay(d);buffer[cursor]=x;cursor=(cursor+1)%buffer.size();return y;}
-   case Kind::flanger:{const double d=rate*(.003+.002*std::sin(advancePhase()));const double y=readDelay(d);buffer[cursor]=x+.5*y;cursor=(cursor+1)%buffer.size();return .5*x+.5*y;}
+   case Kind::vibrato:{const double d=rate*(.005+.003*std::sin(advancePhase()));const double y=readDelay(d);buffer[cursor]=x;cursor=(cursor+1)%buffer.size();return y;}
+   case Kind::flanger:{const double d=rate*(.00275+.00225*std::sin(advancePhase()));const double y=readDelay(d);buffer[cursor]=x+.5*y;cursor=(cursor+1)%buffer.size();return .5*x+.5*y;}
    case Kind::phaser:{
     const double fc=1000*std::exp2(1.5*std::sin(advancePhase())),t=std::tan(std::numbers::pi*fc/rate),a=(t-1)/(t+1);double u=x;
     for(size_t k=0;k<4;++k){const double y=a*u+apX[k]-a*apY[k];apX[k]=u;apY[k]=y;u=y;}return .5*x+.5*u;

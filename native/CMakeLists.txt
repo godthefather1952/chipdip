@@ -289,7 +289,7 @@ foreach(kind vibrato flanger phaser ring_modulator auto_filter harmonic_tremolo 
  file(MAKE_DIRECTORY "${mutant_dir}")
  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/src/dsp.hpp" modulation_dsp)
  if(kind STREQUAL "vibrato")
-  bc09_mutate(modulation_dsp "rate*(.005+.002*std::sin(advancePhase()))" "rate*(.005+.0021*std::sin(advancePhase()))")
+  bc09_mutate(modulation_dsp "rate*(.005+.003*std::sin(advancePhase()))" "rate*(.005+.0031*std::sin(advancePhase()))")
  elseif(kind STREQUAL "flanger")
   bc09_mutate(modulation_dsp "buffer[cursor]=x+.5*y;" "buffer[cursor]=x+.45*y;")
  elseif(kind STREQUAL "phaser")

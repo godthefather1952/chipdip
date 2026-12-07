@@ -228,20 +228,20 @@ async function run(){
   await check('BC09-04 modulation selection, rate and mix controls, native preview, save and reopen',async()=>{
    while(await page.locator('#chain .stage').count())await page.locator('#chain .stage').last().getByRole('button',{name:'×',exact:true}).click();
    await el('kind').selectOption('ring_modulator');await el('add').click();
-   const ring=page.locator('#chain .stage').last();assert.equal(Number(await ring.locator('input').first().inputValue()),440);await ring.locator('input').first().fill('2900');
+   const ring=page.locator('#chain .stage').last();assert.equal(Number(await ring.locator('input').first().inputValue()),440);await ring.locator('input').first().fill('1900');
    await el('kind').selectOption('phaser');await el('add').click();
    const phaser=page.locator('#chain .stage').last();assert.equal(Number(await phaser.locator('input').first().inputValue()),.5);
    await phaser.locator('input[data-parameter="mix"]').fill('0');
    await el('render').click();await waitText('status','Native render and measurement complete.');
    const metrics=await el('metrics').innerText();const m=/Input RMS (-?[\d.]+) dBFS \| Output RMS (-?[\d.]+) dBFS/.exec(metrics);assert(m,'Unparseable native modulation measurement: '+metrics);
-   // Independent expectation: a sine times an unrelated 2.9 kHz carrier halves the power (-3.01 dB); phaser at mix 0 is dry.
+   // Independent expectation: a sine times an unrelated 1.9 kHz carrier halves the power (-3.01 dB); phaser at mix 0 is dry.
    assert(Math.abs(Number(m[2])-Number(m[1])+10*Math.log10(2))<.15,'ring-modulated RMS '+m[2]+' vs input '+m[1]);
    await el('save').click();await waitText('status','Project saved.');
    const saved=JSON.parse(await fs.readFile(path.join(work,'layout.chipdip'),'utf8'));
-   assert.deepEqual(saved.modules.map(x=>x.kind),['ring_modulator','phaser']);assert.equal(saved.modules[0].parameters.value,2900);assert.equal(saved.modules[1].parameters.mix,0);
+   assert.deepEqual(saved.modules.map(x=>x.kind),['ring_modulator','phaser']);assert.equal(saved.modules[0].parameters.value,1900);assert.equal(saved.modules[1].parameters.mix,0);
    await close();await launch();await el('open').click();await waitText('status','Project opened.');
    const reopened=page.locator('#chain .stage');assert.equal(await reopened.count(),2);
-   assert.equal(Number(await reopened.nth(0).locator('input').first().inputValue()),2900);assert.equal(Number(await reopened.nth(1).locator('input[data-parameter="mix"]').inputValue()),0);
+   assert.equal(Number(await reopened.nth(0).locator('input').first().inputValue()),1900);assert.equal(Number(await reopened.nth(1).locator('input[data-parameter="mix"]').inputValue()),0);
    while(await page.locator('#chain .stage').count())await page.locator('#chain .stage').last().getByRole('button',{name:'×',exact:true}).click();
   });
   await check('EQ module selection, controls, saved V2 migration and native preview',async()=>{
