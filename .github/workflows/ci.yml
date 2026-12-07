@@ -48,6 +48,8 @@ jobs:
       - run: npm install
       - run: npm run native:build
       - run: npm test
+      - name: Record native BC09 evidence
+        run: ctest --test-dir build/native -C Release -R '^bc09_' --no-tests=error --verbose --output-on-failure
       - name: Package unsigned development installer
         if: runner.os != 'Linux' && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main')
         run: npm run package:built

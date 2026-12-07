@@ -31,6 +31,8 @@
       "native/export/vst3/StandaloneCMake.txt",
       "native/export/vst3/plugin.cpp",
       "native/src/dsp.hpp",
+      "native/src/block_chain.hpp",
+      "native/src/module_registry.hpp",
       "native/export/auv2/Bundle.cmake",
       "native/export/standalone_main.cpp",
       "native/export/standalone_audio.hpp",

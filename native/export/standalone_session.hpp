@@ -4,10 +4,13 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <cstdlib>
+#include <chrono>
 namespace standalone {
 class Session {
  struct State {
-  Callback dsp{48000};
+  Callback dsp;
+  explicit State(const Values& values):dsp(48000,values){}
   std::array<std::atomic<float>,4> peaks{};
   void process(const float* in,float* out,unsigned n) noexcept {
    dsp.process(in,out,n);
@@ -50,7 +53,7 @@ public:
  }
  bool start(unsigned input,unsigned output){
   if(active||input>inputs.size()||output>outputs.size()||((input==0)!=(output==0)))return false;
-  state=std::make_unique<State>();for(unsigned i=0;i<desired.size();++i)state->dsp.set(i,desired[i]);synthetic=input==0;
+  state=std::make_unique<State>(desired);synthetic=input==0;
   if(synthetic){active=true;return true;}
   if(!contextReady){state.reset();return false;}
   auto cfg=ma_device_config_init(ma_device_type_duplex);
@@ -69,6 +72,18 @@ public:
  }
  double read(unsigned i)const noexcept{return desired[i];}
  void set(unsigned i,double v)noexcept{if(i>=desired.size()||!std::isfinite(v)||v<generated::params[i].min||v>generated::params[i].max)return;desired[i]=v;if(state)state->dsp.set(i,v);}
+ // Session file IO is UI-thread only, with audio stopped. Validate before applying.
+ bool loadSnapshot(const std::filesystem::path& file) noexcept {
+  if(active)return false;try{auto next=readState(file);desired=next;return true;}catch(...){return false;}
+ }
+ bool saveSnapshot(const std::filesystem::path& file)const noexcept {
+  if(active)return false;try{
+   namespace fs=std::filesystem;
+   if(fs::is_symlink(file)||(fs::exists(file)&&!fs::is_regular_file(file)))return false;
+   const auto temp=file.parent_path()/("snapshot-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+".tmp");
+   try{saveState(temp,desired);fs::rename(temp,file);}catch(...){std::error_code ec;fs::remove(temp,ec);return false;}return true;
+  }catch(...){return false;}
+ }
  bool running()const noexcept{return active;}
  bool tick(const float* in,float* out,unsigned n) noexcept{
   if(!active||!synthetic||!out)return false;
@@ -77,6 +92,29 @@ public:
  std::array<float,4> meters()const noexcept{
   std::array<float,4> p{};if(state)for(unsigned i=0;i<4;++i)p[i]=state->peaks[i].load(std::memory_order_relaxed);return p;
  }
+};
+// A single explicit per-plugin quick-save slot. Test slots are temporary and isolated.
+class SnapshotSlot {
+ std::filesystem::path directory,file;bool temporary=false;
+public:
+ explicit SnapshotSlot(bool test=false){try{
+  namespace fs=std::filesystem;
+  if(test){directory=fs::temp_directory_path()/("chipdip-gui-state-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));if(!fs::create_directory(directory)){directory.clear();return;}temporary=true;}
+  else{
+#ifdef _WIN32
+   const auto* home=std::getenv("LOCALAPPDATA");
+#else
+   const auto* home=std::getenv("HOME");
+#endif
+   if(!home||!*home)return;
+   directory=fs::u8path(home)/"CHIPDIP-Sessions"/generated::identity;
+   fs::create_directories(directory);
+  }
+  file=directory/"session.state";
+ }catch(...){file.clear();}}
+ ~SnapshotSlot(){if(temporary){std::error_code ec;std::filesystem::remove_all(directory,ec);}}
+ std::string save(Session& session)const{return !file.empty()&&session.saveSnapshot(file)?"Session saved":"Stop audio / save failed";}
+ std::string load(Session& session)const{return !file.empty()&&session.loadSnapshot(file)?"Session loaded":"Stop audio / load failed";}
 };
 inline bool sessionTest(){
  Session s;std::array<float,512> in{},out{};

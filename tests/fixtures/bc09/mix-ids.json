@@ -1,0 +1,79 @@
+[
+  {
+    "moduleId": "legacy-gain",
+    "standalone": 805728773,
+    "clap": 805728773,
+    "auv2": 805728773,
+    "vst3": 805728773
+  },
+  {
+    "moduleId": "legacy-lowpass",
+    "standalone": 3397536304,
+    "clap": 3397536304,
+    "auv2": 1250052656,
+    "vst3": 1250052656
+  },
+  {
+    "moduleId": "legacy-highpass",
+    "standalone": 3898115640,
+    "clap": 3898115640,
+    "auv2": 1750631992,
+    "vst3": 1750631992
+  },
+  {
+    "moduleId": "legacy-saturation",
+    "standalone": 1509898674,
+    "clap": 1509898674,
+    "auv2": 1509898674,
+    "vst3": 1509898674
+  },
+  {
+    "moduleId": "legacy-compressor",
+    "standalone": 673056066,
+    "clap": 673056066,
+    "auv2": 673056066,
+    "vst3": 673056066
+  },
+  {
+    "moduleId": "legacy-limiter",
+    "standalone": 4087625552,
+    "clap": 4087625552,
+    "auv2": 1940141904,
+    "vst3": 1940141904
+  },
+  {
+    "moduleId": "legacy-gate",
+    "standalone": 4150379674,
+    "clap": 4150379674,
+    "auv2": 2002896026,
+    "vst3": 2002896026
+  },
+  {
+    "moduleId": "legacy-delay",
+    "standalone": 1892408454,
+    "clap": 1892408454,
+    "auv2": 1892408454,
+    "vst3": 1892408454
+  },
+  {
+    "moduleId": "legacy-tremolo",
+    "standalone": 306098369,
+    "clap": 306098369,
+    "auv2": 306098369,
+    "vst3": 306098369
+  },
+  {
+    "moduleId": "legacy-chorus",
+    "standalone": 1721289095,
+    "clap": 1721289095,
+    "auv2": 1721289095,
+    "vst3": 1721289095
+  },
+  {
+    "moduleId": "legacy-ambience",
+    "standalone": 2671065011,
+    "clap": 2671065011,
+    "auv2": 523581363,
+    "vst3": 523581363
+  }
+]

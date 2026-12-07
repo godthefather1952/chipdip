@@ -147,3 +147,40 @@ jobs:
           path: vst3-editor-evidence/
           if-no-files-found: warn
           retention-days: 14
+
+  golden-native:
+    needs: scope
+    if: ${{ needs.scope.outputs.run == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build SDK lock helper
+        run: |
+          cmake -S native -B build/native -DCHIPDIP_CLAP_HOST_TESTS=OFF
+          cmake --build build/native --config Release --target chipdip-sdk-lock
+      - name: Build Windows process supervisor
+        if: runner.os == 'Windows'
+        run: cmake --build build/native --config Release --target chipdip-job
+      - name: Acquire verified Git-free SDK sources
+        run: |
+          node -e 'require("./packages/build-engine/vst3-sdk.cjs").acquireSdk().then(p=>require("fs").cpSync(p,process.env.RUNNER_TEMP+"/vst3sdk",{recursive:true})).catch(e=>{console.error(e);process.exitCode=1})'
+      - name: Generate and build actual VST3 golden and defect bundles
+        run: |
+          node tests/bc09-generate-vst3-golden.cjs "$RUNNER_TEMP/vst3-goldens"
+          cmake -S "$RUNNER_TEMP/vst3-goldens/case0" -B "$RUNNER_TEMP/vst3-golden-build" -DCHIPDIP_VST3_REVISION=9fad9770f2ae8542ab1a548a68c1ad1ac690abe0 -DCHIPDIP_VST3_SDK="$RUNNER_TEMP/vst3sdk" -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/vst3-golden-build" --config Release --target chipdip-vst3-golden-all --parallel 2
+      - name: Require all golden and deliberate-defect cases
+        run: ctest --test-dir "$RUNNER_TEMP/vst3-golden-build" -C Release -R '^bc09_vst3_' --no-tests=error --verbose --output-on-failure

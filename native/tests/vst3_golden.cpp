@@ -1,0 +1,108 @@
+// Test-only host for actual generated VST3 bundles. Frozen BC08 scalar oracle.
+#include "public.sdk/source/vst/hosting/module.h"
+#include "public.sdk/source/vst/hosting/hostclasses.h"
+#include "pluginterfaces/vst/ivstcomponent.h"
+#include "pluginterfaces/vst/ivstaudioprocessor.h"
+#include "pluginterfaces/vst/ivsteditcontroller.h"
+#define chipdip bc08_vst_oracle
+#include "legacy_dsp.hpp"
+#undef chipdip
+#include "public.sdk/source/vst/hosting/parameterchanges.h"
+#include "public.sdk/source/common/memorystream.h"
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <array>
+#include <bit>
+#include <cmath>
+#include <iostream>
+#include <stdexcept>
+using namespace Steinberg;
+using namespace Steinberg::Vst;
+namespace {
+void check(bool v,const char* m){if(!v)throw std::runtime_error(m);}
+void ok(tresult v,const char* m){check(v==kResultOk,m);}
+struct Config{std::string kind;double initial,min,max;};
+void point(ParameterChanges& changes,ParamID id,int32 offset,double value){int32 i=0;auto* q=changes.addParameterData(id,i);check(q!=nullptr,"parameter queue");ok(q->addPoint(offset,value,i),"point");}
+void stateTest(IComponent* component,IEditController* controller,IAudioProcessor* processor,const std::string& mode,const std::filesystem::path& dir,ParamID valueId,ParamID mixId){
+ const bool legacy=mode=="save-v1";check(controller->getParameterCount()==(legacy?2:3),"parameter count");ParameterInfo info{};ok(controller->getParameterInfo(0,info),"value info");check(info.id==valueId,"value ID");
+ if(!legacy){ok(controller->getParameterInfo(1,info),"mix info");check(info.id==mixId&&info.defaultNormalizedValue==.25,"mix ID/default");}
+ auto save=[&](const char* file){MemoryStream s;ok(component->getState(&s),"save state");std::ofstream f(dir/file,std::ios::binary|std::ios::trunc);check(bool(f.write(reinterpret_cast<const char*>(s.getData()),s.getSize())),"save file");};
+ auto read=[&](const char* file){std::ifstream f(dir/file,std::ios::binary);check(bool(f),"open state");std::vector<char> b(std::istreambuf_iterator<char>(f),{});check(!b.empty()&&b.size()<1024,"state length");return b;};
+ auto restore=[&](const char* file){auto b=read(file);MemoryStream s(b.data(),b.size());ok(component->setState(&s),"load state");ok(s.seek(0,IBStream::kIBSeekSet,nullptr),"rewind");ok(controller->setComponentState(&s),"controller state");};
+ if(legacy){ParameterChanges edits(1);point(edits,valueId,0,.5);ProcessData d{};d.inputParameterChanges=&edits;ok(processor->process(d),"untimed edit");save("vst-v1.state");}
+ else if(mode=="migrate"){restore("vst-v1.state");check(controller->getParamNormalized(mixId)==1,"legacy mix unity");}
+ else if(mode=="roundtrip"){
+  restore("vst-v2.state");check(controller->getParamNormalized(mixId)==.25,"mix restore");
+  auto future=read("vst-v2.state");check(future.size()==44,"state fixture");future[4]=4;const char record[]={0x23,0x01,0,0,0,0,0,0,0,0,char(0xe0),0x3f};future.insert(future.end(),record,record+12);
+  auto attempt=[&](std::vector<char> b){MemoryStream s(b.data(),b.size());return component->setState(&s)==kResultOk;};
+  check(attempt(future),"future unknown ID rejected");
+  auto duplicate=future;duplicate[4]=5;duplicate.insert(duplicate.end(),record,record+12);check(!attempt(duplicate),"duplicate unknown ID accepted");
+  auto invalid=future;invalid[54]=char(0xf8);invalid[55]=0x7f;check(!attempt(invalid),"NaN unknown accepted");
+  std::cout<<"PASS unknown VST3 record skipped; duplicate and NaN rejected\n";
+ }
+ else throw std::runtime_error("mode");
+ if(!legacy)check(controller->getParamNormalized(valueId)==.5,"value restored");
+ SpeakerArrangement arrangement=SpeakerArr::kStereo;ok(processor->setBusArrangements(&arrangement,1,&arrangement,1),"arrangement");ProcessSetup setup{};setup.processMode=kRealtime;setup.symbolicSampleSize=kSample64;setup.maxSamplesPerBlock=257;setup.sampleRate=48000;
+ ok(processor->setupProcessing(setup),"setup");ok(component->activateBus(kAudio,kInput,0,true),"input");ok(component->activateBus(kAudio,kOutput,0,true),"output");ok(component->setActive(true),"activate");ok(processor->setProcessing(true),"start");
+ std::array<double,257> l{},r{},ol{},orr{};l.fill(.125);r.fill(-.25);double* ip[]={l.data(),r.data()},*op[]={ol.data(),orr.data()};AudioBusBuffers in{},out{};in.numChannels=out.numChannels=2;in.channelBuffers64=ip;out.channelBuffers64=op;
+ ProcessData d{};d.numSamples=257;d.processMode=kRealtime;d.symbolicSampleSize=kSample64;d.numInputs=d.numOutputs=1;d.inputs=&in;d.outputs=&out;
+ ParameterChanges edits(1);if(mode=="migrate"){point(edits,mixId,0,1);point(edits,mixId,129,.25);d.inputParameterChanges=&edits;}
+ ok(processor->process(d),"audio");const double gain=std::pow(10.,-12./20.);
+ for(int i=0;i<257;++i){const double mix=mode=="roundtrip"?.25:mode=="migrate"?1-.75*std::min(i,129)/129.:1;const double a=l[i]+(l[i]*gain-l[i])*mix,b=r[i]+(r[i]*gain-r[i])*mix;check(std::abs(ol[i]-a)<1e-14&&std::abs(orr[i]-b)<1e-14,"audio or interpolation mismatch");}
+ ok(processor->setProcessing(false),"stop");ok(component->setActive(false),"deactivate");
+ if(mode=="migrate"){save("vst-v2.state");auto bad=read("vst-v2.state");bad.pop_back();MemoryStream stream(bad.data(),bad.size());check(component->setState(&stream)!=kResultOk,"truncated V2 accepted");}
+ if(mode=="roundtrip")save("vst-v2-copy.state");std::cout<<"PASS native VST3 state "<<mode<<"\n";
+}
+
+}
+int main(int argc,char** argv){try{
+ const bool stateMode=argc==6&&(std::string(argv[2])=="save-v1"||std::string(argv[2])=="migrate"||std::string(argv[2])=="roundtrip");
+ check(stateMode||(argc>=6&&(argc-2)%4==0),"usage: bundle kind initial min max ... or mode dir value-id mix-id");
+ std::vector<Config> cfg;if(!stateMode)for(int i=2;i<argc;i+=4)cfg.push_back({argv[i],std::stod(argv[i+1]),std::stod(argv[i+2]),std::stod(argv[i+3])});
+ auto host=owned(new HostApplication);std::string error;
+ auto module=VST3::Hosting::Module::create(argv[1],error);if(!module)throw std::runtime_error("module load: "+error);
+ const auto& factory=module->getFactory();factory.setHostContext(host.get());
+ IPtr<IComponent> component;IPtr<IEditController> controller;
+ for(const auto& info:factory.classInfos()){
+  if(info.category()==kVstAudioEffectClass){check(!component,"duplicate processor");component=factory.createInstance<IComponent>(info.ID());}
+  if(info.category()==kVstComponentControllerClass){check(!controller,"duplicate controller");controller=factory.createInstance<IEditController>(info.ID());}
+ }
+ check(component&&controller,"missing component or controller");ok(component->initialize(host.get()),"initialize");ok(controller->initialize(host.get()),"controller initialize");
+ FUnknownPtr<IAudioProcessor> processor(component.get());check(processor!=nullptr,"audio processor");
+ if(stateMode){stateTest(component.get(),controller.get(),processor.get(),argv[2],std::filesystem::u8path(argv[3]),static_cast<ParamID>(std::stoul(argv[4])),static_cast<ParamID>(std::stoul(argv[5])));}
+ else{
+ check(controller->getParameterCount()==static_cast<int32>(cfg.size()+1),"parameter count");
+ for(size_t i=0;i<cfg.size();++i){ParameterInfo info{};ok(controller->getParameterInfo(static_cast<int32>(i),info),"parameter info");const auto& q=cfg[i];check(std::abs(controller->normalizedParamToPlain(info.id,info.defaultNormalizedValue)-q.initial)<1e-9,"default");}
+ std::vector<double> rates{44100.,48000.,96000.,352800.,384000.};
+ if(std::all_of(cfg.begin(),cfg.end(),[](const auto& q){return q.kind=="gain";})){rates.push_back(1.);rates.push_back(768000.);rates.push_back(1e100);}
+ for(double sr:rates)for(int32 channels:{1,2}){
+  SpeakerArrangement arrangement=channels==1?SpeakerArr::kMono:SpeakerArr::kStereo;
+  ok(processor->setBusArrangements(&arrangement,1,&arrangement,1),"arrangement");
+  ProcessSetup setup{};setup.processMode=kRealtime;setup.symbolicSampleSize=kSample64;setup.maxSamplesPerBlock=257;setup.sampleRate=sr;
+  ok(processor->setupProcessing(setup),"setup");ok(component->activateBus(kAudio,kInput,0,true),"input");ok(component->activateBus(kAudio,kOutput,0,true),"output");ok(component->setActive(true),"activate");ok(processor->setProcessing(true),"start");
+  std::array<std::vector<bc08_vst_oracle::Stage>,2> reference;
+  for(auto& chain:reference)for(auto& q:cfg){const double n=(q.initial-q.min)/(q.max-q.min);chain.emplace_back(q.kind,std::clamp(q.min+(q.max-q.min)*n,q.min,q.max),sr);}
+  std::array<double,257> l{},r{},ol{},orr{};double* ip[]={l.data(),r.data()},*op[]={ol.data(),orr.data()};
+  AudioBusBuffers in{},out{};in.numChannels=out.numChannels=channels;in.channelBuffers64=ip;out.channelBuffers64=op;
+  ProcessData data{};data.processMode=kRealtime;data.symbolicSampleSize=kSample64;data.numInputs=data.numOutputs=1;data.inputs=&in;data.outputs=&out;
+  size_t offset=0;
+  for(size_t b=0;b<(sr>=352800&&sr<=384000?300u:100u);++b){
+   data.numSamples=b%2?127:257;in.silenceFlags=b<2||b>=80?(channels==1?1:3):0;
+   for(int32 i=0;i<data.numSamples;++i){const double t=offset+i;const double amp=b<2||b>=80?0:b<10?.003:.35;l[i]=amp*std::sin(t*.13);r[i]=amp*.7*std::cos(t*.17);}
+   ok(processor->process(data),"process");
+   for(int32 i=0;i<data.numSamples;++i)for(int32 ch=0;ch<channels;++ch){
+    double expected=(in.silenceFlags&(uint64(1)<<ch))?0.:(ch?r[i]:l[i]);for(auto& stage:reference[ch])expected=stage.process(expected);
+    const double actual=ch?orr[i]:ol[i];
+    if(!std::isfinite(actual)||std::bit_cast<uint64_t>(actual)!=std::bit_cast<uint64_t>(expected)){std::cerr<<"GOLDEN_AUDIO_MISMATCH rate="<<sr<<" frame="<<offset+i<<" channel="<<ch<<" actual="<<actual<<" expected="<<expected<<"\n";return 42;}
+   }
+   offset+=data.numSamples;
+  }
+  std::cout<<"PASS VST3 golden rate="<<sr<<" channels="<<channels<<"\n";
+  ok(processor->setProcessing(false),"stop");ok(component->setActive(false),"deactivate");
+ }
+ }
+ ok(controller->terminate(),"controller terminate");ok(component->terminate(),"component terminate");
+ std::cout<<"PASS bit-identical exported VST3 (including 352.8/384 kHz, mono/stereo, uneven blocks)\n";return 0;
+ }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
+}

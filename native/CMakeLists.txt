@@ -126,6 +126,19 @@ if(CHIPDIP_CLAP_HOST_TESTS)
   add_dependencies(chipdip-time-verify chipdip-generated-time)
   add_test(NAME native_generated_time_clap COMMAND chipdip-time-verify)
   set_tests_properties(native_generated_time_clap PROPERTIES TIMEOUT 20)
+
+  # Actual generated CLAP golden and isolated deliberate-defect fixtures.
+  add_executable(chipdip-clap-golden-host tests/clap_golden.cpp)
+  target_include_directories(chipdip-clap-golden-host PRIVATE "${chipdip_clap_SOURCE_DIR}/include")
+  if(CMAKE_DL_LIBS)
+    target_link_libraries(chipdip-clap-golden-host PRIVATE ${CMAKE_DL_LIBS})
+  endif()
+  set(golden_dir "${CMAKE_CURRENT_BINARY_DIR}/bc09-clap-golden")
+  execute_process(COMMAND "${CHIPDIP_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tests/bc09-generate-clap-golden.cjs" "${golden_dir}" RESULT_VARIABLE golden_result)
+  if(NOT golden_result EQUAL 0)
+    message(FATAL_ERROR "CLAP golden generator failed")
+  endif()
+  include("${golden_dir}/cases.cmake")
 endif()
 
 # Test the same native layout contract emitted by both real format generators,
@@ -154,3 +167,20 @@ if(WIN32)
 endif()
 
 add_executable(chipdip-sdk-lock src/sdk_lock.cpp)
+
+# BC09-00 frozen BC08 compatibility oracle, test-only; never packaged.
+find_program(CHIPDIP_GOLDEN_NODE NAMES node node.exe REQUIRED)
+add_executable(chipdip-bc08-render-golden ../tests/fixtures/bc09/legacy/render.cpp)
+add_executable(chipdip-bc09-block-render tests/block_render.cpp)
+add_test(NAME bc09_legacy_render_golden COMMAND "${CHIPDIP_GOLDEN_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tests/bc09-render-golden.cjs" "$<TARGET_FILE:chipdip-bc08-render-golden>" "$<TARGET_FILE:chipdip-render>" "$<TARGET_FILE:chipdip-bc09-block-render>")
+set_tests_properties(bc09_legacy_render_golden PROPERTIES TIMEOUT 240)
+
+add_executable(chipdip-block-chain-test tests/block_chain.cpp)
+add_test(NAME bc09_block_chain COMMAND chipdip-block-chain-test)
+
+add_executable(chipdip-block-alloc-test tests/block_alloc.cpp)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+ target_compile_definitions(chipdip-block-alloc-test PRIVATE CHIPDIP_WRAP_C_ALLOC=1)
+ target_link_options(chipdip-block-alloc-test PRIVATE -Wl,--wrap=malloc -Wl,--wrap=calloc -Wl,--wrap=realloc -Wl,--wrap=aligned_alloc -Wl,--wrap=posix_memalign)
+endif()
+add_test(NAME bc09_block_alloc COMMAND chipdip-block-alloc-test)

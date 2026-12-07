@@ -13,16 +13,23 @@ struct Stage{
  enum class Kind{gain,lowpass,saturation,highpass,compressor,limiter,gate,delay,tremolo,chorus,ambience};
  Kind kind; double value,state=0,coefficient=0,envelope=0,phase=0,rate=0,attack=0,release=0;
  std::vector<double> buffer; size_t cursor=0,delaySamples=0;
+ // Explicit resource limit, not a sample-rate ceiling. Check before integer conversion/allocation.
+ static constexpr size_t maxHistorySamples=8u*1024u*1024u;
+ static size_t historySamples(const std::string& name,double sr){
+  if(!std::isfinite(sr)||sr<=0)throw std::invalid_argument("invalid sample rate");
+  double n=0;if(name=="delay")n=std::ceil(sr*.1)+1;else if(name=="chorus")n=std::ceil(sr*.025)+2;else if(name=="ambience")n=std::max(1.,std::round(sr*.037));
+  if(!std::isfinite(n)||n>maxHistorySamples)throw std::invalid_argument("DSP history resource limit");return static_cast<size_t>(n);
+ }
  Stage(const std::string& name,double v,double sr):value(v),rate(sr){
-  if(!std::isfinite(v)||!std::isfinite(sr)||sr<8000||sr>192000)throw std::invalid_argument("invalid stage");
+  if(!std::isfinite(v)||!std::isfinite(sr)||sr<=0||(name!="gain"&&sr<8000))throw std::invalid_argument("invalid stage");
   if(name=="gain"&&v>=-36&&v<=12){kind=Kind::gain;coefficient=linear(v);}
   else if((name=="lowpass"||name=="highpass")&&v>=40&&v<=18000&&v<sr/2){kind=name=="lowpass"?Kind::lowpass:Kind::highpass;coefficient=1-std::exp(-2*std::numbers::pi*v/sr);}
   else if(name=="saturation"&&v>=1&&v<=8){kind=Kind::saturation;coefficient=1/std::tanh(v);}
   else if((name=="compressor"||name=="gate")&&v>=-60&&v<=0){kind=name=="compressor"?Kind::compressor:Kind::gate;coefficient=linear(v);attack=std::exp(-1/(.005*sr));release=std::exp(-1/(.05*sr));}
   else if(name=="limiter"&&v>=-24&&v<=0){kind=Kind::limiter;coefficient=linear(v);}
-  else if(name=="delay"&&v>=1&&v<=100){kind=Kind::delay;delaySamples=std::max<size_t>(1,std::lround(sr*v/1000));buffer.assign(static_cast<size_t>(std::ceil(sr*.1))+1,0);}
-  else if((name=="tremolo"||name=="chorus")&&v>=.1&&v<=10){kind=name=="tremolo"?Kind::tremolo:Kind::chorus;coefficient=2*std::numbers::pi*v/sr;if(kind==Kind::chorus)buffer.assign(static_cast<size_t>(std::ceil(sr*.025))+2,0);}
-  else if(name=="ambience"&&v>=0&&v<=.75){kind=Kind::ambience;buffer.assign(std::max<size_t>(1,std::lround(sr*.037)),0);}
+  else if(name=="delay"&&v>=1&&v<=100){kind=Kind::delay;buffer.assign(historySamples(name,sr),0);delaySamples=std::max<size_t>(1,std::lround(sr*v/1000));}
+  else if((name=="tremolo"||name=="chorus")&&v>=.1&&v<=10){kind=name=="tremolo"?Kind::tremolo:Kind::chorus;coefficient=2*std::numbers::pi*v/sr;if(kind==Kind::chorus)buffer.assign(historySamples(name,sr),0);}
+  else if(name=="ambience"&&v>=0&&v<=.75){kind=Kind::ambience;buffer.assign(historySamples(name,sr),0);}
   else throw std::invalid_argument("unsupported stage or range");
  }
  // Update bounded parameters without allocation or resetting history.

@@ -2,7 +2,10 @@
 const {app,BrowserWindow,ipcMain,dialog,shell}=require('electron');
 const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
 const {execFile}=require('node:child_process'),{promisify}=require('node:util'),{randomUUID}=require('node:crypto');
-const {validate}=require('../../packages/project-engine/project.cjs');const exec=promisify(execFile);
+const {validate:validateV1}=require('../../packages/project-engine/project.cjs');
+const {normalize}=require('../../packages/project-engine/module-registry.cjs');
+const validate=p=>p?.version===2?normalize(p):validateV1(p);
+const dspArgs=p=>p.version===2?['--v2',...p.modules.flatMap(m=>[m.kind,String(m.parameters.value),String(m.parameters.mix)])]:p.modules.flatMap(m=>[m.kind,String(m.value)]);const exec=promisify(execFile);
 const {inspectPlugin}=require('../../packages/plugin-intelligence/inspect.cjs');
 const {registry}=require('../../packages/plugin-intelligence/registry.cjs');
 const {presetStore}=require('../../packages/preset-engine/presets.cjs');
@@ -70,7 +73,7 @@ function setup(){
    }finally{await source.close();}
    dir=await fs.mkdtemp(path.join(os.tmpdir(),'chipdip-wav-'));const input=path.join(dir,'input.wav'),output=path.join(dir,'output.wav');
    await fs.writeFile(input,dry,{mode:0o600,flag:'wx'});
-   let result;try{result=await exec(nativeBin('chipdip-wav-process'),[input,output,...p.modules.flatMap(m=>[m.kind,String(m.value)])],{timeout:30000,maxBuffer:65536,windowsHide:true});}catch{throw Error('WAV processing failed. Use PCM16 mono/stereo, 44.1/48/96 kHz, up to 30 seconds.');}
+   let result;try{result=await exec(nativeBin('chipdip-wav-process'),[input,output,...dspArgs(p)],{timeout:30000,maxBuffer:65536,windowsHide:true});}catch{throw Error('WAV processing failed. Use PCM16 mono/stereo, 44.1/48/96 kHz, up to 30 seconds.');}
    const metrics=JSON.parse(result.stdout);
    const size=await fs.stat(output);if(size.size<44||size.size>12*1024*1024)throw Error('Invalid processed WAV');
    return {metrics,dry:Uint8Array.from(dry),wet:Uint8Array.from(await fs.readFile(output))};
@@ -112,7 +115,7 @@ function setup(){
   p=validate(p);if(busy)throw Error('Render already running');busy=true;latest=null;let dir;
   try{dir=await fs.mkdtemp(path.join(os.tmpdir(),'chipdip-'));const wav=path.join(dir,'tone.wav');
    const bin=nativeBin('chipdip-render');
-   const {stdout}=await exec(bin,[wav,String(p.toneHz),String(p.inputDb),...p.modules.flatMap(m=>[m.kind,String(m.value)])],{timeout:10000,maxBuffer:65536,windowsHide:true});
+   const {stdout}=await exec(bin,[wav,String(p.toneHz),String(p.inputDb),...dspArgs(p)],{timeout:10000,maxBuffer:65536,windowsHide:true});
    const metrics=JSON.parse(stdout);const data=await fs.readFile(wav);if(data.length!==384044)throw Error('Unexpected WAV size');
    latest={id:randomUUID(),date:new Date().toISOString(),source:'builtin-tone-measurement',project:p,metrics};
    return {metrics,bytes:Uint8Array.from(data)};

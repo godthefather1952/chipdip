@@ -1,4 +1,6 @@
 #include "dsp.hpp"
+#include "block_chain.hpp"
+#include <memory>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -33,22 +35,26 @@ static Wave parse(const Bytes& b){
 }
 int main(int argc,char** argv){
  try{
-  if(argc<3||(argc-3)%2||argc>35)throw std::runtime_error("usage: input.wav output.wav [kind value]...");
+  const bool v2mode=argc>3&&std::string_view(argv[3])=="--v2";const int first=v2mode?4:3,stride=v2mode?3:2;
+  if(argc<first||(argc-first)%stride||(argc-first)/stride>16)throw std::runtime_error("usage: input.wav output.wav [kind value]...");
   const auto input=std::filesystem::u8path(argv[1]),output=std::filesystem::u8path(argv[2]);
   const auto size=std::filesystem::file_size(input);if(size>12u*1024*1024)throw std::runtime_error("WAV too large");
   std::ifstream in(input,std::ios::binary);if(!in)throw std::runtime_error("cannot read WAV");
   Bytes bytes(static_cast<size_t>(size));in.read(reinterpret_cast<char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));if(!in||in.peek()!=std::char_traits<char>::eof())throw std::runtime_error("changed input");
   auto w=parse(bytes);
   std::vector<std::vector<Stage>> channels(w.channels);
-  for(auto& chain:channels)for(int i=3;i<argc;i+=2){size_t end=0;std::string s=argv[i+1];const double v=std::stod(s,&end);if(end!=s.size())throw std::runtime_error("invalid number");chain.emplace_back(argv[i],v,w.rate);}
+  auto parseNumber=[](const char* arg){size_t end=0;std::string s=arg;const double v=std::stod(s,&end);if(end!=s.size()||!std::isfinite(v))throw std::runtime_error("invalid number");return v;};
+  std::vector<chipdip::v2::ModuleConfig> cfg;for(int i=first;i<argc;i+=stride){if(v2mode)cfg.push_back({argv[i],parseNumber(argv[i+1]),parseNumber(argv[i+2])});else for(auto& chain:channels)chain.emplace_back(argv[i],parseNumber(argv[i+1]),w.rate);}
+  std::unique_ptr<chipdip::v2::BlockChain> block;if(v2mode)block=std::make_unique<chipdip::v2::BlockChain>(cfg,w.channels,w.rate);
   std::ofstream o(output,std::ios::binary);if(!o)throw std::runtime_error("cannot write WAV");
   o.write("RIFF",4);put32(o,36+static_cast<uint32_t>(w.length));o.write("WAVEfmt ",8);put32(o,16);put16(o,1);put16(o,w.channels);put32(o,w.rate);put32(o,w.rate*w.channels*2);put16(o,w.channels*2);put16(o,16);o.write("data",4);put32(o,static_cast<uint32_t>(w.length));
   Metrics dry,wet;size_t clips=0,samples=w.length/2;
-  for(size_t i=0;i<samples;++i){
-   const unsigned raw=u16(bytes,w.offset+i*2);double x=(raw>=32768?static_cast<int>(raw)-65536:static_cast<int>(raw))/32768.0;dry.push(x);
-   for(auto& stage:channels[i%w.channels])x=stage.process(x);
-   if(!std::isfinite(x))throw std::runtime_error("nonfinite DSP");wet.push(x);if(x>32767.0/32768||x<-1)++clips;
-   const long quant=std::lround(std::clamp(x,-1.0,32767.0/32768)*32768);put16(o,static_cast<uint16_t>(static_cast<int16_t>(quant)));
+  constexpr size_t chunk=256;std::array<double,chunk> l{},r{};std::array<double*,2> audio{l.data(),r.data()};
+  for(size_t at=0;at<samples/w.channels;at+=chunk){const auto n=std::min(chunk,samples/w.channels-at);
+   for(size_t i=0;i<n;++i)for(size_t c=0;c<w.channels;++c){const unsigned raw=u16(bytes,w.offset+((at+i)*w.channels+c)*2);double x=(raw>=32768?static_cast<int>(raw)-65536:static_cast<int>(raw))/32768.0;dry.push(x);audio[c][i]=x;}
+   if(block){if(!block->process(std::span(audio.data(),w.channels),n))throw std::runtime_error("block WAV failed");}
+   else for(size_t i=0;i<n;++i)for(size_t c=0;c<w.channels;++c)for(auto& stage:channels[c])audio[c][i]=stage.process(audio[c][i]);
+   for(size_t i=0;i<n;++i)for(size_t c=0;c<w.channels;++c){const double x=audio[c][i];if(!std::isfinite(x))throw std::runtime_error("nonfinite DSP");wet.push(x);if(x>32767.0/32768||x<-1)++clips;const long quant=std::lround(std::clamp(x,-1.0,32767.0/32768)*32768);put16(o,static_cast<uint16_t>(static_cast<int16_t>(quant)));}
   }
   o.close();if(!o)throw std::runtime_error("write failed");
   std::cout<<std::setprecision(9)<<"{\"sampleRate\":"<<w.rate<<",\"channels\":"<<w.channels<<",\"frames\":"<<samples/w.channels<<",\"inputRmsDb\":"<<dry.rmsDb()<<",\"outputRmsDb\":"<<wet.rmsDb()<<",\"outputPeakDb\":"<<wet.peakDb()<<",\"clippedSamples\":"<<clips<<"}\n";

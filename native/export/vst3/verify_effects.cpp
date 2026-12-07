@@ -33,9 +33,14 @@ void point(ParameterChanges& changes,ParamID id,int32 offset,double value){
 struct Reference{
  std::vector<double> delayHistory,chorusHistory,roomHistory;
  double tremPhase=0,chorusPhase=0;
+ double oldMs=10,newMs=10;size_t fadeAt=0,fadeLength=0;
  double process(double x,double sr,double ms,double trem,double chorus,double feedback){
-  const auto lag=static_cast<size_t>(std::lround(sr*ms/1000));
-  const auto n=delayHistory.size();const double echo=n>=lag?delayHistory[n-lag]:0;
+  const auto n=delayHistory.size();
+  auto tap=[&](double time){const auto lag=static_cast<size_t>(std::lround(sr*time/1000));return n>=lag?delayHistory[n-lag]:0.;};
+  if(!fadeLength&&ms!=oldMs){newMs=ms;fadeAt=0;fadeLength=static_cast<size_t>(std::lround(sr*.005));}
+  double echo=tap(oldMs);
+  if(fadeLength){const double weight=double(++fadeAt)/fadeLength;echo=(1-weight)*echo+weight*tap(newMs);if(fadeAt==fadeLength){oldMs=newMs;fadeLength=0;}}
+
   delayHistory.push_back(x+.25*echo);x=.75*x+.25*echo;
   x*=.75+.25*std::sin(tremPhase);tremPhase=std::fmod(tremPhase+2*std::numbers::pi*trem/sr,2*std::numbers::pi);
   const double read=static_cast<double>(n)-sr*(.015+.005*std::sin(chorusPhase));
