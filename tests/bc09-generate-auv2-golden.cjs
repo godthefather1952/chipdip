@@ -7,15 +7,17 @@ const g=require('./fixtures/bc09/legacy-project.json');
  const root=path.resolve(process.argv[2]);await fs.mkdir(root);
  const {layout,...base}=g.v1,projects=[...base.modules.map(m=>({...base,modules:[m]})),base];
  const cases=[...projects.map((p,i)=>({p,id:'case'+i,subtype:'G'+String(i).padStart(3,'0')})),{p:projects[0],id:'defectsubtle',subtype:'G012',factor:Math.pow(10,.2/20)}];
+ const {normalize}=require('../packages/project-engine/module-registry.cjs'),mix=require('./fixtures/bc09/mix-ids.json')[0];
+ const p2=normalize(projects[0]);p2.modules[0].parameters.mix=.25;cases.push({p:p2,id:'statev2',subtype:'G000'});
  for(const x of cases){
-  const source=path.join(root,x.id);await exportAuv2(x.p,'com.chipdip.au.golden.'+x.id,'ChDp',x.subtype,source);
+  const source=path.join(root,x.id);await exportAuv2(x.p,'com.chipdip.au.golden.'+(x.id==='statev2'?'case0':x.id),'ChDp',x.subtype,source);
   if(x.factor!==undefined){const f=path.join(source,'dsp.hpp'),c=await fs.readFile(f,'utf8'),needle='case Kind::gain:return x*coefficient;';assert(c.includes(needle));await fs.writeFile(f,c.replace(needle,'case Kind::gain:return x*coefficient*'+x.factor+';'));}
  }
  const first=path.join(root,'case0');
  await fs.copyFile(path.join(__dirname,'../native/tests/auv2_golden.cpp'),path.join(first,'auv2_golden.cpp'));
  await fs.copyFile(path.join(__dirname,'fixtures/bc09/legacy/dsp.hpp'),path.join(first,'legacy_dsp.hpp'));
  let cm='add_executable(chipdip-au-golden-host auv2_golden.cpp)\ntarget_link_libraries(chipdip-au-golden-host PRIVATE "-framework CoreFoundation" "-framework AudioToolbox")\nadd_custom_target(chipdip-au-golden-all)\nadd_dependencies(chipdip-au-golden-all chipdip-au-golden-host)\n';
- let manifest=[];
+ let manifest=[],stateBundle;
  for(const {p,id,subtype,factor} of cases){
   const vt=id==='case0'?'chipdip-generated-vst3':'chipdip-au-vst-'+id,au=id==='case0'?'chipdip-generated-auv2':'chipdip-au-'+id;
   if(id!=='case0'){
@@ -30,10 +32,11 @@ const g=require('./fixtures/bc09/legacy-project.json');
    cm+='add_custom_command(TARGET '+au+' POST_BUILD COMMAND "\${CMAKE_COMMAND}" -E make_directory "$<TARGET_BUNDLE_DIR:'+au+'>/Contents/Resources" COMMAND "\${CMAKE_COMMAND}" -E copy_directory "\${golden_vst}" "$<TARGET_BUNDLE_DIR:'+au+'>/Contents/Resources/plugin.vst3" COMMAND "\${CMAKE_COMMAND}" -E copy_if_different "\${CHIPDIP_AUDIOUNIT_SDK}/LICENSE.txt" "$<TARGET_BUNDLE_DIR:'+au+'>/Contents/Resources/AudioUnitSDK-LICENSE.txt")\n';
   }
   cm+='add_dependencies(chipdip-au-golden-all '+au+')\n';
+  if(id==='statev2'){stateBundle='$<TARGET_BUNDLE_DIR:'+au+'>';continue;}
   manifest.push({id,subtype,defect:factor!==undefined,bundle:'$<TARGET_BUNDLE_DIR:'+au+'>',args:p.modules.flatMap(m=>[m.kind,m.value,kinds[m.kind].min,kinds[m.kind].max].map(String))});
  }
  // file(GENERATE) expands exact target paths for the selected build configuration.
- const data=JSON.stringify({host:'$<TARGET_FILE:chipdip-au-golden-host>',cases:manifest});
+ const data=JSON.stringify({host:'$<TARGET_FILE:chipdip-au-golden-host>',cases:manifest,state:{bundle:stateBundle,valueId:g.ids[0].auv2,mixId:mix.auv2}});
  cm+='file(GENERATE OUTPUT "\${CMAKE_CURRENT_BINARY_DIR}/golden-$<CONFIG>.json" CONTENT [==['+data+']==])\n';
  await fs.appendFile(path.join(first,'CMakeLists.txt'),'\n'+cm.replaceAll('\\\${','\${'));
 })().catch(e=>{console.error(e);process.exitCode=1;});
