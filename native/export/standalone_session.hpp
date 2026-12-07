@@ -84,6 +84,8 @@ public:
    try{saveState(temp,desired);fs::rename(temp,file);}catch(...){std::error_code ec;fs::remove(temp,ec);return false;}return true;
   }catch(...){return false;}
  }
+ size_t latencyFrames()const noexcept{return state?state->dsp.latencyFrames():0;}
+ double latencySeconds()const noexcept{return double(latencyFrames())/48000.;}
  bool running()const noexcept{return active;}
  bool tick(const float* in,float* out,unsigned n) noexcept{
   if(!active||!synthetic||!out)return false;

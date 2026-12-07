@@ -35,7 +35,7 @@ static Wave parse(const Bytes& b){
 }
 int main(int argc,char** argv){
  try{
-  const bool extended=argc>3&&std::string_view(argv[3])=="--v2-eq";const bool v2mode=extended||(argc>3&&std::string_view(argv[3])=="--v2");const int first=v2mode?4:3,stride=extended?5:v2mode?3:2;
+  const bool advanced=argc>3&&std::string_view(argv[3])=="--v2-advanced";const bool dyn=advanced||(argc>3&&std::string_view(argv[3])=="--v2-dynamics");const bool extended=dyn||(argc>3&&std::string_view(argv[3] )=="--v2-eq");const bool v2mode=extended||(argc>3&&std::string_view(argv[3])=="--v2");const int first=v2mode?4:3,stride=advanced?11:dyn?10:extended?5:v2mode?3:2;
   if(argc<first||(argc-first)%stride||(argc-first)/stride>16)throw std::runtime_error("usage: input.wav output.wav [kind value]...");
   const auto input=std::filesystem::u8path(argv[1]),output=std::filesystem::u8path(argv[2]);
   const auto size=std::filesystem::file_size(input);if(size>12u*1024*1024)throw std::runtime_error("WAV too large");
@@ -44,7 +44,7 @@ int main(int argc,char** argv){
   auto w=parse(bytes);
   std::vector<std::vector<Stage>> channels(w.channels);
   auto parseNumber=[](const char* arg){size_t end=0;std::string s=arg;const double v=std::stod(s,&end);if(end!=s.size()||!std::isfinite(v))throw std::runtime_error("invalid number");return v;};
-  std::vector<chipdip::v2::ModuleConfig> cfg;for(int i=first;i<argc;i+=stride){if(v2mode)cfg.push_back({argv[i],parseNumber(argv[i+1]),parseNumber(argv[i+2]),extended?parseNumber(argv[i+3]):chipdip::v2::eqGain.initial,extended?parseNumber(argv[i+4]):chipdip::v2::eqQ.initial});else for(auto& chain:channels)chain.emplace_back(argv[i],parseNumber(argv[i+1]),w.rate);}
+  std::vector<chipdip::v2::ModuleConfig> cfg;for(int i=first;i<argc;i+=stride){if(v2mode)cfg.push_back({argv[i],parseNumber(argv[i+1]),parseNumber(argv[i+2]),extended?parseNumber(argv[i+3]):chipdip::v2::eqGain.initial,extended?parseNumber(argv[i+4]):chipdip::v2::eqQ.initial,dyn?parseNumber(argv[i+5]):4,dyn?parseNumber(argv[i+6]):10,dyn?parseNumber(argv[i+7]):100,dyn?parseNumber(argv[i+8]):0,dyn?parseNumber(argv[i+9]):80,advanced?parseNumber(argv[i+10]):6000});else for(auto& chain:channels)chain.emplace_back(argv[i],parseNumber(argv[i+1]),w.rate);}
   std::unique_ptr<chipdip::v2::BlockChain> block;if(v2mode)block=std::make_unique<chipdip::v2::BlockChain>(cfg,w.channels,w.rate);
   std::ofstream o(output,std::ios::binary);if(!o)throw std::runtime_error("cannot write WAV");
   o.write("RIFF",4);put32(o,36+static_cast<uint32_t>(w.length));o.write("WAVEfmt ",8);put32(o,16);put16(o,1);put16(o,w.channels);put32(o,w.rate);put32(o,w.rate*w.channels*2);put16(o,w.channels*2);put16(o,16);o.write("data",4);put32(o,static_cast<uint32_t>(w.length));

@@ -470,5 +470,357 @@
         "smoothingMs": 5
       }
     }
+  },
+  "studio_compressor": {
+    "parameters": {
+      "value": {
+        "min": -60,
+        "max": 0,
+        "default": -18,
+        "label": "Studio compressor threshold (dB)",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "ratio": {
+        "min": 1,
+        "max": 20,
+        "default": 4,
+        "label": "Ratio",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "attack": {
+        "min": 0.1,
+        "max": 100,
+        "default": 10,
+        "label": "Attack (ms)",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "release": {
+        "min": 5,
+        "max": 1000,
+        "default": 100,
+        "label": "Release (ms)",
+        "step": 1,
+        "smoothingMs": 5
+      },
+      "makeup": {
+        "min": -12,
+        "max": 24,
+        "default": 0,
+        "label": "Makeup (dB)",
+        "step": 0.1,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "lookahead_limiter": {
+    "parameters": {
+      "value": {
+        "min": -24,
+        "max": 0,
+        "default": -1,
+        "label": "Lookahead limiter ceiling (dB)",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "release": {
+        "min": 5,
+        "max": 1000,
+        "default": 100,
+        "label": "Release (ms)",
+        "step": 1,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "studio_gate": {
+    "parameters": {
+      "value": {
+        "min": -80,
+        "max": 0,
+        "default": -45,
+        "label": "Studio gate threshold (dB)",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "attack": {
+        "min": 0.1,
+        "max": 100,
+        "default": 2,
+        "label": "Attack (ms)",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "release": {
+        "min": 5,
+        "max": 1000,
+        "default": 100,
+        "label": "Release (ms)",
+        "step": 1,
+        "smoothingMs": 5
+      },
+      "range": {
+        "min": 0,
+        "max": 80,
+        "default": 80,
+        "label": "Range (dB)",
+        "step": 0.1,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "downward_expander": {
+    "parameters": {
+      "value": {
+        "min": -80,
+        "max": 0,
+        "default": -35,
+        "label": "Downward expander threshold (dB)",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "ratio": {
+        "min": 1,
+        "max": 8,
+        "default": 2,
+        "label": "Ratio",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "attack": {
+        "min": 0.1,
+        "max": 100,
+        "default": 10,
+        "label": "Attack (ms)",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "release": {
+        "min": 5,
+        "max": 1000,
+        "default": 100,
+        "label": "Release (ms)",
+        "step": 1,
+        "smoothingMs": 5
+      },
+      "range": {
+        "min": 0,
+        "max": 80,
+        "default": 60,
+        "label": "Range (dB)",
+        "step": 0.1,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "resonant_lowpass": {
+    "parameters": {
+      "value": {
+        "min": 40,
+        "max": 18000,
+        "default": 1500,
+        "label": "Resonant low-pass (Hz)",
+        "step": 1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "q": {
+        "min": 0.25,
+        "max": 8,
+        "default": 0.7071067811865476,
+        "label": "Q",
+        "step": 0.001,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "resonant_highpass": {
+    "parameters": {
+      "value": {
+        "min": 40,
+        "max": 18000,
+        "default": 100,
+        "label": "Resonant high-pass (Hz)",
+        "step": 1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "q": {
+        "min": 0.25,
+        "max": 8,
+        "default": 0.7071067811865476,
+        "label": "Q",
+        "step": 0.001,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "tilt_eq": {
+    "parameters": {
+      "value": {
+        "min": 40,
+        "max": 18000,
+        "default": 1000,
+        "label": "Tilt pivot (Hz)",
+        "step": 1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "gain": {
+        "min": -18,
+        "max": 18,
+        "default": 0,
+        "label": "Tilt (dB)",
+        "step": 0.1,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "lowpass_24": {
+    "parameters": {
+      "value": {
+        "min": 40,
+        "max": 18000,
+        "default": 1500,
+        "label": "24 dB low-pass (Hz)",
+        "step": 1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "highpass_24": {
+    "parameters": {
+      "value": {
+        "min": 40,
+        "max": 18000,
+        "default": 100,
+        "label": "24 dB high-pass (Hz)",
+        "step": 1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "de_esser": {
+    "parameters": {
+      "value": {
+        "min": -60,
+        "max": 0,
+        "default": -30,
+        "label": "De-esser threshold (dB)",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "frequency": {
+        "min": 2000,
+        "max": 12000,
+        "default": 6000,
+        "label": "Detector (Hz)",
+        "step": 1,
+        "smoothingMs": 5
+      },
+      "attack": {
+        "min": 0.1,
+        "max": 100,
+        "default": 2,
+        "label": "Attack (ms)",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "release": {
+        "min": 5,
+        "max": 1000,
+        "default": 60,
+        "label": "Release (ms)",
+        "step": 1,
+        "smoothingMs": 5
+      },
+      "range": {
+        "min": 0,
+        "max": 80,
+        "default": 12,
+        "label": "Range (dB)",
+        "step": 0.1,
+        "smoothingMs": 5
+      }
+    }
   }
 }

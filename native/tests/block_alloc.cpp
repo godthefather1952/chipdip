@@ -57,8 +57,8 @@ int main(){
  std::vector<ModuleConfig> cfg;for(size_t i=start;i<std::min(registry.size(),start+BlockChain::maxModules);++i){auto& s=registry[i];cfg.push_back({std::string(s.kind),s.value.initial,1});}
  for(double sr:{44100.,48000.,96000.,192000.})for(size_t n:{1u,2u}){
   BlockChain chain(cfg,n,sr);std::array<double,1024> l{},r{};std::array<double*,2> channels{l.data(),r.data()};
-  std::array<Event,4*BlockChain::maxModules> events{};size_t j=0;
-  for(size_t i=0;i<cfg.size();++i){events[j++]={0,i,Parameter::value,registry[start+i].value.min};events[j++]={17,i,Parameter::mix,.5};if(chipdip::Stage::hasEqGain(cfg[i].kind))events[j++]={31,i,Parameter::gain,-12};if(chipdip::Stage::hasEqQ(cfg[i].kind))events[j++]={43,i,Parameter::q,3};}
+  std::array<Event,maxChainParameters> events{};size_t j=0;
+  for(size_t i=0;i<cfg.size();++i){events[j++]={0,i,Parameter::value,registry[start+i].value.min};events[j++]={17,i,Parameter::mix,.5};if(chipdip::Stage::hasEqGain(cfg[i].kind))events[j++]={31,i,Parameter::gain,-12};if(chipdip::Stage::hasEqQ(cfg[i].kind))events[j++]={43,i,Parameter::q,3};if(dynamicsKind(cfg[i].kind))events[j++]={51,i,Parameter::release,20};}
   std::sort(events.begin(),events.begin()+j,[](auto a,auto b){return a.offset<b.offset;});
   for(int i=0;i<20;++i){
    l.fill(.1);r.fill(-.1);hits=0;armed=true;
@@ -66,6 +66,15 @@ int main(){
    if(!ok||hits){std::cerr<<"RT allocation count "<<hits<<"\n";return 3;}
   }
  }
+ }
+ {
+  std::array<ModuleConfig,16> cfg;for(auto& c:cfg)c={"studio_compressor",-18,1};
+  BlockChain chain(cfg,2,48000);if(chain.latencyFrames()!=0)return 4;
+  std::array<double,128> l{},r{};std::array<double*,2> audio{l.data(),r.data()};std::array<Event,96> events{};size_t e=0;
+  for(size_t i=0;i<cfg.size();++i){events[e++]={0,i,Parameter::value,-20,true};events[e++]={0,i,Parameter::mix,.5,true};events[e++]={0,i,Parameter::ratio,2,true};events[e++]={0,i,Parameter::attack,5,true};events[e++]={0,i,Parameter::release,80,true};events[e++]={0,i,Parameter::makeup,1,true};}
+  l.fill(.02);r.fill(-.01);hits=0;armed=true;const bool ok=chain.process(audio,l.size(),events);armed=false;
+  if(!ok||hits||e!=maxChainParameters||!std::all_of(l.begin(),l.end(),[](double x){return std::isfinite(x);}))return 4;
+  std::cout<<"PASS 96 DSP parameters, all native timelines, zero process allocations\n";
  }
  std::cout<<"PASS zero allocations in process; C++ new hooks active"
 #ifdef CHIPDIP_WRAP_C_ALLOC
