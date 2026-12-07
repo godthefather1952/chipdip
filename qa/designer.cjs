@@ -180,6 +180,23 @@ async function run(){
    for(const format of formats){await el('build-format').selectOption(format);await el('build-folder').fill('qa-'+format);if(format==='auv2'){await el('build-manufacturer').fill('ChDp');await el('build-subtype').fill('Q001');}await el('build-start').click();await page.waitForFunction(()=>!document.getElementById('build-start').disabled,null,{timeout:1200000});assert.match(await el('build-status').innerText(),/Build complete:/,await el('build-log').textContent());const dir=path.join(work,'qa-'+format);const m=JSON.parse(await fs.readFile(path.join(dir,'manifest.json'),'utf8'));assert.equal(m.format,format);const artifact=await el('build-artifact').innerText();assert.equal(path.dirname(artifact),dir);const st=await fs.stat(artifact);if(format==='standalone'){assert.ok(st.isFile()&&st.size>0);}else{assert.ok(st.isDirectory());const files=await fs.readdir(path.join(artifact,'Contents'),{recursive:true,withFileTypes:true});const binaries=files.filter(e=>e.isFile()&&(format==='vst3'?e.name.endsWith('.vst3')||e.name.endsWith('.so')||e.name==='chipdip-generated-vst3':e.name==='chipdip-generated-auv2'));assert.ok(binaries.length>0,'native bundle binary missing');for(const e of binaries)assert.ok((await fs.stat(path.join(e.parentPath||e.path,e.name))).size>0);}await el('build-reveal').click();await page.waitForTimeout(300);assert.equal(await app.evaluate(()=>globalThis.__qaRevealed),artifact);}
    await el('build-format').selectOption('vst3');assert.match(await el('build-artifact').innerText(),/\.vst3$/);await el('build-reveal').click();await page.waitForTimeout(300);assert.match(await app.evaluate(()=>globalThis.__qaRevealed),/\.vst3$/);
   });
+  await check('V2 mix control binding, native preview, save and reopen',async()=>{
+   await el('schema-upgrade').click();
+   assert.equal(await page.locator('#chain input[data-parameter="mix"]').inputValue(),'1');
+   await el('layout-module').selectOption({label:'Gain (dB) · Wet mix'});await el('layout-add').click();
+   const wet=page.locator('#layout-canvas g[data-parameter="mix"]');assert.equal(await wet.count(),1);await wet.click();
+   await el('layout-value').press('Home');assert.equal(await page.locator('#chain input[data-parameter="mix"]').inputValue(),'0');
+   await page.locator('#chain input[data-parameter="mix"]').fill('0.25');assert.equal(Number(await el('layout-value').inputValue()),.25);
+   await el('render').click();await waitText('status','Native render and measurement complete.');
+   const m=/Input RMS (-?[\\d.]+) dBFS \\| Output RMS (-?[\\d.]+) dBFS/.exec(await el('metrics').innerText());assert(m);
+   assert(Math.abs(Number(m[2])-Number(m[1])-20*Math.log10(1+.25*(Math.pow(10,-6/20)-1)))<.03);
+   await el('save').click();await waitText('status','Project saved.');
+   const saved=JSON.parse(await fs.readFile(path.join(work,'layout.chipdip'),'utf8'));assert.equal(saved.version,2);assert.deepEqual(saved.modules[0].parameters,{value:-6,mix:.25});assert.equal(saved.layout.version,2);assert.equal(saved.layout.controls.filter(c=>c.key==='mix').length,1);
+   await close();await launch();await el('open').click();await waitText('status','Project opened.');
+   assert.equal(await wet.count(),1);await wet.click();assert.equal(Number(await el('layout-value').inputValue()),.25);
+   await el('export-identity').fill('com.chipdip.qa.layout');await el('export-format').selectOption('clap');await el('export-folder').fill('qa-v2-source');await el('export-source').click();await waitText('export-status','Source exported to');
+   const manifest=JSON.parse(await fs.readFile(path.join(work,'qa-v2-source','manifest.json'),'utf8'));assert.equal(manifest.schema,2);assert.equal(manifest.params.find(p=>p.key==='mix').defaultValue,.25);
+  });
   await check('Deleting module removes its binding',async()=>{
    await page.locator('#chain .stage').first().getByRole('button',{name:'×',exact:true}).click();
    assert.equal(await control().count(),0);assert.equal(await el('layout-undo').isDisabled(),true);

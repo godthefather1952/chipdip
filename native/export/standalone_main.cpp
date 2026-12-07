@@ -29,32 +29,7 @@
 static uint32_t readLE(std::istream& in,int n){uint32_t v=0;for(int i=0;i<n;++i){int c=in.get();if(c<0)throw std::runtime_error("truncated WAV");v|=uint32_t(c)<<(8*i);}return v;}
 static void writeLE(std::ostream& out,uint32_t v,int n){for(int i=0;i<n;++i)out.put(char((v>>(8*i))&255));}
 static void tag(std::istream& in,const char* expected){char b[4];if(!in.read(b,4)||std::memcmp(b,expected,4))throw std::runtime_error("unsupported WAV header");}
-// Native standalone portable state file, explicit CLI save/load. V1 saved
-// project JSON remains supported by re-export; no prior standalone disk preset ABI.
-static standalone::Values readState(const char* file){
- std::ifstream in(file,std::ios::binary);if(!in)throw std::runtime_error("cannot open state");
- const auto magic=readLE(in,4),count=readLE(in,4);const bool legacy=magic==0x31534443;
- constexpr size_t N=generated::params.size();
- if((!legacy&&(!generated::schemaV2||magic!=0x32534443))||count>1024)throw std::runtime_error("invalid state header");
- auto v=standalone::defaults();std::array<bool,N> seen{};std::array<uint32_t,1024> ids{};
- for(size_t i=0;i<N;++i)if(generated::params[i].mix)v[i]=1;
- for(size_t j=0;j<count;++j){
-  const auto id=readLE(in,4);uint64_t bits=readLE(in,4);bits|=uint64_t(readLE(in,4))<<32;
-  size_t i=0;while(i<N&&generated::params[i].id!=id)++i;
-  const auto x=std::bit_cast<double>(bits);if(id==0xffffffffu||!std::isfinite(x)||std::find(ids.begin(),ids.begin()+j,id)!=ids.begin()+j)throw std::runtime_error("invalid or duplicate state record");ids[j]=id;
-  if(i==N)continue;if((legacy&&generated::params[i].mix)||x<generated::params[i].min||x>generated::params[i].max)throw std::runtime_error("invalid state value");
-  seen[i]=true;v[i]=x;
- }
- for(size_t i=0;i<N;++i)if(!seen[i]&&(!legacy||!generated::params[i].mix))throw std::runtime_error("missing state parameter");
- if(in.peek()!=EOF)throw std::runtime_error("trailing state data");return v;
-}
-static void saveState(const char* file,const standalone::Values& values){
- namespace fs=std::filesystem;if(fs::exists(file)||fs::is_symlink(file))throw std::runtime_error("state already exists");
- std::ofstream out(file,std::ios::binary);if(!out)throw std::runtime_error("cannot create state");
- writeLE(out,generated::schemaV2?0x32534443:0x31534443,4);writeLE(out,static_cast<uint32_t>(values.size()),4);
- for(size_t i=0;i<values.size();++i){writeLE(out,generated::params[i].id,4);const auto bits=std::bit_cast<uint64_t>(values[i]);writeLE(out,uint32_t(bits),4);writeLE(out,uint32_t(bits>>32),4);}
- out.close();if(!out)throw std::runtime_error("state write failed");
-}
+using standalone::readState;using standalone::saveState;
 static int wav(const char* src,const char* dst,const standalone::Values& values=standalone::defaults()){
  namespace fs=std::filesystem;
  if(fs::exists(dst)||fs::is_symlink(dst))throw std::runtime_error("output already exists");

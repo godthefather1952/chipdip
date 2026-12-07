@@ -5,12 +5,43 @@
 #include <atomic>
 #include <vector>
 #include <string_view>
+#include <filesystem>
+#include <fstream>
+#include <bit>
 namespace standalone {
 struct Device {std::string_view id;unsigned channels;};
 inline constexpr std::array<Device,1> devices{{{"null-loopback",2}}};
 // Preserve v1 export ABI while routing the actual signal through the shared block engine.
 using Values=std::array<double,generated::params.size()>;
 inline Values defaults(){Values v{};for(size_t i=0;i<v.size();++i)v[i]=generated::params[i].initial;return v;}
+inline uint32_t stateReadLE(std::istream& in,int n){uint32_t v=0;for(int i=0;i<n;++i){int c=in.get();if(c<0)throw std::runtime_error("truncated state");v|=uint32_t(c)<<(8*i);}return v;}
+inline void stateWriteLE(std::ostream& out,uint32_t v,int n){for(int i=0;i<n;++i)out.put(char((v>>(8*i))&255));}
+// Native standalone portable state file, explicit CLI save/load. V1 saved
+// project JSON remains supported by re-export; no prior standalone disk preset ABI.
+inline Values readState(const std::filesystem::path& file){
+ std::ifstream in(file,std::ios::binary);if(!in)throw std::runtime_error("cannot open state");
+ const auto magic=stateReadLE(in,4),count=stateReadLE(in,4);const bool legacy=magic==0x31534443;
+ constexpr size_t N=generated::params.size();
+ if((!legacy&&(!generated::schemaV2||magic!=0x32534443))||count>1024)throw std::runtime_error("invalid state header");
+ auto v=standalone::defaults();std::array<bool,N> seen{};std::array<uint32_t,1024> ids{};
+ for(size_t i=0;i<N;++i)if(generated::params[i].mix)v[i]=1;
+ for(size_t j=0;j<count;++j){
+  const auto id=stateReadLE(in,4);uint64_t bits=stateReadLE(in,4);bits|=uint64_t(stateReadLE(in,4))<<32;
+  size_t i=0;while(i<N&&generated::params[i].id!=id)++i;
+  const auto x=std::bit_cast<double>(bits);if(id==0xffffffffu||!std::isfinite(x)||std::find(ids.begin(),ids.begin()+j,id)!=ids.begin()+j)throw std::runtime_error("invalid or duplicate state record");ids[j]=id;
+  if(i==N)continue;if((legacy&&generated::params[i].mix)||x<generated::params[i].min||x>generated::params[i].max)throw std::runtime_error("invalid state value");
+  seen[i]=true;v[i]=x;
+ }
+ for(size_t i=0;i<N;++i)if(!seen[i]&&(!legacy||!generated::params[i].mix))throw std::runtime_error("missing state parameter");
+ if(in.peek()!=EOF)throw std::runtime_error("trailing state data");return v;
+}
+inline void saveState(const std::filesystem::path& file,const Values& values){
+ namespace fs=std::filesystem;if(fs::exists(file)||fs::is_symlink(file))throw std::runtime_error("state already exists");
+ std::ofstream out(file,std::ios::binary);if(!out)throw std::runtime_error("cannot create state");
+ stateWriteLE(out,generated::schemaV2?0x32534443:0x31534443,4);stateWriteLE(out,static_cast<uint32_t>(values.size()),4);
+ for(size_t i=0;i<values.size();++i){stateWriteLE(out,generated::params[i].id,4);const auto bits=std::bit_cast<uint64_t>(values[i]);stateWriteLE(out,uint32_t(bits),4);stateWriteLE(out,uint32_t(bits>>32),4);}
+ out.close();if(!out)throw std::runtime_error("state write failed");
+}
 inline auto configFrom(const Values& values){
  std::array<chipdip::v2::ModuleConfig,generated::moduleCount> config{};
  for(size_t i=0;i<values.size();++i){const auto& p=generated::params[i];if(p.mix)config[p.module].mix=values[i];else{config[p.module].kind=p.kind;config[p.module].value=values[i];}}
@@ -27,7 +58,7 @@ class Callback {
 public:
  double read(unsigned i)const noexcept{return values[i].load(std::memory_order_relaxed);}
  void set(unsigned i,double v)noexcept{if(i<N&&std::isfinite(v)&&v>=generated::params[i].min&&v<=generated::params[i].max&&(generated::params[i].mix||(std::string_view(generated::params[i].kind)!="lowpass"&&std::string_view(generated::params[i].kind)!="highpass")||v<rate/2))values[i].store(v,std::memory_order_relaxed);}
- explicit Callback(double sr):chain(legacyConfig(),2,sr),rate(sr){for(size_t i=0;i<N;++i){submitted[i]=generated::params[i].initial;values[i].store(submitted[i]);}}
+ explicit Callback(double sr,const Values& initial=defaults()):chain(configFrom(initial),2,sr),rate(sr){for(size_t i=0;i<N;++i){submitted[i]=initial[i];values[i].store(submitted[i]);}}
  void process(const float* input,float* output,unsigned frames) noexcept {
   if(!output)return;
   std::array<double,block> l{},r{};std::array<double*,2> audio{l.data(),r.data()};

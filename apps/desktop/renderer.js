@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id),api=window.chipdip;
 const config={"gain":{"min":-36,"max":12,"value":0,"label":"Gain (dB)","step":0.1},"lowpass":{"min":40,"max":18000,"value":1500,"label":"Low-pass (Hz)","step":1},"saturation":{"min":1,"max":8,"value":2,"label":"Saturation (drive)","step":0.1},"highpass":{"min":40,"max":18000,"value":100,"label":"High-pass (Hz)","step":1},"compressor":{"min":-60,"max":0,"value":-18,"label":"Compressor threshold (dB)","step":0.1},"limiter":{"min":-24,"max":0,"value":-1,"label":"Peak clipper (dB)","step":0.1},"gate":{"min":-60,"max":0,"value":-45,"label":"Gate threshold (dB)","step":0.1},"delay":{"min":1,"max":100,"value":75,"label":"Delay (ms)","step":1},"tremolo":{"min":0.1,"max":10,"value":3,"label":"Tremolo (Hz)","step":0.1},"chorus":{"min":0.1,"max":10,"value":0.8,"label":"Chorus (Hz)","step":0.1},"ambience":{"min":0,"max":0.75,"value":0.5,"label":"Comb ambience (feedback)","step":0.01}};
 let schema=1;
-const binding=(id,key='value')=>key==='value'?id:JSON.stringify([id,key]);
+const binding=(id,key='value')=>schema===1?id:JSON.stringify([id,key]);
 const controlKey=c=>binding(c.moduleId,c.key||'value');
 const specFor=(m,key)=>key==='mix'?{min:0,max:1,step:.01,label:config[m.kind].label+' · Wet mix'}:config[m.kind];
 let modules=[{id:'gain-1',kind:'gain',value:0}],url=null,wavUrls=[];
