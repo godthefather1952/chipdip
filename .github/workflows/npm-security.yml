@@ -2,7 +2,7 @@ name: CHIPDIP npm security audit
 on:
   workflow_dispatch:
   push:
-    branches: ['track/npm-security', 'track/security-integration', develop]
+    branches: ['track/npm-security', 'track/security-integration', develop, '**-integration', '*-integration', '**-gate', '*-gate']
 permissions:
   contents: read
 concurrency:

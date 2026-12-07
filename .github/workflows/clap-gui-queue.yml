@@ -1,11 +1,7 @@
 name: CHIPDIP CLAP GUI gesture queue
 on:
   push:
-    branches: [develop, 'track/**']
-    paths:
-      - 'native/export/clap_edit_queue.hpp'
-      - 'native/tests/clap_edit_queue.cpp'
-      - '.github/workflows/clap-gui-queue.yml'
+    branches: [develop, 'track/**', '**-integration', '*-integration', '**-gate', '*-gate']
 permissions:
   contents: read
 concurrency:

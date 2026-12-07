@@ -1,19 +1,19 @@
 name: CHIPDIP standalone export
 on:
   push:
-    branches: ['track/standalone-export', 'track/standalone-device-io', 'track/standalone-gui', 'track/standalone-integration', 'track/standalone-window', 'track/standalone-window-integration', 'track/standalone-win32', 'track/standalone-win32-integration', 'track/standalone-cocoa', develop]
+    branches: ['track/standalone-export', 'track/standalone-device-io', 'track/standalone-gui', 'track/standalone-integration', 'track/standalone-window', 'track/standalone-window-integration', 'track/standalone-win32', 'track/standalone-win32-integration', 'track/standalone-cocoa', develop, '**-integration', '*-integration', '**-gate', '*-gate']
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main') && github.run_id || 'latest' }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main') && github.run_id || 'latest' }}-${{ github.event_name == 'workflow_dispatch' && 'manual' || 'automatic' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main' }}
 jobs:
   standalone:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON((github.event_name != 'push' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' || endsWith(github.ref, '-integration') || endsWith(github.ref, '-gate')) && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest","windows-latest"]') }}
+        os: ${{ fromJSON((github.event_name == 'workflow_dispatch') && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

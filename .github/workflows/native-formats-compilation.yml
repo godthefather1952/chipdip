@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main') && github.run_id || 'latest' }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main') && github.run_id || 'latest' }}-${{ github.event_name == 'workflow_dispatch' && 'manual' || 'automatic' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main' }}
 jobs:
   scope:
@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON((github.event_name != 'push' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' || endsWith(github.ref, '-integration') || endsWith(github.ref, '-gate')) && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest","windows-latest"]') }}
+        os: ${{ fromJSON((github.event_name == 'workflow_dispatch') && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -65,7 +65,7 @@ jobs:
       - name: All nine new standalone modules and exported audio defects
         run: node tests/bc09-standalone-batch1.cjs
   auv2:
-    if: ${{ needs.scope.outputs.run == 'true' && (github.event_name != 'push' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' || endsWith(github.ref, '-integration') || endsWith(github.ref, '-gate')) }}
+    if: ${{ needs.scope.outputs.run == 'true' && (github.event_name == 'workflow_dispatch') }}
     needs: scope
     strategy:
       fail-fast: false

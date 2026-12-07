@@ -1,7 +1,5 @@
 name: CHIPDIP AUv2 development export
 on:
-  push:
-    branches: [develop, main, '**-integration', '*-integration', '**-gate', '*-gate']
   workflow_dispatch:
 permissions:
   contents: read

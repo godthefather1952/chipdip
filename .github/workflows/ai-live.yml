@@ -1,16 +1,7 @@
 name: CHIPDIP AI live smoke
 on:
   push:
-    branches: [develop]
-    paths:
-      - 'packages/ai-engine/**'
-      - 'config/opencode-local.json'
-      - 'tests/opencode-local.test.cjs'
-      - 'packages/project-engine/**'
-      - 'native/src/**'
-      - 'scripts/ai-smoke.cjs'
-      - 'scripts/ci-opencode-local.sh'
-      - '.github/workflows/ai-live.yml'
+    branches: [develop, '**-integration', '*-integration', '**-gate', '*-gate']
   workflow_dispatch:
 permissions:
   contents: read
