@@ -42,9 +42,9 @@ $('add').onclick=()=>{const k=$('kind').value;const count=parameterCount([...mod
 $('save').onclick=()=>run(async()=>{if(await api.save(project()))status('Project saved.');});
 $('open').onclick=()=>run(async()=>{const p=await api.open();if(p){load(p);status('Project opened.');}});
 $('export-source').onclick=async()=>{
- const b=$('export-source');if(b.disabled)return;b.disabled=true;
+ const b=$('export-source');if(b.disabled)return;let snapshot;try{snapshot=project();}catch(e){$('export-status').textContent=e.message;return;}b.disabled=true;
  $('export-status').textContent='Choose a destination for generated source…';
- try{const r=await api.exportSource(project(),$('export-format').value,$('export-identity').value.trim(),$('export-folder').value);
+ try{const r=await api.exportSource(snapshot,$('export-format').value,$('export-identity').value.trim(),$('export-folder').value);
   $('export-status').textContent=r?'Source exported to '+r.destination+'. Build instructions are inside the folder.':'Export canceled.';
  }catch(e){$('export-status').textContent=e.message||'Source export failed.';}finally{$('build-format').disabled=false;b.disabled=false;}
 };
@@ -263,9 +263,9 @@ api.buildPlatform().then(p=>{$('build-format').querySelector('[value=auv2]').dis
 selectBuild();paintBuild('');
 api.onBuildStage(stage=>{if(buildStages.includes(stage)){paintBuild(stage);$('build-status').textContent='Building: '+stage; }});
 $('build-start').onclick=async()=>{
- const b=$('build-start');if(b.disabled)return;const format=$('build-format').value;builtArtifacts.delete(format);$('build-artifact').textContent='';$('build-format').disabled=true;b.disabled=true;$('build-cancel').disabled=false;$('build-reveal').disabled=true;$('export-source').disabled=true;$('build-errors').hidden=true;$('build-log').textContent='';paintBuild('');
+ const b=$('build-start');if(b.disabled)return;let snapshot;try{snapshot=project();}catch(e){$('build-status').textContent=e.message;return;}const format=$('build-format').value;builtArtifacts.delete(format);$('build-artifact').textContent='';$('build-format').disabled=true;b.disabled=true;$('build-cancel').disabled=false;$('build-reveal').disabled=true;$('export-source').disabled=true;$('build-errors').hidden=true;$('build-log').textContent='';paintBuild('');
  $('build-status').textContent='Choose build destination…';
- try{const result=await api.startBuild(project(),$('export-identity').value.trim(),$('build-folder').value,format,$('build-manufacturer').value,$('build-subtype').value);
+ try{const result=await api.startBuild(snapshot,$('export-identity').value.trim(),$('build-folder').value,format,$('build-manufacturer').value,$('build-subtype').value);
  if(result.ok){builtArtifacts.set(format,result.artifact);$('build-artifact').textContent=result.artifact;paintBuild('',true);$('build-status').textContent='Build complete: '+result.artifact;$('build-reveal').disabled=false;}
  else{$('build-status').textContent='Build '+(result.reason==='cancelled'?'cancelled':'failed: '+result.reason);$('build-log').textContent=(result.stage?'Stage: '+result.stage+'\n':'')+(result.log||JSON.stringify(result.issues||[],null,2));$('build-errors').hidden=result.reason==='cancelled';}
  }catch(e){$('build-status').textContent='Build failed';$('build-log').textContent=e.message;$('build-errors').hidden=false;}
