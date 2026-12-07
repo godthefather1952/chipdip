@@ -1,0 +1,31 @@
+'use strict';
+const {createHash}=require('node:crypto'),{validate}=require('./project.cjs'),{migrateV1}=require('./migration-v2.cjs');
+const raw=require('./module-registry.json');
+const registry=Object.freeze(Object.fromEntries(Object.entries(raw).map(([k,v])=>[k,Object.freeze({parameters:Object.freeze(Object.fromEntries(Object.entries(v.parameters).map(([n,s])=>[n,Object.freeze(s)])))})])));
+function exact(o,keys){return o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));}
+function normalize(input){
+ const p=input?.version===1?migrateV1(input):input;
+ if(!p||p.version!==2||!exact(p,['version','name','toneHz','inputDb','modules',...(Object.hasOwn(p,'layout')?['layout']:[])])||!Array.isArray(p.modules)||p.modules.length>16)throw Error('Invalid v2 project');
+ const modules=p.modules.map(m=>{
+  if(!exact(m,['id','kind','parameters'])||!Object.hasOwn(registry,m.kind)||!m.parameters||typeof m.parameters!=='object'||Array.isArray(m.parameters)||!Object.hasOwn(m.parameters,'value'))throw Error('Invalid module');
+  const specs=registry[m.kind].parameters;
+  for(const k of Object.keys(m.parameters))if(!Object.hasOwn(specs,k))throw Error('Unknown parameter');
+  const parameters={};
+  for(const [k,s] of Object.entries(specs)){const v=Object.hasOwn(m.parameters,k)?m.parameters[k]:s.default;if(typeof v!=='number'||!Number.isFinite(v)||v<s.min||v>s.max)throw Error('Invalid parameter');parameters[k]=v;}
+  return {id:m.id,kind:m.kind,parameters};
+ });
+ const legacy=validate({...p,version:1,modules:modules.map(m=>({id:m.id,kind:m.kind,value:m.parameters.value}))});
+ return {...legacy,version:2,modules};
+}
+function parameterIds(project,format){
+ if(!['clap','vst3','auv2','standalone'].includes(format))throw Error('Invalid format');
+ const masked=format==='vst3'||format==='auv2', used=new Set(masked?[0x7fffffff]:[0xffffffff]), result=[];
+ for(const m of normalize(project).modules)for(const key of Object.keys(registry[m.kind].parameters)){
+  // Preserve the original value ID exactly. Namespaced new IDs are collision-checked.
+  const digest=createHash('sha256').update(key==='value'?m.id:'chipdip:param:v2:'+JSON.stringify([m.id,key])).digest();
+  const raw=digest.readUInt32LE(0),id=masked?raw&0x7fffffff:raw;
+  if(used.has(id))throw Error('Parameter ID collision');used.add(id);result.push({moduleId:m.id,key,id});
+ }
+ return result;
+}
+module.exports={registry,normalize,parameterIds};
