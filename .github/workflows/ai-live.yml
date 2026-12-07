@@ -33,7 +33,7 @@ jobs:
       - name: Start Ollama and download fixed model
         run: |
           docker run -d --name chipdip-ollama --cpus 4 --memory 8g -e OLLAMA_NO_CLOUD=1 -p 127.0.0.1:11434:11434 ollama/ollama:0.13.5
-          for i in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:11434/api/version >/dev/null; then break; fi
             sleep 2
           done
@@ -63,7 +63,7 @@ jobs:
           set -euo pipefail
           docker network create --internal chipdip-ai-local
           docker run -d --name chipdip-ollama --cpus 3 --memory 8g -e OLLAMA_NO_CLOUD=1 ollama/ollama:0.13.5
-          for i in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             if docker exec chipdip-ollama ollama list >/dev/null 2>&1; then break; fi
             sleep 2
           done

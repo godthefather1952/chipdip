@@ -54,7 +54,7 @@ jobs:
       - name: Build independent gain and editor hosts against exported bundles
         run: |
           sdk=$(node -e 'require("./packages/build-engine/vst3-sdk.cjs").acquireSdk().then(console.log).catch(e=>{console.error(e);process.exitCode=1})')
-          sdk=$(printf '%s' "$sdk" | tr '\\' '/')
+          sdk=$(printf '%s' "$sdk" | tr '\134' '/')
           node packages/export-engine/vst3.cjs native/export/project.json com.chipdip.export.gainchain "$RUNNER_TEMP/host-project"
           cp native/export/vst3/verify_gain.cpp "$RUNNER_TEMP/host-project/"
           node packages/export-engine/vst3.cjs native/export/layout.json com.chipdip.export.layout "$RUNNER_TEMP/editor-project"
