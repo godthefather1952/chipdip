@@ -11,10 +11,11 @@ const g=require('./fixtures/bc09/legacy-project.json'),batch=require('./bc09-bat
  const p2=normalize(projects[0]);p2.modules[0].parameters.mix=.25;cases.push({p:p2,id:'statev2',subtype:'G000'});
  const eqProject={version:2,name:'EQ state',toneHz:440,inputDb:-18,modules:[{id:'eq-parametric_bell',kind:'parametric_bell',parameters:{value:1000,mix:.65,gain:-3,q:1.5}}]};
  cases.push({p:eqProject,id:'eqold',subtype:'E001'},{p:eqProject,id:'eqnew',subtype:'E001'});
- cases.push(...batch.entries(),...require('./bc09-latency-fixtures.cjs'));
+ cases.push(...batch.entries(),...require('./bc09-latency-fixtures.cjs'),...require('./bc09-v4-fixtures.cjs').entries);
  const eq={},batchManifest=[],probes=[];let eqIds;
  for(const x of cases){
   const source=path.join(root,x.id);const exported=await exportAuv2(x.p,'com.chipdip.au.golden.'+(x.id==='statev2'?'case0':x.id.startsWith('eq')?'eqstate':x.id),'ChDp',x.subtype,source);
+  if(x.versions)await require('./bc09-v4-fixtures.cjs').writeFixtures(source,x,exported.params,'auv2');
   if(x.batch){if(x.defect)await batch.mutate(source,x.batch);await batch.writeVectors(path.join(source,'vectors.txt'),x.batch,exported.params);}
   if(x.id.startsWith('eq')){
    eqIds=exported.params.map(x=>x.id);
@@ -31,11 +32,11 @@ const g=require('./fixtures/bc09/legacy-project.json'),batch=require('./bc09-bat
  }
  const first=path.join(root,'case0');
  await fs.copyFile(path.join(__dirname,'../native/tests/auv2_golden.cpp'),path.join(first,'auv2_golden.cpp'));
- for(const file of ['eq_golden.hpp','batch1_vectors.hpp'])await fs.copyFile(path.join(__dirname,'../native/tests',file),path.join(first,file));
+ for(const file of ['eq_golden.hpp','batch1_vectors.hpp','v4_golden.hpp'])await fs.copyFile(path.join(__dirname,'../native/tests',file),path.join(first,file));
  await fs.copyFile(path.join(__dirname,'fixtures/bc09/legacy/dsp.hpp'),path.join(first,'legacy_dsp.hpp'));
  let cm='add_executable(chipdip-au-golden-host auv2_golden.cpp)\ntarget_link_libraries(chipdip-au-golden-host PRIVATE "-framework CoreFoundation" "-framework AudioToolbox")\nadd_custom_target(chipdip-au-golden-all)\nadd_dependencies(chipdip-au-golden-all chipdip-au-golden-host)\n';
  let manifest=[],stateBundle;
- for(const {p,id,subtype,factor,batch:kind,defect,probe} of cases){
+ for(const {p,id,subtype,factor,batch:kind,defect,probe,versions} of cases){
   const vt=id==='case0'?'chipdip-generated-vst3':'chipdip-au-vst-'+id,au=id==='case0'?'chipdip-generated-auv2':'chipdip-au-'+id;
   if(id!=='case0'){
    // Reuse the exact trusted AU wrapper and SDK targets prepared by case0.
@@ -50,7 +51,7 @@ const g=require('./fixtures/bc09/legacy-project.json'),batch=require('./bc09-bat
   }
   cm+='add_dependencies(chipdip-au-golden-all '+au+')\n';
   if(id==='statev2'){stateBundle='$<TARGET_BUNDLE_DIR:'+au+'>';continue;}
-  if(probe){probes.push({id,subtype,probe,bundle:'$<TARGET_BUNDLE_DIR:'+au+'>'});continue;}
+  if(probe){probes.push({id,subtype,probe,versions,fixtureRoot:versions?path.join(root,id):undefined,bundle:'$<TARGET_BUNDLE_DIR:'+au+'>'});continue;}
   if(kind){batchManifest.push({id,kind,subtype,defect,bundle:'$<TARGET_BUNDLE_DIR:'+au+'>',vectors:path.join(root,id,'vectors.txt')});continue;}
   if(id.startsWith('eq')){eq[id]='$<TARGET_BUNDLE_DIR:'+au+'>';continue;}
   manifest.push({id,subtype,defect:factor!==undefined,bundle:'$<TARGET_BUNDLE_DIR:'+au+'>',args:p.modules.flatMap(m=>[m.kind,m.value,kinds[m.kind].min,kinds[m.kind].max].map(String))});

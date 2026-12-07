@@ -42,7 +42,7 @@ function run(exe,args){const x=spawnSync(exe,args,{encoding:'utf8',timeout:18000
    else{assert.equal(result.status,0);assert.match(result.stdout,new RegExp('PASS batch1 '+kind+' \\d+ independent audio cases'));}
   }
  }
- assert.equal(m.probes.length,2);for(const c of m.probes){assert(['latency','capacity'].includes(c.probe));const result=run(host,[await within(c.bundle),c.subtype,'--'+c.probe]);assert.equal(result.status,0);assert.match(result.stdout,/PASS AUv2 (96 DSP parameters|reported latency)/);}
+ assert.equal(m.probes.length,4);for(const c of m.probes){if(c.probe==='v4state'){const dir=await fs.realpath(c.fixtureRoot);assert(dir.startsWith(vectorsRoot+path.sep));for(const v of c.versions)for(const mode of ['migrate','roundtrip']){const result=run(host,[await within(c.bundle),c.subtype,'--v4-state',path.join(dir,'state-v'+v+'.txt'),mode]);assert.equal(result.status,0);assert.match(result.stdout,new RegExp('PASS V4 '+mode+' V'+v));}continue;}assert(['latency','capacity'].includes(c.probe));const result=run(host,[await within(c.bundle),c.subtype,'--'+c.probe]);assert.equal(result.status,0);assert.match(result.stdout,/PASS AUv2 (96 DSP parameters|reported latency)/);}
  console.log('PASS 9 AUv2 batch module goldens and 9 exported audio mutants');
  console.log('PASS 36/36 AUv2 golden cases, 12/12 auval validations, 0.2 dB defect detected on '+process.arch);
 })().catch(e=>{console.error(e);process.exitCode=1;});
