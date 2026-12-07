@@ -5,7 +5,7 @@ test('native resource resolution is explicit, allowlisted and fail closed',t=>{
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'chipdip resources '));
  t.after(()=>fs.rmSync(temp,{recursive:true,force:true}));
  const dev=path.join(temp,'dev'),resources=path.join(temp,'resources'),native=path.join(resources,'native');
- fs.mkdir(dev);fs.mkdir(native,{recursive:true});
+ fs.mkdirSync(dev);fs.mkdirSync(native,{recursive:true});
  const suffix=process.platform==='win32'?'.exe':'';
  const name='chipdip-sdk-lock',file=name+suffix;
  fs.writeFileSync(path.join(dev,file),'fixture',{mode:0o700});
@@ -33,5 +33,5 @@ test('native resource resolution is explicit, allowlisted and fail closed',t=>{
  fs.rmSync(native,{recursive:true,force:true});
  fs.symlinkSync(dev,native,process.platform==='win32'?'junction':'dir');
  assert.throws(()=>packaged(name),/unavailable/);
- fs.unlinkSync(native);
+ fs.rmSync(native,{recursive:true,force:true});
 });
