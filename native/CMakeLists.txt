@@ -158,8 +158,16 @@ add_executable(chipdip-sdk-lock src/sdk_lock.cpp)
 # BC09-00 frozen BC08 compatibility oracle, test-only; never packaged.
 find_program(CHIPDIP_GOLDEN_NODE NAMES node node.exe REQUIRED)
 add_executable(chipdip-bc08-render-golden ../tests/fixtures/bc09/legacy/render.cpp)
-add_test(NAME bc09_legacy_render_golden COMMAND "${CHIPDIP_GOLDEN_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tests/bc09-render-golden.cjs" "$<TARGET_FILE:chipdip-bc08-render-golden>" "$<TARGET_FILE:chipdip-render>")
+add_executable(chipdip-bc09-block-render tests/block_render.cpp)
+add_test(NAME bc09_legacy_render_golden COMMAND "${CHIPDIP_GOLDEN_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tests/bc09-render-golden.cjs" "$<TARGET_FILE:chipdip-bc08-render-golden>" "$<TARGET_FILE:chipdip-render>" "$<TARGET_FILE:chipdip-bc09-block-render>")
 set_tests_properties(bc09_legacy_render_golden PROPERTIES TIMEOUT 240)
 
 add_executable(chipdip-block-chain-test tests/block_chain.cpp)
 add_test(NAME bc09_block_chain COMMAND chipdip-block-chain-test)
+
+add_executable(chipdip-block-alloc-test tests/block_alloc.cpp)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+ target_compile_definitions(chipdip-block-alloc-test PRIVATE CHIPDIP_WRAP_C_ALLOC=1)
+ target_link_options(chipdip-block-alloc-test PRIVATE -Wl,--wrap=malloc -Wl,--wrap=calloc -Wl,--wrap=realloc -Wl,--wrap=aligned_alloc -Wl,--wrap=posix_memalign)
+endif()
+add_test(NAME bc09_block_alloc COMMAND chipdip-block-alloc-test)

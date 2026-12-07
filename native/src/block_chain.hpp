@@ -22,7 +22,23 @@ struct Ramp {
 class BlockChain {
  struct Module {
   ModuleSpec spec; Ramp value,mix; std::vector<Stage> channels;
-  Module(const ModuleConfig& c,const ModuleSpec& s,size_t n,double rate):spec(s),value(c.value),mix(c.mix){
+  // Delay automation crossfades two fixed taps. Rapid retargets coalesce until the current fade ends.
+  double delayTarget,fadeTarget; size_t fadeLeft=0,fadeTotal=0;
+  void request(double v) noexcept {delayTarget=v;}
+  void beginDelay(size_t frames) noexcept {
+   if(!fadeLeft&&delayTarget!=value.current){fadeTarget=delayTarget;fadeTotal=fadeLeft=std::max<size_t>(1,frames);}
+  }
+  double delaySample(Stage& stage,double x) noexcept {
+   if(!fadeLeft)return stage.process(x);
+   const auto next=std::max<size_t>(1,std::lround(stage.rate*fadeTarget/1000));
+   const auto a=(stage.cursor+stage.buffer.size()-stage.delaySamples)%stage.buffer.size();
+   const auto b=(stage.cursor+stage.buffer.size()-next)%stage.buffer.size();
+   const double w=static_cast<double>(fadeTotal-fadeLeft+1)/fadeTotal;
+   const double y=stage.buffer[a]+(stage.buffer[b]-stage.buffer[a])*w;
+   stage.buffer[stage.cursor]=x+.25*y;stage.cursor=(stage.cursor+1)%stage.buffer.size();return .75*x+.25*y;
+  }
+  void endDelay() noexcept {if(fadeLeft&&!--fadeLeft){value.set(fadeTarget,0);for(auto& s:channels)s.setRealtimeValue(fadeTarget);}}
+  Module(const ModuleConfig& c,const ModuleSpec& s,size_t n,double rate):spec(s),value(c.value),mix(c.mix),delayTarget(c.value),fadeTarget(c.value){
    channels.reserve(n);for(size_t i=0;i<n;++i)channels.emplace_back(c.kind,c.value,rate);
   }
  };
@@ -42,7 +58,7 @@ public:
    modules.emplace_back(c,*s,count,rate);
   }
  }
- void reset() noexcept {for(auto& m:modules){for(auto& s:m.channels)s.reset();m.value.set(m.value.target,0);m.mix.set(m.mix.target,0);for(auto& s:m.channels)s.setRealtimeValue(m.value.current);}}
+ void reset() noexcept {for(auto& m:modules){for(auto& s:m.channels)s.reset();m.value.set(m.spec.kind=="delay"?m.delayTarget:m.value.target,0);m.fadeLeft=0;m.mix.set(m.mix.target,0);for(auto& s:m.channels)s.setRealtimeValue(m.value.current);}}
  bool process(std::span<double*> audio,size_t frames,std::span<const Event> events={}) noexcept {
   if(audio.size()!=count||frames>maxFrames||events.size()>maxEvents)return false;
   for(auto* p:audio)if(!p)return false;
@@ -60,16 +76,18 @@ public:
   size_t at=0;
   for(size_t i=0;i<frames;++i){
    while(at<events.size()&&events[at].offset==i){const auto& e=events[at++];auto& m=modules[e.module];
-    if(e.parameter==Parameter::value)m.value.set(e.target,rampFrames(m.spec.value));else m.mix.set(e.target,rampFrames(m.spec.mix));
+    if(e.parameter==Parameter::value){if(m.spec.kind=="delay")m.request(e.target);else m.value.set(e.target,rampFrames(m.spec.value));}else m.mix.set(e.target,rampFrames(m.spec.mix));
    }
    for(auto& m:modules){
+    const bool delay=m.spec.kind=="delay";if(delay)m.beginDelay(rampFrames(m.spec.value));
     const double value=m.value.next(),mix=m.mix.next();
     for(size_t ch=0;ch<count;++ch){
-     auto& stage=m.channels[ch];if(stage.value!=value)stage.setRealtimeValue(value);
-     const double x=audio[ch][i],wet=stage.process(x);
+     auto& stage=m.channels[ch];if(!delay&&stage.value!=value)stage.setRealtimeValue(value);
+     const double x=audio[ch][i],wet=delay?m.delaySample(stage,x):stage.process(x);
      // Branch at unity to preserve legacy sample bits; keep state warm at zero.
      audio[ch][i]=mix==1?wet:mix==0?x:x+(wet-x)*mix;
     }
+    if(delay)m.endDelay();
    }
   }
   return true;
