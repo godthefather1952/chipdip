@@ -48,7 +48,7 @@ int main(int argc,char** argv){try{
    for(int32 i=0;i<data.numSamples;++i){const double t=offset+i;const double amp=b<2||b>=80?0:b<10?.003:.35;l[i]=amp*std::sin(t*.13);r[i]=amp*.7*std::cos(t*.17);}
    ok(processor->process(data),"process");
    for(int32 i=0;i<data.numSamples;++i)for(int32 ch=0;ch<channels;++ch){
-    double expected=ch?r[i]:l[i];for(auto& stage:reference[ch])expected=stage.process(expected);
+    double expected=(in.silenceFlags&(uint64(1)<<ch))?0.:(ch?r[i]:l[i]);for(auto& stage:reference[ch])expected=stage.process(expected);
     const double actual=ch?orr[i]:ol[i];
     if(!std::isfinite(actual)||std::bit_cast<uint64_t>(actual)!=std::bit_cast<uint64_t>(expected)){std::cerr<<"GOLDEN_AUDIO_MISMATCH rate="<<sr<<" frame="<<offset+i<<" channel="<<ch<<" actual="<<actual<<" expected="<<expected<<"\n";return 42;}
    }
