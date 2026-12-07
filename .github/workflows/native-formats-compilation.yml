@@ -21,10 +21,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: cmake -S native -B build/native -DCHIPDIP_CLAP_HOST_TESTS=OFF
+      - run: cmake --build build/native --config Release --target chipdip-sdk-lock
+      - if: runner.os == 'Windows'
+        run: cmake --build build/native --config Release --target chipdip-job
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libx11-dev xvfb xauth
-      - if: runner.os == 'Windows'
-        run: cmake -S native -B build/native && cmake --build build/native --config Release --target chipdip-job
       - shell: bash
         run: |
           node tests/native-formats-compilation.cjs standalone "$RUNNER_TEMP/worker-standalone"
@@ -48,6 +50,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: cmake -S native -B build/native -DCHIPDIP_CLAP_HOST_TESTS=OFF
+      - run: cmake --build build/native --config Release --target chipdip-sdk-lock
+      - if: runner.os == 'Windows'
+        run: cmake --build build/native --config Release --target chipdip-job
       - run: node tests/native-formats-compilation.cjs auv2 "$RUNNER_TEMP/worker-auv2"
       - name: Load exact exported AU factory
         run: |
