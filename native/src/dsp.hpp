@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 #include <stdexcept>
@@ -11,7 +12,7 @@ namespace chipdip {
 inline double db(double x){return 20.0*std::log10(std::max(x,1e-12));}
 inline double linear(double x){return std::pow(10.0,x/20.0);}
 struct Stage{
- enum class Kind{gain,lowpass,saturation,highpass,compressor,limiter,gate,delay,tremolo,chorus,ambience,dc_blocker,stereo_width,stereo_balance,low_shelf,high_shelf,parametric_bell,notch,bandpass,allpass,resonant_lowpass,resonant_highpass,tilt_eq,lowpass_24,highpass_24,soft_clipper,hard_clipper,overdrive,tube_saturation,tape_saturation,waveshaper,bitcrusher,sample_rate_reducer};
+ enum class Kind{gain,lowpass,saturation,highpass,compressor,limiter,gate,delay,tremolo,chorus,ambience,dc_blocker,stereo_width,stereo_balance,low_shelf,high_shelf,parametric_bell,notch,bandpass,allpass,resonant_lowpass,resonant_highpass,tilt_eq,lowpass_24,highpass_24,soft_clipper,hard_clipper,overdrive,tube_saturation,tape_saturation,waveshaper,bitcrusher,sample_rate_reducer,vibrato,flanger,phaser,ring_modulator,auto_filter,harmonic_tremolo,auto_pan,stereo_tremolo};
  Kind kind; double value,state=0,coefficient=0,envelope=0,phase=0,rate=0,attack=0,release=0;
  // New filters: normalized bilinear-transform coefficients, transposed direct form II.
  double b0=1,b1=0,b2=0,a1=0,a2=0,z1=0,z2=0;
@@ -30,6 +31,27 @@ struct Stage{
  // shaper amount, bit depth or hold rate Hz. Bounds are validated before mutation.
  static bool isDistortion(std::string_view name) noexcept {
   return name=="soft_clipper"||name=="hard_clipper"||name=="overdrive"||name=="tube_saturation"||name=="tape_saturation"||name=="waveshaper"||name=="bitcrusher"||name=="sample_rate_reducer";
+ }
+ // BC09-04 trusted modulation. value: LFO rate Hz (carrier Hz for ring_modulator). Fixed depths are
+ // documented in packages/project-engine/BC09-04.md. Phase advances per sample from reset (phase 0).
+ static bool isModulation(std::string_view name) noexcept {
+  return name=="vibrato"||name=="flanger"||name=="phaser"||name=="ring_modulator"||name=="auto_filter"||name=="harmonic_tremolo"||name=="auto_pan"||name=="stereo_tremolo";
+ }
+ static Kind modulationKind(std::string_view name) noexcept {
+  if(name=="vibrato")return Kind::vibrato;if(name=="flanger")return Kind::flanger;if(name=="phaser")return Kind::phaser;if(name=="ring_modulator")return Kind::ring_modulator;
+  if(name=="auto_filter")return Kind::auto_filter;if(name=="harmonic_tremolo")return Kind::harmonic_tremolo;if(name=="auto_pan")return Kind::auto_pan;return Kind::stereo_tremolo;
+ }
+ static bool modulationRange(Kind k,double v) noexcept {
+  switch(k){case Kind::vibrato:case Kind::harmonic_tremolo:return v>=.1&&v<=10;case Kind::flanger:case Kind::phaser:return v>=.05&&v<=5;case Kind::ring_modulator:return v>=20&&v<=5000;
+   case Kind::auto_filter:case Kind::auto_pan:case Kind::stereo_tremolo:return v>=.05&&v<=10;default:return false;}
+ }
+ // Stereo-aware stages: channel index and layout are set by the owning BlockChain module.
+ size_t channel=0;bool stereo=false;
+ std::array<double,4> apX{},apY{};double lowState=0;
+ double readDelay(double samples) const noexcept {
+  const double index=static_cast<double>(cursor)+static_cast<double>(buffer.size())-samples;
+  const size_t whole=static_cast<size_t>(index),a=whole%buffer.size(),b=(a+1)%buffer.size();const double fraction=index-static_cast<double>(whole);
+  return buffer[a]*(1-fraction)+buffer[b]*fraction;
  }
  static Kind distortionKind(std::string_view name) noexcept {
   if(name=="soft_clipper")return Kind::soft_clipper;if(name=="hard_clipper")return Kind::hard_clipper;if(name=="overdrive")return Kind::overdrive;if(name=="tube_saturation")return Kind::tube_saturation;
@@ -100,7 +122,7 @@ struct Stage{
  static constexpr size_t maxHistorySamples=8u*1024u*1024u;
  static size_t historySamples(const std::string& name,double sr){
   if(!std::isfinite(sr)||sr<=0)throw std::invalid_argument("invalid sample rate");
-  double n=0;if(name=="delay")n=std::ceil(sr*.1)+1;else if(name=="chorus")n=std::ceil(sr*.025)+2;else if(name=="ambience")n=std::max(1.,std::round(sr*.037));
+  double n=0;if(name=="delay")n=std::ceil(sr*.1)+1;else if(name=="chorus")n=std::ceil(sr*.025)+2;else if(name=="ambience")n=std::max(1.,std::round(sr*.037));else if(name=="vibrato")n=std::ceil(sr*.008)+2;else if(name=="flanger")n=std::ceil(sr*.006)+2;
   if(!std::isfinite(n)||n>maxHistorySamples)throw std::invalid_argument("DSP history resource limit");return static_cast<size_t>(n);
  }
  Stage(const std::string& name,double v,double sr):value(v),rate(sr){
@@ -116,6 +138,7 @@ struct Stage{
   else if(name=="stereo_width"&&v>=0&&v<=2)kind=Kind::stereo_width;
   else if(name=="stereo_balance"&&v>=-1&&v<=1)kind=Kind::stereo_balance;
  else if(isDistortion(name)){kind=distortionKind(name);if(!setDistortion(v))throw std::invalid_argument("invalid distortion value");}
+ else if(isModulation(name)&&modulationRange(modulationKind(name),v)){kind=modulationKind(name);coefficient=2*std::numbers::pi*v/sr;if(kind==Kind::vibrato||kind==Kind::flanger)buffer.assign(historySamples(name,sr),0);}
   else if(isFrequency(name)&&name!="lowpass"&&name!="highpass"){
    if(name=="dc_blocker")kind=Kind::dc_blocker;else if(name=="low_shelf")kind=Kind::low_shelf;else if(name=="high_shelf")kind=Kind::high_shelf;
    else if(name=="parametric_bell")kind=Kind::parametric_bell;else if(name=="notch")kind=Kind::notch;else if(name=="bandpass")kind=Kind::bandpass;else if(name=="resonant_lowpass")kind=Kind::resonant_lowpass;else if(name=="resonant_highpass")kind=Kind::resonant_highpass;else if(name=="tilt_eq")kind=Kind::tilt_eq;else if(name=="lowpass_24")kind=Kind::lowpass_24;else if(name=="highpass_24")kind=Kind::highpass_24;else kind=Kind::allpass;
@@ -139,11 +162,12 @@ struct Stage{
    case Kind::stereo_balance:if(v<-1||v>1)return false;break;
    case Kind::dc_blocker:case Kind::low_shelf:case Kind::high_shelf:case Kind::parametric_bell:case Kind::notch:case Kind::bandpass:case Kind::allpass:case Kind::resonant_lowpass:case Kind::resonant_highpass:case Kind::tilt_eq:case Kind::lowpass_24:case Kind::highpass_24:if(!filter(v))return false;break;
    case Kind::soft_clipper:case Kind::hard_clipper:case Kind::overdrive:case Kind::tube_saturation:case Kind::tape_saturation:case Kind::waveshaper:case Kind::bitcrusher:case Kind::sample_rate_reducer:return setDistortion(v);
+   case Kind::vibrato:case Kind::flanger:case Kind::phaser:case Kind::ring_modulator:case Kind::auto_filter:case Kind::harmonic_tremolo:case Kind::auto_pan:case Kind::stereo_tremolo:if(!modulationRange(kind,v))return false;coefficient=2*std::numbers::pi*v/rate;break;
    default:return false;
   }
   value=v;return true;
  }
- void reset()noexcept{state=envelope=phase=z1=z2=z12=z22=0;cursor=0;std::fill(buffer.begin(),buffer.end(),0);}
+ void reset()noexcept{state=envelope=phase=z1=z2=z12=z22=lowState=0;apX.fill(0);apY.fill(0);cursor=0;std::fill(buffer.begin(),buffer.end(),0);}
  double follow(double x)noexcept{const double a=std::abs(x),c=a>envelope?attack:release;envelope=c*envelope+(1-c)*a;return envelope;}
  double advancePhase()noexcept{const double p=phase;phase+=coefficient;if(phase>=2*std::numbers::pi)phase-=2*std::numbers::pi;return p;}
  double delayed(double x,double feedback)noexcept{const double y=buffer[cursor];buffer[cursor]=x+y*feedback;cursor=(cursor+1)%buffer.size();return y;}
@@ -181,6 +205,17 @@ struct Stage{
    case Kind::waveshaper:return (1+coefficient)*x/(1+coefficient*std::abs(x));
    case Kind::bitcrusher:return std::round(x/coefficient)*coefficient;
    case Kind::sample_rate_reducer:phase+=coefficient;if(phase>=rate){phase-=rate;state=x;}return state;
+   case Kind::vibrato:{const double d=rate*(.005+.002*std::sin(advancePhase()));const double y=readDelay(d);buffer[cursor]=x;cursor=(cursor+1)%buffer.size();return y;}
+   case Kind::flanger:{const double d=rate*(.003+.002*std::sin(advancePhase()));const double y=readDelay(d);buffer[cursor]=x+.5*y;cursor=(cursor+1)%buffer.size();return .5*x+.5*y;}
+   case Kind::phaser:{
+    const double fc=1000*std::exp2(1.5*std::sin(advancePhase())),t=std::tan(std::numbers::pi*fc/rate),a=(t-1)/(t+1);double u=x;
+    for(size_t k=0;k<4;++k){const double y=a*u+apX[k]-a*apY[k];apX[k]=u;apY[k]=y;u=y;}return .5*x+.5*u;
+   }
+   case Kind::ring_modulator:return x*std::sin(advancePhase());
+   case Kind::auto_filter:{const double fc=1000*std::exp2(2*std::sin(advancePhase()));lowState+=(1-std::exp(-2*std::numbers::pi*fc/rate))*(x-lowState);return lowState;}
+   case Kind::harmonic_tremolo:{const double s=std::sin(advancePhase());lowState+=(1-std::exp(-2*std::numbers::pi*800/rate))*(x-lowState);return lowState*(.75+.25*s)+(x-lowState)*(.75-.25*s);}
+   case Kind::auto_pan:{const double theta=std::numbers::pi/4*(1+std::sin(advancePhase()));if(!stereo)return x;return x*std::numbers::sqrt2*(channel?std::sin(theta):std::cos(theta));}
+   case Kind::stereo_tremolo:{const double s=std::sin(advancePhase());return x*(channel?.75-.25*s:.75+.25*s);}
    // Scalar mono interpretation: stereo-only stages are identity.
    case Kind::stereo_width:case Kind::stereo_balance:return x;
   }

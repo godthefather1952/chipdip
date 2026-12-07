@@ -982,5 +982,165 @@
         "smoothingMs": 5
       }
     }
+  },
+  "vibrato": {
+    "parameters": {
+      "value": {
+        "min": 0.1,
+        "max": 10,
+        "default": 5,
+        "label": "Vibrato rate (Hz)",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "flanger": {
+    "parameters": {
+      "value": {
+        "min": 0.05,
+        "max": 5,
+        "default": 0.25,
+        "label": "Flanger rate (Hz)",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "phaser": {
+    "parameters": {
+      "value": {
+        "min": 0.05,
+        "max": 5,
+        "default": 0.5,
+        "label": "Phaser rate (Hz)",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "ring_modulator": {
+    "parameters": {
+      "value": {
+        "min": 20,
+        "max": 5000,
+        "default": 440,
+        "label": "Ring carrier (Hz)",
+        "step": 1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "auto_filter": {
+    "parameters": {
+      "value": {
+        "min": 0.05,
+        "max": 10,
+        "default": 1,
+        "label": "Auto-filter rate (Hz)",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "harmonic_tremolo": {
+    "parameters": {
+      "value": {
+        "min": 0.1,
+        "max": 10,
+        "default": 4,
+        "label": "Harmonic tremolo rate (Hz)",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "auto_pan": {
+    "parameters": {
+      "value": {
+        "min": 0.05,
+        "max": 10,
+        "default": 0.5,
+        "label": "Auto-pan rate (Hz)",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "stereo_tremolo": {
+    "parameters": {
+      "value": {
+        "min": 0.05,
+        "max": 10,
+        "default": 4,
+        "label": "Stereo tremolo rate (Hz)",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      }
+    }
   }
 }

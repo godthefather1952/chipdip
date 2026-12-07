@@ -53,7 +53,7 @@ class BlockChain {
   void endDelay() noexcept {if(fadeLeft&&!--fadeLeft){value.set(fadeTarget,0);for(auto& s:channels)s.setRealtimeValue(fadeTarget);}}
   Module(const ModuleConfig& c,const ModuleSpec& s,size_t n,double rate):spec(s),value(c.value),mix(c.mix),gain(c.gain),q(c.q),ratio(c.ratio),attack(c.attack),release(c.release),makeup(c.makeup),range(c.range),frequency(c.frequency),delayTarget(c.value),fadeTarget(c.value){
    if(auto k=dynamicsKind(c.kind)){dyn.emplace(*k,rate,n,dynamics::Settings{c.value,c.ratio,c.attack,c.release,c.makeup,c.range,c.mix,c.frequency});return;}
-   channels.reserve(n);for(size_t i=0;i<n;++i){channels.emplace_back(c.kind,c.value,rate);if(Stage::hasEqQ(c.kind)||Stage::hasEqGain(c.kind))applyEq(channels.back(),c.value,c.gain,c.q);}
+   channels.reserve(n);for(size_t i=0;i<n;++i){channels.emplace_back(c.kind,c.value,rate);channels.back().channel=i;channels.back().stereo=n==2;if(Stage::hasEqQ(c.kind)||Stage::hasEqGain(c.kind))applyEq(channels.back(),c.value,c.gain,c.q);}
   }
  };
  std::vector<Module> modules; size_t count; double rate;std::vector<std::array<double,2>> bypassHistory;size_t bypassCursor=0;
