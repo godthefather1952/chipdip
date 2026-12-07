@@ -48,7 +48,7 @@ async function run(){
   assert.equal(await fs.realpath(info.cwd),await fs.realpath(cwd));
   assert.equal(await fs.realpath(info.profile),await fs.realpath(user));
   const resources=await fs.realpath(info.resources);assert(resources.startsWith(await fs.realpath(relocated)+path.sep));
-  await app.evaluate(({app})=>{const req=require('node:module').createRequire(require('node:path').join(app.getAppPath(),'package.json'));req('./packages/build-engine/resources.cjs').verifyCompileResources();});
+  await app.evaluate(({app})=>{const req=process.getBuiltinModule('module').createRequire(process.getBuiltinModule('path').join(app.getAppPath(),'package.json'));req('./packages/build-engine/resources.cjs').verifyCompileResources();});
   await app.evaluate(({dialog},directory)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[directory]});},output);
   const render=await page.evaluate(p=>window.chipdip.render(p),project);assert.equal(render.bytes.length,384044);
   for(const format of ['clap','vst3']){

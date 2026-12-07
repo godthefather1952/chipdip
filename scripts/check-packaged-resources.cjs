@@ -17,7 +17,7 @@ async function check(context){
  for(const file of inventory.archive){
   const source=fs.readFileSync(path.join(root,file));
   assert(source.length>0,'Empty source: '+file);
-  const packed=extract(archive,file);
+  const packed=extract(archive,file.split('/').join(path.sep));
   assert(Buffer.from(packed).equals(source),'Packaged bytes differ: '+file);
   hashes['archive/'+file]=digest(source);
  }

@@ -28,9 +28,7 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Reject modified or missing trusted resources before compilation
-        run: npx --no-install electron tests/packaged-integrity.cjs
-        env:
-          ELECTRON_RUN_AS_NODE: '1'
+        run: node scripts/run-packaged-integrity.cjs
       - name: Install QA driver
         run: npm install --no-save --package-lock=false playwright@1.59.1
         env:

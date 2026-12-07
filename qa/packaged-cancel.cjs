@@ -18,7 +18,7 @@ function descendants(rows,pid){
 }
 async function cancelVst3({app,page,fixture,identity,folder,output}){
  const appPid=app.process().pid;
- const temp=await app.evaluate(()=>require('node:os').tmpdir());
+ const temp=await app.evaluate(()=>process.getBuiltinModule('os').tmpdir());
  const before=new Set(await fs.readdir(temp));
  const dest=path.join(output,folder);
  await page.evaluate(({fixture,identity,folder})=>{
@@ -61,8 +61,8 @@ async function cancelVst3({app,page,fixture,identity,folder,output}){
  assert.deepEqual(survivors,[],'Observed build processes survived cancellation');
  // Independent lock acquisition in the actual packaged main process, using the shipped helper.
  await app.evaluate(async ({app})=>{
-  const path=require('node:path'),req=require('node:module').createRequire(path.join(app.getAppPath(),'package.json'));
-  const release=await req('./packages/build-engine/sdk-lock.cjs').lockSdk(path.join(require('node:os').homedir(),'.chipdip','sdk-cache'),{timeout:5000});
+  const path=process.getBuiltinModule('path'),req=process.getBuiltinModule('module').createRequire(path.join(app.getAppPath(),'package.json'));
+  const release=await req('./packages/build-engine/sdk-lock.cjs').lockSdk(path.join(process.getBuiltinModule('os').homedir(),'.chipdip','sdk-cache'),{timeout:5000});
   try{release.assertHeld();}finally{await release();}
  });
  console.log('PASS real packaged VST3 cancellation: observed process tree terminated, workspace and destination removed, SDK lock reacquired');
