@@ -6,7 +6,7 @@ function match(pattern,file){
 }
 function full(env){
  const ref=env.GITHUB_REF_NAME||'';
- return env.GITHUB_EVENT_NAME!=='push'||ref==='develop'||ref==='main'||ref.endsWith('-integration');
+ return env.GITHUB_EVENT_NAME!=='push'||ref==='develop'||ref==='main'||ref.endsWith('-integration')||ref.endsWith('-gate');
 }
 function decide(env,patterns,git=spawnSync){
  if(full(env))return true;
