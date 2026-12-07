@@ -12,6 +12,7 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,8 +36,68 @@ jobs:
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb xauth
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libx11-xcb-dev libxcb-util-dev libxcb-cursor-dev libxcb-keysyms1-dev libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libcairo2-dev libfreetype6-dev libpango1.0-dev libwayland-dev libwayland-bin wayland-protocols libgtkmm-3.0-dev xvfb xauth
       - name: Relocate and launch actual packaged desktop
         shell: bash
         run: |
           if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a node qa/packaged-launch.cjs; else node qa/packaged-launch.cjs; fi
+      - name: Obtain pinned SDK for independent host
+        shell: bash
+        run: |
+          git clone https://github.com/free-audio/clap.git "$RUNNER_TEMP/host-sdk"
+          git -C "$RUNNER_TEMP/host-sdk" checkout 195b42a004144fab0b3cf95e9c067187d15365b7
+      - if: runner.os == 'Linux'
+        run: |
+          c++ -std=c++20 -include cstring -I"$RUNNER_TEMP/host-sdk/include" native/export/verify_clap_x11.cpp -lX11 -ldl -o "$RUNNER_TEMP/clap-host"
+          xvfb-run -a "$RUNNER_TEMP/clap-host" "${GITHUB_WORKSPACE}/qa-output/packaged-exports/clap/chipdip-generated-clap.clap"
+      - if: runner.os == 'macOS'
+        run: |
+          clang++ -std=c++20 -I"$RUNNER_TEMP/host-sdk/include" native/export/verify_clap_cocoa.mm -framework Cocoa -o "$RUNNER_TEMP/clap-host"
+          "$RUNNER_TEMP/clap-host" "${GITHUB_WORKSPACE}/qa-output/packaged-exports/clap/chipdip-generated-clap.clap/Contents/MacOS/chipdip-generated-clap"
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          @'
+          cmake_minimum_required(VERSION 3.20)
+          project(clap_host LANGUAGES CXX)
+          add_executable(clap_host verify_clap_win32.cpp)
+          target_compile_features(clap_host PRIVATE cxx_std_20)
+          target_include_directories(clap_host PRIVATE "${CLAP_INCLUDE}")
+          target_link_libraries(clap_host PRIVATE user32)
+          '@ | Set-Content "$env:RUNNER_TEMP/CMakeLists.txt"
+          Copy-Item native/export/verify_clap_win32.cpp "$env:RUNNER_TEMP/"
+          cmake -S "$env:RUNNER_TEMP" -B "$env:RUNNER_TEMP/host-build" "-DCLAP_INCLUDE=$env:RUNNER_TEMP/host-sdk/include"
+          cmake --build "$env:RUNNER_TEMP/host-build" --config Release
+          & "$env:RUNNER_TEMP/host-build/Release/clap_host.exe" "$env:GITHUB_WORKSPACE/qa-output/packaged-exports/clap/chipdip-generated-clap.clap"
+      - name: Verify exact packaged VST3 with existing independent gain host
+        shell: bash
+        run: |
+          sdk=$(node -e 'require("./packages/build-engine/vst3-sdk.cjs").acquireSdk().then(console.log).catch(e=>{console.error(e);process.exitCode=1})')
+          sdk=$(printf '%s' "$sdk" | tr '\\' '/')
+          node packages/export-engine/vst3.cjs native/export/project.json com.chipdip.export.gainchain "$RUNNER_TEMP/host-project"
+          cp native/export/vst3/verify_gain.cpp "$RUNNER_TEMP/host-project/"
+          node tests/vst3-host-path.cjs "$RUNNER_TEMP/host-project/CMakeLists.txt" "${GITHUB_WORKSPACE}/qa-output/packaged-exports/vst3/chipdip-generated-vst3.vst3"
+          cmake -S "$RUNNER_TEMP/host-project" -B "$RUNNER_TEMP/host-build" -DCHIPDIP_VST3_REVISION=9fad9770f2ae8542ab1a548a68c1ad1ac690abe0 -DCHIPDIP_VST3_SDK="$sdk" -DCMAKE_BUILD_TYPE=Release -DCHIPDIP_VST3_FIXTURE_QA=ON
+          cmake --build "$RUNNER_TEMP/host-build" --config Release --target chipdip-vst3-audio-verify --parallel 2
+          ctest --test-dir "$RUNNER_TEMP/host-build" -C Release -R native_generated_vst3_audio --no-tests=error --verbose --output-on-failure
+
+      - name: Verify exact packaged standalone with existing WAV and GUI tests
+        shell: bash
+        run: |
+          binary="$GITHUB_WORKSPACE/qa-output/packaged-exports/standalone/chipdip-standalone"
+          if [[ "$RUNNER_OS" == Windows ]]; then binary="$binary.exe"; fi
+          "$binary" --self-test
+          "$binary" --session-test
+          if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a "$binary" --gui-test; else "$binary" --gui-test; fi
+          cd "$RUNNER_TEMP"
+          python "$GITHUB_WORKSPACE/native/tests/standalone_wav.py" "$binary"
+      - if: runner.os == 'macOS'
+        name: Load exact packaged AU factory and verify 18 dB gain
+        shell: bash
+        run: |
+          node -e 'const fs=require("fs");fs.writeFileSync(process.argv[1],"#pragma once\n#define CHIPDIP_AUV2_VERIFY_PATH "+JSON.stringify(process.argv[2])+"\n")' "$RUNNER_TEMP/auv2_verify_path.hpp" "${GITHUB_WORKSPACE}/qa-output/packaged-exports/auv2/chipdip-generated-auv2.component"
+          clang++ -std=c++20 -I"$RUNNER_TEMP" native/export/auv2/verify_auv2.cpp -framework CoreFoundation -framework AudioToolbox -o "$RUNNER_TEMP/au-host"
+          "$RUNNER_TEMP/au-host"
+          clang++ -std=c++20 -I"$RUNNER_TEMP" native/export/auv2/verify_au_audio.cpp -framework CoreFoundation -framework AudioToolbox -o "$RUNNER_TEMP/au-audio-host"
+          expected=$(node -e 'const m=require(process.argv[1]);const p=m.params.filter(p=>p.kind==="gain");if(p.length!==1)throw Error("fixture requires one gain");console.log(p[0].name)' "${GITHUB_WORKSPACE}/qa-output/packaged-exports/auv2/manifest.json")
+          "$RUNNER_TEMP/au-audio-host" "$expected"

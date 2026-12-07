@@ -17,6 +17,9 @@ async function find(dir){
 }
 async function run(){
  const work=await fs.mkdtemp(path.join(os.tmpdir(),'chipdip-packaged-'));
+ const evidence=path.join(root,'qa-output','packaged-exports');
+ const fixtures={layout:JSON.parse(await fs.readFile(path.join(root,'native/export/layout.json'),'utf8')),gain:JSON.parse(await fs.readFile(path.join(root,'native/export/project.json'),'utf8'))};
+ await fs.mkdir(evidence,{recursive:true});
  let app,profile=false;const moved=[];
  try{
   const found=await find(path.join(root,'dist'));assert(found,'Packaged executable missing');
@@ -50,6 +53,19 @@ async function run(){
   for(const format of ['clap','vst3']){
    const result=await page.evaluate(({p,format})=>window.chipdip.exportSource(p,format,'com.chipdip.qa.packaged',format),{p:project,format});
    assert.equal(result.format,format);const manifest=JSON.parse(await fs.readFile(path.join(output,format,'manifest.json'),'utf8'));assert.equal(manifest.format,format);
+  }
+  for(const format of ['clap','vst3','standalone',...(process.platform==='darwin'?['auv2']:[])]){
+   const fixture=format==='vst3'?fixtures.gain:fixtures.layout,folder='compiled-'+format,identity='com.chipdip.export.'+(format==='vst3'?'gainchain':'layout');
+   const checked=await page.evaluate(async ({fixture,folder,format,identity})=>{
+    const stages=[],off=window.chipdip.onBuildStage(s=>stages.push(s));
+    try{return {result:await window.chipdip.startBuild(fixture,identity,folder,format,'ChDp','A001'),stages};}finally{off();}
+   },{fixture,folder,format,identity});
+   assert(checked.result.ok,JSON.stringify(checked.result));assert.deepEqual(checked.stages,['toolchain','source','configure','compile','validate','export']);
+   const dest=path.join(output,folder);assert.equal(path.dirname(checked.result.artifact),dest);
+   const manifest=JSON.parse(await fs.readFile(path.join(dest,'manifest.json'),'utf8'));
+   assert.equal(manifest.format,format);assert.equal(manifest.identity,identity);
+   await fs.cp(dest,path.join(evidence,format),{recursive:true,errorOnExist:true,force:false});
+   console.log('PASS packaged compile '+format+' '+checked.result.artifact);
   }
   const child=app.process();await app.close();app=null;assert(child.exitCode!==null||child.signalCode!==null,'Packaged process did not exit');
   console.log('PASS relocated packaged launch, sandbox, integrity, native render, source export and shutdown');
