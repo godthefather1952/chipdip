@@ -26,9 +26,16 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
  assert.ok(original.includes(needle),'mutation target missing');
  for(const [label,factor] of [['large',0.5],['subtle',Math.pow(10,0.2/20)]]){
  await fs.writeFile(dsp,original.replace(needle,'case Kind::gain:return x*coefficient*'+factor+';'));
+ // Only the isolated fixture worker is changed: execute every validator before returning failure.
+ const worker=path.join(fixture,'packages/build-engine/native-formats.cjs');
+ const workerOriginal=await fs.readFile(path.join(root,'packages/build-engine/native-formats.cjs'),'utf8');
+ const validation="else {for(const args of [['--self-test'],['--session-test'],['--loopback-test','null-loopback']]){const r=await run('validate',artifact,args);if(!r.ok)return r;}}";
+ assert.ok(workerOriginal.includes(validation));
+ await fs.writeFile(worker,workerOriginal.replace(validation,"else {const results=[];for(const args of [['--self-test'],['--session-test'],['--loopback-test','null-loopback']]){const r=await run('validate',artifact,args);results.push({args,code:r.code,ok:r.ok});}return {ok:false,stage:'validate',results};}"));
+ delete require.cache[require.resolve(worker)];
  const dest=out+'-defect-'+label;
  const defect=await require(path.join(fixture,'packages/build-engine/native-formats.cjs'))[key](project,identity,dest,options);
- assert.equal(defect.ok,false,JSON.stringify(defect));assert.equal(defect.stage,'validate');assert.equal(defect.code,1);assert.match(defect.log,/--loopback-test/);
+ assert.equal(defect.ok,false,JSON.stringify(defect));assert.equal(defect.stage,'validate');for(const name of ['--session-test','--loopback-test']){const result=defect.results.find(r=>r.args[0]===name);assert.equal(result.code,1,JSON.stringify(result));assert.equal(result.ok,false);console.log('PASS '+label+' '+name+' rejected defect');}
  await assert.rejects(fs.stat(dest),{code:'ENOENT'});
  console.log('PASS independent oracle rejects '+label+' production gain defect');
  }
