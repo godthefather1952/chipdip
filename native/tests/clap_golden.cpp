@@ -146,6 +146,7 @@ void latencyTest(const clap_plugin_t* p,const clap_plugin_params_t* params,bool 
  std::cout<<"PASS CLAP "<<(capacity?"96 DSP parameters and 3936 events":"reported latency and aligned bypass impulse")<<"\n";
 }
 void v4StateTest(const clap_plugin_t* p,const clap_plugin_params_t* params,const v4test::Fixture& f,bool roundtrip){
+ const v4test::Reference reference(f);
  auto* state=static_cast<const clap_plugin_state_t*>(p->get_extension(p,CLAP_EXT_STATE));req(state&&params&&params->count(p)==f.controls.size()+1,"V4 interfaces");
  auto load=[&](const v4test::Bytes& b){Stream s;s.bytes=b;clap_istream_t in{&s,readState};return state->load(p,&in);};
  auto save=[&](){Stream s;clap_ostream_t out{&s,writeState};req(state->save(p,&out),"V4 save");return s.bytes;};
@@ -157,7 +158,7 @@ void v4StateTest(const clap_plugin_t* p,const clap_plugin_params_t* params,const
  req(p->activate(p,v4test::rate,1,257)&&p->start_processing(p),"V4 activate");p->reset(p);
  std::array<double,257> l{},r{},ol{},orr{};double* ip[]={l.data(),r.data()},*op[]={ol.data(),orr.data()};clap_audio_buffer_t in{},out{};in.data64=ip;out.data64=op;in.channel_count=out.channel_count=2;clap_process_t d{};d.audio_inputs=&in;d.audio_outputs=&out;d.audio_inputs_count=d.audio_outputs_count=1;
  for(size_t at=0;at<v4test::frames;){const auto n=std::min<size_t>(257,v4test::frames-at);d.frames_count=n;d.steady_time=at;for(size_t i=0;i<n;++i){l[i]=v4test::sample(at+i,0);r[i]=v4test::sample(at+i,1);}
-  req(p->process(p,&d)==CLAP_PROCESS_CONTINUE,"V4 CLAP render");for(size_t i=0;i<n;++i){v4test::verify(f,at+i,0,ol[i],2e-8);v4test::verify(f,at+i,1,orr[i],2e-8);}at+=n;
+  req(p->process(p,&d)==CLAP_PROCESS_CONTINUE,"V4 CLAP render");for(size_t i=0;i<n;++i){reference.verify(at+i,0,ol[i],2e-8);reference.verify(at+i,1,orr[i],2e-8);}at+=n;
  }p->stop_processing(p);p->deactivate(p);std::cout<<"PASS V4 "<<(roundtrip?"roundtrip":"migrate")<<" V"<<f.version<<" CLAP defaults and audio\n";
 }
 }

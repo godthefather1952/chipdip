@@ -124,6 +124,7 @@ void latencyTest(IComponent* component,IEditController* controller,IAudioProcess
  std::cout<<"PASS VST3 "<<(capacity?"96 DSP parameters and interpolated event chunking":"reported latency and aligned bypass impulse")<<"\n";
 }
 void v4StateTest(IComponent* component,IEditController* controller,IAudioProcessor* processor,const v4test::Fixture& f,bool roundtrip){
+ const v4test::Reference reference(f);
  check(controller->getParameterCount()==static_cast<int32>(f.controls.size()+1),"V4 count");
  auto load=[&](const v4test::Bytes& bytes,bool sync){auto b=bytes;MemoryStream stream(reinterpret_cast<char*>(b.data()),b.size());const auto code=component->setState(&stream);if(code==kResultOk&&sync){ok(stream.seek(0,IBStream::kIBSeekSet,nullptr),"V4 rewind");ok(controller->setComponentState(&stream),"V4 controller restore");}return code==kResultOk;};
  auto save=[&](){MemoryStream stream;ok(component->getState(&stream),"V4 save");const auto* b=reinterpret_cast<const uint8_t*>(stream.getData());return v4test::Bytes(b,b+stream.getSize());};
@@ -136,7 +137,7 @@ void v4StateTest(IComponent* component,IEditController* controller,IAudioProcess
  ok(processor->setupProcessing(setup),"V4 setup");check(processor->getLatencySamples()==v4test::latency,"V4 latency");ok(component->activateBus(kAudio,kInput,0,true),"V4 input");ok(component->activateBus(kAudio,kOutput,0,true),"V4 output");ok(component->setActive(true),"V4 active");ok(processor->setProcessing(true),"V4 start");
  std::array<double,257> l{},r{},ol{},orr{};double* ip[]={l.data(),r.data()},*op[]={ol.data(),orr.data()};AudioBusBuffers in{},out{};in.numChannels=out.numChannels=2;in.channelBuffers64=ip;out.channelBuffers64=op;ProcessData d{};d.processMode=kRealtime;d.symbolicSampleSize=kSample64;d.numInputs=d.numOutputs=1;d.inputs=&in;d.outputs=&out;
  for(size_t at=0;at<v4test::frames;){const auto n=std::min<size_t>(257,v4test::frames-at);d.numSamples=n;for(size_t i=0;i<n;++i){l[i]=v4test::sample(at+i,0);r[i]=v4test::sample(at+i,1);}ok(processor->process(d),"V4 VST3 render");
-  for(size_t i=0;i<n;++i){v4test::verify(f,at+i,0,ol[i],2e-8);v4test::verify(f,at+i,1,orr[i],2e-8);}at+=n;
+  for(size_t i=0;i<n;++i){reference.verify(at+i,0,ol[i],2e-8);reference.verify(at+i,1,orr[i],2e-8);}at+=n;
  }ok(processor->setProcessing(false),"V4 stop");ok(component->setActive(false),"V4 deactivate");std::cout<<"PASS V4 "<<(roundtrip?"roundtrip":"migrate")<<" V"<<f.version<<" VST3 defaults and audio\n";
 }
 }
