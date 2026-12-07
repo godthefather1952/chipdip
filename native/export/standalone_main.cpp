@@ -29,7 +29,32 @@
 static uint32_t readLE(std::istream& in,int n){uint32_t v=0;for(int i=0;i<n;++i){int c=in.get();if(c<0)throw std::runtime_error("truncated WAV");v|=uint32_t(c)<<(8*i);}return v;}
 static void writeLE(std::ostream& out,uint32_t v,int n){for(int i=0;i<n;++i)out.put(char((v>>(8*i))&255));}
 static void tag(std::istream& in,const char* expected){char b[4];if(!in.read(b,4)||std::memcmp(b,expected,4))throw std::runtime_error("unsupported WAV header");}
-static int wav(const char* src,const char* dst){
+// Native standalone portable state file, explicit CLI save/load. V1 saved
+// project JSON remains supported by re-export; no prior standalone disk preset ABI.
+static standalone::Values readState(const char* file){
+ std::ifstream in(file,std::ios::binary);if(!in)throw std::runtime_error("cannot open state");
+ const auto magic=readLE(in,4),count=readLE(in,4);const bool legacy=magic==0x31534443;
+ constexpr size_t N=generated::params.size();
+ if((!legacy&&(!generated::schemaV2||magic!=0x32534443))||count!=(legacy?generated::moduleCount:N))throw std::runtime_error("invalid state header");
+ auto v=standalone::defaults();std::array<bool,N> seen{};
+ for(size_t i=0;i<N;++i)if(generated::params[i].mix)v[i]=1;
+ for(size_t j=0;j<count;++j){
+  const auto id=readLE(in,4);uint64_t bits=readLE(in,4);bits|=uint64_t(readLE(in,4))<<32;
+  size_t i=0;while(i<N&&generated::params[i].id!=id)++i;
+  if(i==N||seen[i]||(legacy&&generated::params[i].mix))throw std::runtime_error("invalid state parameter");
+  const auto x=std::bit_cast<double>(bits);if(!std::isfinite(x)||x<generated::params[i].min||x>generated::params[i].max)throw std::runtime_error("invalid state value");
+  seen[i]=true;v[i]=x;
+ }
+ if(in.peek()!=EOF)throw std::runtime_error("trailing state data");return v;
+}
+static void saveState(const char* file,const standalone::Values& values){
+ namespace fs=std::filesystem;if(fs::exists(file)||fs::is_symlink(file))throw std::runtime_error("state already exists");
+ std::ofstream out(file,std::ios::binary);if(!out)throw std::runtime_error("cannot create state");
+ writeLE(out,generated::schemaV2?0x32534443:0x31534443,4);writeLE(out,static_cast<uint32_t>(values.size()),4);
+ for(size_t i=0;i<values.size();++i){writeLE(out,generated::params[i].id,4);const auto bits=std::bit_cast<uint64_t>(values[i]);writeLE(out,uint32_t(bits),4);writeLE(out,uint32_t(bits>>32),4);}
+ out.close();if(!out)throw std::runtime_error("state write failed");
+}
+static int wav(const char* src,const char* dst,const standalone::Values& values=standalone::defaults()){
  namespace fs=std::filesystem;
  if(fs::exists(dst)||fs::is_symlink(dst))throw std::runtime_error("output already exists");
  std::ifstream in(src,std::ios::binary);if(!in)throw std::runtime_error("cannot open input");
@@ -41,7 +66,7 @@ static int wav(const char* src,const char* dst){
  else if(!std::memcmp(id,"data",4)){if(data!=std::streampos{})throw std::runtime_error("duplicate data");data=start;bytes=n;}
  in.seekg(start+std::streamoff(n+(n&1)));}
  if(!fmt||data==std::streampos{}||!bytes||bytes%(channels*width))throw std::runtime_error("missing or invalid PCM data");
- chipdip::v2::BlockChain chain(standalone::legacyConfig(),channels,rate);
+ chipdip::v2::BlockChain chain(standalone::configFrom(values),channels,rate);
  in.seekg(data);std::vector<uint32_t> samples;samples.reserve(bytes/width);
  constexpr unsigned block=257;std::array<double,block> l{},r{};std::array<double*,2> audio{l.data(),r.data()};
  const double scale=bits==24?8388608.:32768.;
@@ -60,6 +85,16 @@ static int wav(const char* src,const char* dst){
 namespace standalone {int windowCocoa(bool test);}
 #endif
 int main(int argc,char** argv){
+ try{
+  if(argc==3&&std::string_view(argv[1])=="--save-state"){saveState(argv[2],standalone::defaults());return 0;}
+  if(argc==4&&std::string_view(argv[1])=="--migrate-state"){saveState(argv[3],readState(argv[2]));return 0;}
+  if(argc==6&&std::string_view(argv[1])=="--edit-state"){
+   auto v=readState(argv[2]);const auto id=std::stoul(argv[4]);size_t i=0;while(i<v.size()&&generated::params[i].id!=id)++i;
+   size_t end=0;const double x=std::stod(argv[5],&end);if(i==v.size()||end!=std::strlen(argv[5])||!std::isfinite(x)||x<generated::params[i].min||x>generated::params[i].max)throw std::runtime_error("invalid state edit");v[i]=x;saveState(argv[3],v);return 0;
+  }
+  if(argc==5&&std::string_view(argv[1])=="--render-state")return wav(argv[3],argv[4],readState(argv[2]));
+ }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
+
 #ifdef CHIPDIP_STANDALONE_COCOA
  if(argc==1||(argc==2&&std::string_view(argv[1])=="--gui"))return standalone::windowCocoa(false);
  if(argc==2&&std::string_view(argv[1])=="--gui-test")return standalone::windowCocoa(true);

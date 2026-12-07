@@ -9,11 +9,14 @@ namespace standalone {
 struct Device {std::string_view id;unsigned channels;};
 inline constexpr std::array<Device,1> devices{{{"null-loopback",2}}};
 // Preserve v1 export ABI while routing the actual signal through the shared block engine.
-inline auto legacyConfig(){
+using Values=std::array<double,generated::params.size()>;
+inline Values defaults(){Values v{};for(size_t i=0;i<v.size();++i)v[i]=generated::params[i].initial;return v;}
+inline auto configFrom(const Values& values){
  std::array<chipdip::v2::ModuleConfig,generated::moduleCount> config{};
- for(const auto& p:generated::params){if(p.mix)config[p.module].mix=p.initial;else{config[p.module].kind=p.kind;config[p.module].value=p.initial;}}
+ for(size_t i=0;i<values.size();++i){const auto& p=generated::params[i];if(p.mix)config[p.module].mix=values[i];else{config[p.module].kind=p.kind;config[p.module].value=values[i];}}
  return config;
 }
+inline auto legacyConfig(){return configFrom(defaults());}
 class Callback {
  static constexpr size_t N=generated::params.size(),block=256;
  chipdip::v2::BlockChain chain;
