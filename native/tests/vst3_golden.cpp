@@ -4,7 +4,9 @@
 #include "pluginterfaces/vst/ivstcomponent.h"
 #include "pluginterfaces/vst/ivstaudioprocessor.h"
 #include "pluginterfaces/vst/ivsteditcontroller.h"
+#define chipdip bc08_vst_oracle
 #include "legacy_dsp.hpp"
+#undef chipdip
 #include <array>
 #include <bit>
 #include <cmath>
@@ -37,7 +39,7 @@ int main(int argc,char** argv){try{
   ok(processor->setBusArrangements(&arrangement,1,&arrangement,1),"arrangement");
   ProcessSetup setup{};setup.processMode=kRealtime;setup.symbolicSampleSize=kSample64;setup.maxSamplesPerBlock=257;setup.sampleRate=sr;
   ok(processor->setupProcessing(setup),"setup");ok(component->activateBus(kAudio,kInput,0,true),"input");ok(component->activateBus(kAudio,kOutput,0,true),"output");ok(component->setActive(true),"activate");ok(processor->setProcessing(true),"start");
-  std::array<std::vector<chipdip::Stage>,2> reference;
+  std::array<std::vector<bc08_vst_oracle::Stage>,2> reference;
   for(auto& chain:reference)for(auto& q:cfg){const double n=(q.initial-q.min)/(q.max-q.min);chain.emplace_back(q.kind,std::clamp(q.min+(q.max-q.min)*n,q.min,q.max),sr);}
   std::array<double,257> l{},r{},ol{},orr{};double* ip[]={l.data(),r.data()},*op[]={ol.data(),orr.data()};
   AudioBusBuffers in{},out{};in.numChannels=out.numChannels=channels;in.channelBuffers64=ip;out.channelBuffers64=op;

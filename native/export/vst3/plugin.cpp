@@ -90,7 +90,7 @@ class Processor final:public AudioEffect{
      const bool timed=c[k].queue&&c[k].queue->getPointCount()>0;
      v[k]=c[k].at(j,false);const double x=effective(k,v[k],rate);
      if(x!=nextSubmitted[k]||(timed&&j==0)){
-      events[used++]={static_cast<size_t>(i),k,Parameter::value,x,timed};nextSubmitted[k]=x;
+      events[used++]={static_cast<size_t>(i),k,chipdip::v2::Parameter::value,x,timed};nextSubmitted[k]=x;
      }
     }
     v[N]=c[N].at(j,true);bypass[i]=v[N]>=.5;
