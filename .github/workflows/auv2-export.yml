@@ -68,3 +68,40 @@ jobs:
           cmake --build "$RUNNER_TEMP/auv2-build" --config Release --target chipdip-auv2-verify --parallel 2
       - name: Load embedded AUv2 factory without installation
         run: ctest --test-dir "$RUNNER_TEMP/auv2-build" -C Release -R native_generated_auv2_bundle --no-tests=error --verbose --output-on-failure
+
+  golden-native:
+    needs: scope
+    if: ${{ needs.scope.outputs.run == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Confirm native architecture
+        shell: bash
+        run: |
+          arch="$(uname -m)"
+          if [[ "${{ matrix.os }}" == macos-15-intel ]]; then test "$arch" = x86_64; else test "$arch" = arm64; fi
+      - name: Build SDK lock helper
+        run: |
+          cmake -S native -B build/native -DCHIPDIP_CLAP_HOST_TESTS=OFF
+          cmake --build build/native --config Release --target chipdip-sdk-lock
+      - name: Acquire verified SDK sources
+        run: |
+          node -e 'require("./packages/build-engine/vst3-sdk.cjs").acquireSdk().then(p=>require("fs").cpSync(p,process.env.RUNNER_TEMP+"/vst3sdk",{recursive:true})).catch(e=>{console.error(e);process.exitCode=1})'
+          node -e 'require("./packages/build-engine/audio-unit-sdk.cjs").acquireSdk().then(p=>require("fs").cpSync(p,process.env.RUNNER_TEMP+"/AudioUnitSDK",{recursive:true})).catch(e=>{console.error(e);process.exitCode=1})'
+      - name: Build generated AUv2 golden and defective bundles
+        run: |
+          node tests/bc09-generate-auv2-golden.cjs "$RUNNER_TEMP/au-goldens"
+          cmake -S "$RUNNER_TEMP/au-goldens/case0" -B "$RUNNER_TEMP/au-golden-build" -DCHIPDIP_VST3_REVISION=9fad9770f2ae8542ab1a548a68c1ad1ac690abe0 -DCHIPDIP_VST3_SDK="$RUNNER_TEMP/vst3sdk" -DCHIPDIP_AUDIOUNIT_REVISION=bd98b31feff57a15989fcfab4cd86dc63382b1ac -DCHIPDIP_AUDIOUNIT_SDK="$RUNNER_TEMP/AudioUnitSDK" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$(uname -m)"
+          cmake --build "$RUNNER_TEMP/au-golden-build" --config Release --target chipdip-au-golden-all --parallel 2
+      - name: Independent AudioUnit golden, defect and auval acceptance
+        run: node tests/bc09-auv2-golden.cjs "$RUNNER_TEMP/au-golden-build/golden-Release.json"
