@@ -2,6 +2,7 @@
 // auval requires component discovery in the CI user's standard component directory.
 // Only generated fixtures are temporarily staged there; all are removed in finally.
 const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict'),{spawnSync}=require('node:child_process');
+const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function run(exe,args){const x=spawnSync(exe,args,{encoding:'utf8',timeout:180000,maxBuffer:16*1024*1024});if(x.stdout)console.log(x.stdout);if(x.stderr)console.error(x.stderr);assert(!x.error,x.error?.message);return x;}
 (async()=>{
  assert.equal(process.platform,'darwin');assert.equal(process.env.CI,'true','CI-only AU staging');
@@ -20,6 +21,23 @@ function run(exe,args){const x=spawnSync(exe,args,{encoding:'utf8',timeout:18000
   await fs.mkdir(dest);
   try{
    assert.equal(run('/usr/bin/ditto',[bundle,dest]).status,0);
+   // The embedded factory probe does not register this bundle with the OS.
+   // Confirm the staged plist and refresh only the disposable CI user's registrar.
+   const plist=path.join(dest,'Contents','Info.plist');
+   const metadata=run('/usr/bin/plutil',['-extract','AudioComponents','json','-o','-',plist]);
+   assert.equal(metadata.status,0,'missing AudioComponents metadata');
+   assert(JSON.parse(metadata.stdout).some(x=>x.type==='aufx'&&x.subtype===c.subtype&&x.manufacturer==='ChDp'&&x.factoryFunction==='AUWrapperFactory'));
+   const refresh=run('/usr/bin/killall',['-u',os.userInfo().username,'AudioComponentRegistrar']);
+   assert([0,1].includes(refresh.status),'registrar refresh failed');
+   // Discovery may be asynchronous. Wait for this exact component, not a substitute.
+   let discovered=false;
+   for(let attempt=0;attempt<15;attempt++){
+    const listing=run('/usr/bin/auval',['-a']);
+    assert.equal(listing.status,0,'auval discovery enumeration failed');
+    if(listing.stdout.split(/\r?\n/).some(line=>line.trim().split(/\s+/).slice(0,3).join(' ')==='aufx '+c.subtype+' ChDp')){discovered=true;break;}
+    await pause(1000);
+   }
+   assert(discovered,'AU registrar did not discover '+c.subtype);
    const result=run('/usr/bin/auval',['-v','aufx',c.subtype,'ChDp']);
    assert.equal(result.status,0,'auval failed '+c.subtype);assert.match(result.stdout,/AU VALIDATION SUCCEEDED/i);
    auvals++;console.log('PASS auval '+c.subtype);
