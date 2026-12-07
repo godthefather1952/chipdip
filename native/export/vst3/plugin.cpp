@@ -27,7 +27,7 @@ namespace {
 const FUID processorId(CHIPDIP_PROCESSOR_UID),controllerId(CHIPDIP_CONTROLLER_UID);
 constexpr size_t N=generated::params.size();
 constexpr ParamID bypassId=0x7fffffffu;
-static_assert(N>=1&&N<=32);
+static_assert(N>=1&&N<=64);
 static_assert(std::atomic<double>::is_always_lock_free);
 using Values=std::array<double,N+1>;
 double plain(size_t i,double v){const auto& q=generated::params[i];return std::clamp(q.min+(q.max-q.min)*v,q.min,q.max);}
@@ -84,7 +84,7 @@ class Processor final:public AudioEffect{
  };
  template<class T>bool render(ProcessData& d,std::array<Cursor,N+1>& c,Values& v,T** in,T** out,int32 channels){
   using namespace chipdip::v2;
-  constexpr int32 chunk=128;
+  constexpr int32 chunk=static_cast<int32>(std::min<size_t>(128,BlockChain::maxEvents/N));
   std::array<double,chunk> l{},r{},dryL{},dryR{};
   std::array<double*,2> audio{l.data(),r.data()};
   std::array<bool,chunk> bypass{};

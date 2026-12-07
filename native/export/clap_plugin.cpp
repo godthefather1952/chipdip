@@ -35,7 +35,7 @@
 
 namespace {
 constexpr auto N=generated::params.size();
-static_assert(N>=1&&N<=32);
+static_assert(N>=1&&N<=64);
 static_assert(std::atomic<double>::is_always_lock_free);
 const char* const features[]={CLAP_PLUGIN_FEATURE_AUDIO_EFFECT,CLAP_PLUGIN_FEATURE_STEREO,nullptr};
 const clap_plugin_descriptor_t desc={CLAP_VERSION,generated::identity,generated::name,"CHIPDIP","","","","0.1","Generated DSP chain",features};

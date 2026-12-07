@@ -57,6 +57,8 @@ jobs:
         run: node tests/bc09-standalone-golden.cjs
       - name: Native standalone V1 and V2 state acceptance
         run: node tests/bc09-standalone-state.cjs
+      - name: Native standalone EQ state migration and independent audio
+        run: node tests/bc09-standalone-eq.cjs
   auv2:
     if: ${{ needs.scope.outputs.run == 'true' }}
     needs: scope

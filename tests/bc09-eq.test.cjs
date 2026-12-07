@@ -23,3 +23,5 @@ test('V2 default migration, range checks and frozen additional IDs for every for
  const bad=structuredClone(p);bad.modules.at(-1).parameters.gain=1;assert.throws(()=>normalize(bad));
  const control={moduleId:p.modules[0].id,key:'q',type:'knob',label:'Q',x:0,y:0};const layout={version:2,width:320,height:240,background:'#202020',accent:'#ffff00',controls:[control]};assert.equal(normalize({...p,layout}).layout.controls[0].key,'q');assert.throws(()=>normalize({...p,layout:{...layout,controls:[{...control,moduleId:p.modules.at(-1).id,key:'gain'}]}}));
 });
+
+test('16 full EQ stages export 64 bounded controls without ID collisions',()=>{const p={...old,modules:Array.from({length:16},(_,i)=>({id:'full-eq-'+i,kind:'parametric_bell',parameters:{value:1000,mix:1,gain:0,q:Math.SQRT1_2}}))};for(const fn of [plan,vstPlan]){const a=fn(p,'com.chipdip.eq.capacity');assert.equal(a.params.length,64);assert.equal(layoutPlan(a).controls.length,64);}});
