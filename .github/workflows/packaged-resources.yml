@@ -30,3 +30,13 @@ jobs:
         run: npx --no-install electron tests/packaged-integrity.cjs
         env:
           ELECTRON_RUN_AS_NODE: '1'
+      - name: Install QA driver
+        run: npm install --no-save --package-lock=false playwright@1.59.1
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth
+      - name: Relocate and launch actual packaged desktop
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a node qa/packaged-launch.cjs; else node qa/packaged-launch.cjs; fi
