@@ -19,11 +19,12 @@ const g=require('./fixtures/bc09/legacy-project.json');
  const guard='sr<8000||sr>192000';assert(oracle.includes(guard));
  await fs.writeFile(path.join(first,'legacy_dsp.hpp'),oracle.replace(guard,'sr<=0||(name!="gain"&&sr<8000)'));
  await fs.copyFile(path.join(__dirname,'../native/tests/expect_vst3_defect.cmake'),path.join(first,'expect_vst3_defect.cmake'));
+ await fs.copyFile(path.join(__dirname,'../native/tests/native_state_roundtrip.cmake'),path.join(first,'native_state_roundtrip.cmake'));
  let cm=[
  'if(APPLE)','  set(golden_module "\${SDK_ROOT}/public.sdk/source/vst/hosting/module_mac.mm")',
  'elseif(WIN32)','  set(golden_module "\${SDK_ROOT}/public.sdk/source/vst/hosting/module_win32.cpp")',
  'else()','  set(golden_module "\${SDK_ROOT}/public.sdk/source/vst/hosting/module_linux.cpp")','endif()',
- 'add_executable(chipdip-vst3-golden-host vst3_golden.cpp "\${golden_module}")',
+ 'add_executable(chipdip-vst3-golden-host vst3_golden.cpp "\${golden_module}" "\${SDK_ROOT}/public.sdk/source/common/memorystream.cpp")',
  'target_include_directories(chipdip-vst3-golden-host PRIVATE "\${SDK_ROOT}")',
  'target_link_libraries(chipdip-vst3-golden-host PRIVATE sdk_hosting \${CMAKE_DL_LIBS})',
  'if(APPLE)','  set_source_files_properties("\${golden_module}" PROPERTIES COMPILE_FLAGS "-fobjc-arc")',
@@ -42,5 +43,10 @@ const g=require('./fixtures/bc09/legacy-project.json');
   if(factor===undefined)cm+='add_test(NAME bc09_vst3_golden_'+id+' COMMAND chipdip-vst3-golden-host "\${golden_package}" '+args+')\n';
   else cm+='add_test(NAME bc09_vst3_'+id+' COMMAND "\${CMAKE_COMMAND}" "-DHOST=$<TARGET_FILE:chipdip-vst3-golden-host>" "-DPLUGIN=\${golden_package}" "-DARGS='+args+'" -P "\${CMAKE_CURRENT_SOURCE_DIR}/expect_vst3_defect.cmake")\n';
  }
+ const {normalize}=require('../packages/project-engine/module-registry.cjs'),mix=require('./fixtures/bc09/mix-ids.json')[0];
+ const p2=normalize(projects[0]);p2.modules[0].parameters.mix=.25;
+ await exportVst3(p2,'com.chipdip.golden.case0',path.join(root,'statev2'));
+ cm+='smtg_add_vst3plugin(chipdip-vst3-statev2 "../statev2/plugin.cpp")\ntarget_link_libraries(chipdip-vst3-statev2 PRIVATE sdk)\ntarget_include_directories(chipdip-vst3-statev2 PRIVATE "\${SDK_ROOT}")\ntarget_compile_features(chipdip-vst3-statev2 PRIVATE cxx_std_20)\nif(WIN32)\ntarget_compile_definitions(chipdip-vst3-statev2 PRIVATE NOMINMAX)\nendif()\nif(APPLE)\nsmtg_target_set_bundle(chipdip-vst3-statev2 BUNDLE_IDENTIFIER "com.chipdip.golden.case0" COMPANY_NAME "CHIPDIP")\nendif()\nadd_dependencies(chipdip-vst3-golden-all chipdip-vst3-statev2)\nget_target_property(old_state_bundle chipdip-generated-vst3 SMTG_PLUGIN_PACKAGE_PATH)\nget_target_property(new_state_bundle chipdip-vst3-statev2 SMTG_PLUGIN_PACKAGE_PATH)\n';
+ cm+='add_test(NAME bc09_vst3_state_roundtrip COMMAND "\${CMAKE_COMMAND}" "-DHOST=$<TARGET_FILE:chipdip-vst3-golden-host>" "-DOLD=\${old_state_bundle}" "-DNEW=\${new_state_bundle}" "-DROOT=\${CMAKE_CURRENT_BINARY_DIR}/bc09-vst-state" "-DPREFIX=vst" "-DVALUE_ID='+g.ids[0].vst3+'" "-DMIX_ID='+mix.vst3+'" -P "\${CMAKE_CURRENT_SOURCE_DIR}/native_state_roundtrip.cmake")\n';
  await fs.appendFile(path.join(first,'CMakeLists.txt'),'\n'+cm.replaceAll('\\\${','\${'));
 })().catch(e=>{console.error(e);process.exitCode=1;});
