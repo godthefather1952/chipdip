@@ -822,5 +822,165 @@
         "smoothingMs": 5
       }
     }
+  },
+  "soft_clipper": {
+    "parameters": {
+      "value": {
+        "min": -24,
+        "max": 0,
+        "default": -6,
+        "label": "Soft clip ceiling (dB)",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "hard_clipper": {
+    "parameters": {
+      "value": {
+        "min": -24,
+        "max": 0,
+        "default": -6,
+        "label": "Hard clip ceiling (dB)",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "overdrive": {
+    "parameters": {
+      "value": {
+        "min": 0,
+        "max": 36,
+        "default": 12,
+        "label": "Overdrive drive (dB)",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "tube_saturation": {
+    "parameters": {
+      "value": {
+        "min": 0,
+        "max": 24,
+        "default": 6,
+        "label": "Tube drive (dB)",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "tape_saturation": {
+    "parameters": {
+      "value": {
+        "min": 0,
+        "max": 24,
+        "default": 6,
+        "label": "Tape drive (dB)",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "waveshaper": {
+    "parameters": {
+      "value": {
+        "min": 0,
+        "max": 0.95,
+        "default": 0.5,
+        "label": "Waveshaper amount",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "bitcrusher": {
+    "parameters": {
+      "value": {
+        "min": 1,
+        "max": 16,
+        "default": 8,
+        "label": "Bit depth",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "sample_rate_reducer": {
+    "parameters": {
+      "value": {
+        "min": 100,
+        "max": 48000,
+        "default": 8000,
+        "label": "Hold rate (Hz)",
+        "step": 1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      }
+    }
   }
 }

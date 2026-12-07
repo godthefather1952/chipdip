@@ -11,7 +11,7 @@ namespace chipdip {
 inline double db(double x){return 20.0*std::log10(std::max(x,1e-12));}
 inline double linear(double x){return std::pow(10.0,x/20.0);}
 struct Stage{
- enum class Kind{gain,lowpass,saturation,highpass,compressor,limiter,gate,delay,tremolo,chorus,ambience,dc_blocker,stereo_width,stereo_balance,low_shelf,high_shelf,parametric_bell,notch,bandpass,allpass,resonant_lowpass,resonant_highpass,tilt_eq,lowpass_24,highpass_24};
+ enum class Kind{gain,lowpass,saturation,highpass,compressor,limiter,gate,delay,tremolo,chorus,ambience,dc_blocker,stereo_width,stereo_balance,low_shelf,high_shelf,parametric_bell,notch,bandpass,allpass,resonant_lowpass,resonant_highpass,tilt_eq,lowpass_24,highpass_24,soft_clipper,hard_clipper,overdrive,tube_saturation,tape_saturation,waveshaper,bitcrusher,sample_rate_reducer};
  Kind kind; double value,state=0,coefficient=0,envelope=0,phase=0,rate=0,attack=0,release=0;
  // New filters: normalized bilinear-transform coefficients, transposed direct form II.
  double b0=1,b1=0,b2=0,a1=0,a2=0,z1=0,z2=0;
@@ -25,6 +25,28 @@ struct Stage{
  }
  static bool hasEqQ(std::string_view name) noexcept {
   return (hasEqGain(name)&&name!="tilt_eq")||name=="notch"||name=="bandpass"||name=="allpass"||name=="resonant_lowpass"||name=="resonant_highpass";
+ }
+ // BC09-03 memoryless/trusted distortion. value: ceiling dB (clippers), drive dB,
+ // shaper amount, bit depth or hold rate Hz. Bounds are validated before mutation.
+ static bool isDistortion(std::string_view name) noexcept {
+  return name=="soft_clipper"||name=="hard_clipper"||name=="overdrive"||name=="tube_saturation"||name=="tape_saturation"||name=="waveshaper"||name=="bitcrusher"||name=="sample_rate_reducer";
+ }
+ static Kind distortionKind(std::string_view name) noexcept {
+  if(name=="soft_clipper")return Kind::soft_clipper;if(name=="hard_clipper")return Kind::hard_clipper;if(name=="overdrive")return Kind::overdrive;if(name=="tube_saturation")return Kind::tube_saturation;
+  if(name=="tape_saturation")return Kind::tape_saturation;if(name=="waveshaper")return Kind::waveshaper;if(name=="bitcrusher")return Kind::bitcrusher;return Kind::sample_rate_reducer;
+ }
+ bool setDistortion(double v) noexcept {
+  if(!std::isfinite(v))return false;
+  switch(kind){
+   case Kind::soft_clipper:case Kind::hard_clipper:if(v<-24||v>0)return false;coefficient=linear(v);break;
+   case Kind::overdrive:if(v<0||v>36)return false;coefficient=linear(v);break;
+   case Kind::tube_saturation:case Kind::tape_saturation:if(v<0||v>24)return false;coefficient=linear(v);break;
+   case Kind::waveshaper:if(v<0||v>.95)return false;coefficient=2*v/(1-v);break;
+   case Kind::bitcrusher:if(v<1||v>16)return false;coefficient=std::exp2(1-v);break;
+   case Kind::sample_rate_reducer:if(v<100||v>48000)return false;coefficient=std::min(1.,std::round(v)/rate);break; // whole-Hz hold rate
+   default:return false;
+  }
+  value=v;return true;
  }
  // Analog numerator/denominator coefficients in descending powers of s,
  // bilinear transformed with a prewarped frequency. No state or history reset.
@@ -93,6 +115,7 @@ struct Stage{
   else if(name=="ambience"&&v>=0&&v<=.75){kind=Kind::ambience;buffer.assign(historySamples(name,sr),0);}
   else if(name=="stereo_width"&&v>=0&&v<=2)kind=Kind::stereo_width;
   else if(name=="stereo_balance"&&v>=-1&&v<=1)kind=Kind::stereo_balance;
+ else if(isDistortion(name)){kind=distortionKind(name);if(!setDistortion(v))throw std::invalid_argument("invalid distortion value");}
   else if(isFrequency(name)&&name!="lowpass"&&name!="highpass"){
    if(name=="dc_blocker")kind=Kind::dc_blocker;else if(name=="low_shelf")kind=Kind::low_shelf;else if(name=="high_shelf")kind=Kind::high_shelf;
    else if(name=="parametric_bell")kind=Kind::parametric_bell;else if(name=="notch")kind=Kind::notch;else if(name=="bandpass")kind=Kind::bandpass;else if(name=="resonant_lowpass")kind=Kind::resonant_lowpass;else if(name=="resonant_highpass")kind=Kind::resonant_highpass;else if(name=="tilt_eq")kind=Kind::tilt_eq;else if(name=="lowpass_24")kind=Kind::lowpass_24;else if(name=="highpass_24")kind=Kind::highpass_24;else kind=Kind::allpass;
@@ -115,6 +138,7 @@ struct Stage{
    case Kind::stereo_width:if(v<0||v>2)return false;break;
    case Kind::stereo_balance:if(v<-1||v>1)return false;break;
    case Kind::dc_blocker:case Kind::low_shelf:case Kind::high_shelf:case Kind::parametric_bell:case Kind::notch:case Kind::bandpass:case Kind::allpass:case Kind::resonant_lowpass:case Kind::resonant_highpass:case Kind::tilt_eq:case Kind::lowpass_24:case Kind::highpass_24:if(!filter(v))return false;break;
+   case Kind::soft_clipper:case Kind::hard_clipper:case Kind::overdrive:case Kind::tube_saturation:case Kind::tape_saturation:case Kind::waveshaper:case Kind::bitcrusher:case Kind::sample_rate_reducer:return setDistortion(v);
    default:return false;
   }
   value=v;return true;
@@ -149,6 +173,14 @@ struct Stage{
     if(kind==Kind::highpass_24){const double v=b02*y+z12;z12=b12*y-a12*v+z22;z22=b22*y-a22*v;return v;}
     return y;
    }
+   case Kind::soft_clipper:return coefficient*std::tanh(x/coefficient);
+   case Kind::hard_clipper:return std::min(std::max(x,-coefficient),coefficient);
+   case Kind::overdrive:{const double u=coefficient*x;return u>=0?std::tanh(u):std::tanh(1.5*u)/1.5;}
+   case Kind::tube_saturation:{const double u=coefficient*x;return u>=0?std::tanh(u):std::tanh(u-.25*u*u);}
+   case Kind::tape_saturation:{const double u=coefficient*x;return std::atan(1.5707963267948966*u)*.6366197723675814;}
+   case Kind::waveshaper:return (1+coefficient)*x/(1+coefficient*std::abs(x));
+   case Kind::bitcrusher:return std::round(x/coefficient)*coefficient;
+   case Kind::sample_rate_reducer:phase+=coefficient;if(phase>=1){phase-=1;state=x;}return state;
    // Scalar mono interpretation: stereo-only stages are identity.
    case Kind::stereo_width:case Kind::stereo_balance:return x;
   }
