@@ -124,7 +124,7 @@ void batchTest(IComponent* component,IEditController* controller,IAudioProcessor
   ParameterChanges edits(f.params.size());for(const auto& q:f.params)point(edits,q.id,0,(row.plain(q.key)-q.min)/(q.max-q.min));ProcessData edit{};edit.inputParameterChanges=&edits;ok(processor->process(edit),"batch untimed edit");
   renderRow(component,processor,row);
  }
- if(!f.rows.empty()&&f.rows.front().distortion)distortionState(component,processor,f,fresh);
+ if(!f.rows.empty()&&(f.rows.front().distortion||f.rows.front().modulation))distortionState(component,processor,f,fresh);
  f.passed();
 }
 void latencyTest(IComponent* component,IEditController* controller,IAudioProcessor* processor,bool capacity){
