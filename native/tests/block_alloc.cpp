@@ -48,10 +48,10 @@ int main(){
  using namespace chipdip::v2;
  // Prove the hook cannot pass vacuously; indirect volatile calls defeat allocation elision.
  auto* (*volatile alloc)(size_t)=static_cast<void*(*)(size_t)>(&::operator new);
- armed=true;auto p=alloc(32);armed=false;::operator delete(p);if(!hits)return 1;
+ armed=true;auto p=alloc(32);armed=false;::operator delete(p);if(!hits)return 1;std::cout<<"PASS operator new positive control\n";
 #ifdef CHIPDIP_WRAP_C_ALLOC
  hits=0;void* (*volatile cAlloc)(size_t)=&std::malloc;
- armed=true;p=cAlloc(32);armed=false;std::free(p);if(!hits)return 2;
+ armed=true;p=cAlloc(32);armed=false;std::free(p);if(!hits)return 2;std::cout<<"PASS C malloc positive control\n";
 #endif
  std::vector<ModuleConfig> cfg;for(auto& s:registry)cfg.push_back({std::string(s.kind),s.value.initial,1});
  for(double sr:{44100.,48000.,96000.,192000.})for(size_t n:{1u,2u}){

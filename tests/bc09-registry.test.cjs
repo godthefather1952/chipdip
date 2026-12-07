@@ -5,7 +5,7 @@ const {kinds}=require('../packages/project-engine/project.cjs'),g=require('./fix
 test('native registry matches canonical descriptors and frozen legacy bounds',()=>{
  const header=fs.readFileSync(path.join(__dirname,'../native/src/module_registry.hpp'),'utf8');
  const rows=Object.entries(registry).map(([k,{parameters:v}])=>{const {smoothingMs,...legacy}=v.value;assert.deepEqual(legacy,kinds[k]);return ' {"'+k+'",{'+[v.value.min,v.value.max,v.value.default,v.value.smoothingMs].join(',')+'},{'+[v.mix.min,v.mix.max,v.mix.default,v.mix.smoothingMs].join(',')+'}},';});
- assert.equal(header.split('\n').filter(s=>s.startsWith(' {"')).join('\n'),rows.join('\n'));
+ assert.equal(header.split(/\r?\n/).filter(s=>s.startsWith(' {"')).join('\n'),rows.join('\n'));
 });
 test('native v2 parameter maps and stable legacy identities',()=>{
  const p=normalize(g.v1);assert.deepEqual(p,normalize(g.v2));assert(p.modules.every(m=>m.parameters.mix===1));
