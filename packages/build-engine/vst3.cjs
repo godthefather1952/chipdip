@@ -24,12 +24,12 @@ async function compileVst3(project,identity,destination,{signal,onProgress=()=>{
  signal=signal?AbortSignal.any([signal,release.signal]):release.signal;
  
  try{sdk=await require('./vst3-sdk.cjs').acquireSdk({signal,locked:true});}catch(e){return {ok:false,stage:'sdk',reason:signal?.aborted?'cancelled':'sdk-verification-failed',log:e.message};}
- opts.push('-DCHIPDIP_VST3_SDK='+sdk);
+ opts.push('-DCHIPDIP_VST3_SDK='+sdk,'-DCHIPDIP_VST3_REVISION='+require('./vst3-sdk.cjs').SHA);
  // Fixed host fixture only when the project matches the trusted gain fixture.
  // Production compilation never accepts a host source or CMake arguments.
 
  for(const [stage,args] of [['configure',['-S',source,'-B',build,'-DCMAKE_BUILD_TYPE=Release',...opts]],['compile',['--build',build,'--config','Release','--target','chipdip-generated-vst3','--parallel','2']]]){
- if(release){try{release.assertHeld();await require('./sdk-integrity.cjs').verifyContent(sdk,require('./trusted-sdk/vst3.json'));if(apple)await require('./sdk-integrity.cjs').verifyContent(apple,require('./trusted-sdk/audio-unit.json'));release.assertHeld();}catch(e){return {ok:false,stage:'sdk',reason:'sdk-verification-failed',log:e.message};}}
+ if(release){try{release.assertHeld();await require('./sdk-integrity.cjs').verifyContent(sdk,require('./trusted-sdk/vst3.json'),{rejectGit:true});if(apple)await require('./sdk-integrity.cjs').verifyContent(apple,require('./trusted-sdk/audio-unit.json'),{rejectGit:true});release.assertHeld();}catch(e){return {ok:false,stage:'sdk',reason:'sdk-verification-failed',log:e.message};}}
  onProgress(stage);const r=await runStage(t.tools.cmake.path,args,{cwd,signal,timeout:600000,limit:262144});if(!r.ok)return {...r,stage};}
  onProgress('validate');
  const name='chipdip-generated-vst3.vst3';

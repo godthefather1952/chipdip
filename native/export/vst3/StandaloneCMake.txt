@@ -12,15 +12,11 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 if(NOT EXISTS "${CHIPDIP_VST3_SDK}/public.sdk/source/vst/vstaudioeffect.h")
   message(FATAL_ERROR "Supply the complete pinned VST3 SDK via CHIPDIP_VST3_SDK")
 endif()
-find_package(Git REQUIRED)
-execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${CHIPDIP_VST3_SDK}" rev-parse HEAD OUTPUT_VARIABLE sdk_sha OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE sdk_status)
-if(NOT sdk_status EQUAL 0 OR NOT sdk_sha STREQUAL "9fad9770f2ae8542ab1a548a68c1ad1ac690abe0")
+# Production worker verifies every source byte against the pinned manifest.
+if(NOT CHIPDIP_VST3_REVISION STREQUAL "9fad9770f2ae8542ab1a548a68c1ad1ac690abe0")
   message(FATAL_ERROR "Unexpected VST3 SDK revision")
 endif()
-execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${CHIPDIP_VST3_SDK}" submodule status --recursive OUTPUT_VARIABLE submodules RESULT_VARIABLE sub_status)
-if(NOT sub_status EQUAL 0 OR submodules MATCHES "(^|\n)[+-U]")
-  message(FATAL_ERROR "SDK submodules missing or not at pinned revisions")
-endif()
+set(GIT_EXECUTABLE "${CMAKE_CURRENT_BINARY_DIR}/chipdip-git-disabled" CACHE FILEPATH "Git disabled for verified SDK builds" FORCE)
 # The official SDK includes pinned VSTGUI sources. Only layout-bearing exports
 # compile native editor code; the original headless fixtures stay lightweight.
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/editor.uidesc")

@@ -28,11 +28,11 @@ async function compile(format,project,identity,destination,{signal,onProgress=()
  signal=signal?AbortSignal.any([signal,release.signal]):release.signal;
  try{sdk=await require('./vst3-sdk.cjs').acquireSdk({signal,locked:true});}catch(e){return {ok:false,stage:'sdk',reason:'sdk-verification-failed',log:e.message};}
  try{apple=await require('./audio-unit-sdk.cjs').acquireSdk({signal,locked:true});}catch(e){return {ok:false,stage:'sdk',reason:'sdk-verification-failed',log:e.message};}
- opts.push('-DCHIPDIP_VST3_SDK='+sdk,'-DCHIPDIP_AUDIOUNIT_SDK='+apple,'-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64');
+ opts.push('-DCHIPDIP_VST3_SDK='+sdk,'-DCHIPDIP_VST3_REVISION='+require('./vst3-sdk.cjs').SHA,'-DCHIPDIP_AUDIOUNIT_SDK='+apple,'-DCHIPDIP_AUDIOUNIT_REVISION='+require('./audio-unit-sdk.cjs').SHA,'-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64');
  }else opts.push('-DCHIPDIP_PHYSICAL_AUDIO=ON');
  const target=au?'chipdip-generated-auv2':'chipdip-standalone';
  for(const [stage,args] of [['configure',['-S',source,'-B',build,'-DCMAKE_BUILD_TYPE=Release',...opts]],['compile',['--build',build,'--config','Release','--target',target,'--parallel','2']]]){
- if(release){try{release.assertHeld();await require('./sdk-integrity.cjs').verifyContent(sdk,require('./trusted-sdk/vst3.json'));if(apple)await require('./sdk-integrity.cjs').verifyContent(apple,require('./trusted-sdk/audio-unit.json'));release.assertHeld();}catch(e){return {ok:false,stage:'sdk',reason:'sdk-verification-failed',log:e.message};}}
+ if(release){try{release.assertHeld();await require('./sdk-integrity.cjs').verifyContent(sdk,require('./trusted-sdk/vst3.json'),{rejectGit:true});if(apple)await require('./sdk-integrity.cjs').verifyContent(apple,require('./trusted-sdk/audio-unit.json'),{rejectGit:true});release.assertHeld();}catch(e){return {ok:false,stage:'sdk',reason:'sdk-verification-failed',log:e.message};}}
  onProgress(stage);const r=await run(stage,t.tools.cmake.path,args);if(!r.ok)return r;}
  onProgress('validate');
  const name=au?target+'.component':target+(process.platform==='win32'?'.exe':'');

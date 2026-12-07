@@ -14,7 +14,7 @@ async function acquireSdk({signal,onLog,locked=false}={}){
  const run=async(args)=>{const r=await runStage(git,['-c','core.autocrlf=false','-c','core.eol=lf','-c','core.hooksPath='+path.join(root,'disabled-hooks'),...args],{cwd:root,signal,timeout:300000,limit:1048576});if(!r.ok||r.truncated)throw Error('SDK Git operation failed: '+(r.reason||'output limit')+' '+r.log);return r.stdout.trimEnd();};
  const manifest=require('./trusted-sdk/vst3.json');
  if(manifest.revision!==SHA)throw Error('Trusted SDK revision mismatch');
- const verify=dir=>require('./sdk-integrity.cjs').verifyContent(dir,manifest);
+ const verify=dir=>require('./sdk-integrity.cjs').verifyContent(dir,manifest,{rejectGit:true});
  return await require('./sdk-recovery.cjs').recoverCache(sdk,{signal,onLog,verify,fetchClean:async()=>{
  const tmp=await fs.mkdtemp(path.join(root,'incoming-'));
  try{
@@ -22,6 +22,8 @@ async function acquireSdk({signal,onLog,locked=false}={}){
  await run(['-C',tmp,'config','core.autocrlf','false']);
  await run(['-C',tmp,'checkout','--detach',SHA]);
  await run(['-C',tmp,'submodule','update','--init','--recursive','--checkout','--jobs','2']);
+ await require('./sdk-integrity.cjs').verifyContent(tmp,manifest);
+ await require('./sdk-integrity.cjs').stripGit(tmp);
  await verify(tmp);
  if(signal?.aborted)throw Error('SDK recovery cancelled');
  await fs.rename(tmp,sdk);
