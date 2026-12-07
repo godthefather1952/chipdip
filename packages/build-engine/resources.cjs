@@ -23,10 +23,11 @@ function createResolver({packaged,resourcesPath,developmentRoot=checkoutRoot,pla
   }catch(e){throw Error('Native resource unavailable: '+name,{cause:e});}
  };
 }
-let configured;
+let configured,packagedRoot;
 function configureResources(options){
  if(configured)throw Error('Resource mode already configured');
  configured=createResolver(options);
+ if(options.packaged)packagedRoot=options.resourcesPath;
 }
 function nativeExecutable(name){
  if(!configured){
@@ -35,4 +36,8 @@ function nativeExecutable(name){
  }
  return configured(name);
 }
-module.exports={createResolver,configureResources,nativeExecutable};
+function verifyCompileResources(){
+ if(!configured&&process.versions.electron)throw Error('Electron resource mode not configured');
+ if(packagedRoot)require('./resource-integrity.cjs').verifyPackagedResources(packagedRoot,nativeExecutable);
+}
+module.exports={createResolver,configureResources,nativeExecutable,verifyCompileResources};

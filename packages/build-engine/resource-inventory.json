@@ -26,7 +26,8 @@
     "packages/build-engine/notices/THIRD_PARTY_NOTICES.md",
     "packages/build-engine/notices/CLAP-LICENSE.txt",
     "packages/build-engine/notices/VST3-SDK-LICENSE.txt",
-    "packages/build-engine/notices/AudioUnitSDK-LICENSE.txt"
+    "packages/build-engine/notices/AudioUnitSDK-LICENSE.txt",
+    "packages/build-engine/resource-integrity.cjs"
   ],
   "helpers": [
     "chipdip-render",

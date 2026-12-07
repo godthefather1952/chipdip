@@ -3,6 +3,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
 const {plan,exportSource}=require('../export-engine/clap.cjs');
 const {detectToolchain}=require('./toolchain.cjs');
 const {runStage}=require('./supervisor.cjs');
+const {verifyCompileResources}=require('./resources.cjs');
 async function compileClap(project,identity,destination,{signal,onProgress=()=>{}}={}){
  plan(project,identity);
  if(!path.isAbsolute(destination))throw Error('Absolute new destination required');
@@ -12,6 +13,7 @@ async function compileClap(project,identity,destination,{signal,onProgress=()=>{
  let success=false,cwd;
  try{
  if(signal?.aborted)return {ok:false,reason:'cancelled'};
+ try{verifyCompileResources();}catch(e){return {ok:false,stage:'resources',reason:'resource-integrity-failed',log:e.message};}
  cwd=await fs.mkdtemp(path.join(os.tmpdir(),'chipdip-clap-'));
  onProgress('toolchain');const t=await detectToolchain({signal});
  if(!t.ready)return {ok:false,reason:signal?.aborted?'cancelled':'toolchain-unavailable',issues:t.issues};
@@ -22,6 +24,7 @@ async function compileClap(project,identity,destination,{signal,onProgress=()=>{
  if(t.tools.sdk)opts.push('-DCMAKE_OSX_SYSROOT='+t.tools.sdk.path);
  if(process.platform==='linux')opts.push('-DCHIPDIP_REQUIRE_X11_GUI=ON');
  for(const [stage,args] of [['configure',['-S',source,'-B',build,'-DCMAKE_BUILD_TYPE=Release',...opts]],['compile',['--build',build,'--config','Release','--parallel','2']]]){
+ try{verifyCompileResources();}catch(e){return {ok:false,stage:'resources',reason:'resource-integrity-failed',log:e.message};}
  onProgress(stage);const r=await runStage(t.tools.cmake.path,args,{cwd,signal,timeout:300000,limit:262144});if(!r.ok)return {...r,stage};}
  onProgress('validate');
  const root=path.join(build,'artifact','Release'),name='chipdip-generated-clap.clap',artifact=path.join(root,name);

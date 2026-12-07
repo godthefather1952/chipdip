@@ -5,6 +5,7 @@ const {exportSource}=require('../export-engine/standalone.cjs');
 const {auPlan,exportAuv2}=require('../export-engine/auv2.cjs');
 const {detectToolchain,findExecutable}=require('./toolchain.cjs');
 const {runStage}=require('./supervisor.cjs');
+const {verifyCompileResources}=require('./resources.cjs');
 async function compile(format,project,identity,destination,{signal,onProgress=()=>{},manufacturer,subtype}={}){
  const au=format==='auv2';
  if(au){auPlan(project,identity,manufacturer,subtype);if(process.platform!=='darwin')return {ok:false,reason:'unsupported-platform'};}else plan(project,identity);
@@ -13,6 +14,7 @@ async function compile(format,project,identity,destination,{signal,onProgress=()
  let success=false,cwd,release,sdk,apple;
  try{
  if(signal?.aborted)return {ok:false,reason:'cancelled'};
+ try{verifyCompileResources();}catch(e){return {ok:false,stage:'resources',reason:'resource-integrity-failed',log:e.message};}
  cwd=await fs.mkdtemp(path.join(os.tmpdir(),'chipdip-'+format+'-'));
  onProgress('toolchain');const t=await detectToolchain({signal});
  if(!t.ready)return {ok:false,reason:signal?.aborted?'cancelled':'toolchain-unavailable',issues:t.issues};
@@ -33,6 +35,7 @@ async function compile(format,project,identity,destination,{signal,onProgress=()
  const target=au?'chipdip-generated-auv2':'chipdip-standalone';
  for(const [stage,args] of [['configure',['-S',source,'-B',build,'-DCMAKE_BUILD_TYPE=Release',...opts]],['compile',['--build',build,'--config','Release','--target',target,'--parallel','2']]]){
  if(release){try{release.assertHeld();await require('./sdk-integrity.cjs').verifyContent(sdk,require('./trusted-sdk/vst3.json'),{rejectGit:true});if(apple)await require('./sdk-integrity.cjs').verifyContent(apple,require('./trusted-sdk/audio-unit.json'),{rejectGit:true});release.assertHeld();}catch(e){return {ok:false,stage:'sdk',reason:'sdk-verification-failed',log:e.message};}}
+ try{verifyCompileResources();}catch(e){return {ok:false,stage:'resources',reason:'resource-integrity-failed',log:e.message};}
  onProgress(stage);const r=await run(stage,t.tools.cmake.path,args);if(!r.ok)return r;}
  onProgress('validate');
  const name=au?target+'.component':target+(process.platform==='win32'?'.exe':'');
