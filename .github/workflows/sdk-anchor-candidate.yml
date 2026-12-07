@@ -1,0 +1,32 @@
+name: CHIPDIP canonical SDK anchor candidate
+on:
+  push:
+    branches: ['track/bc07-sdk-integrity']
+    paths: ['.github/workflows/sdk-anchor-candidate.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: trusted-sdk-manifest-candidates
+          run-id: 47722334381
+          github-token: ${{ github.token }}
+          path: packages/build-engine/trusted-sdk
+      - name: Check reviewed manifest digests
+        run: |
+          cd packages/build-engine/trusted-sdk
+          echo '50fb23cc6b7c090a85b23e9213d2205b9dfea944814282849bf26a2a32aee36f  audio-unit.json' | sha256sum -c -
+          echo 'b04cf94827a9b87771f057e6af340231c45de3f77c23e4e79fede9a1defb6d13  vst3.json' | sha256sum -c -
+      - name: Commit candidate for review
+        run: |
+          git switch -c track/bc07-canonical-anchors
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add packages/build-engine/trusted-sdk/audio-unit.json packages/build-engine/trusted-sdk/vst3.json
+          git commit -m 'Record canonical SDK byte manifests verified on Linux Windows macOS'
+          git push origin HEAD:refs/heads/track/bc07-canonical-anchors
