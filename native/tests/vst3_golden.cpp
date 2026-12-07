@@ -34,7 +34,9 @@ int main(int argc,char** argv){try{
  FUnknownPtr<IAudioProcessor> processor(component.get());check(processor!=nullptr,"audio processor");
  check(controller->getParameterCount()==static_cast<int32>(cfg.size()+1),"parameter count");
  for(size_t i=0;i<cfg.size();++i){ParameterInfo info{};ok(controller->getParameterInfo(static_cast<int32>(i),info),"parameter info");const auto& q=cfg[i];check(std::abs(controller->normalizedParamToPlain(info.id,info.defaultNormalizedValue)-q.initial)<1e-9,"default");}
- for(double sr:{44100.,48000.,96000.})for(int32 channels:{1,2}){
+ std::vector<double> rates{44100.,48000.,96000.,352800.,384000.};
+ if(std::all_of(cfg.begin(),cfg.end(),[](const auto& q){return q.kind=="gain";})){rates.push_back(1.);rates.push_back(768000.);rates.push_back(1e100);}
+ for(double sr:rates)for(int32 channels:{1,2}){
   SpeakerArrangement arrangement=channels==1?SpeakerArr::kMono:SpeakerArr::kStereo;
   ok(processor->setBusArrangements(&arrangement,1,&arrangement,1),"arrangement");
   ProcessSetup setup{};setup.processMode=kRealtime;setup.symbolicSampleSize=kSample64;setup.maxSamplesPerBlock=257;setup.sampleRate=sr;
@@ -45,7 +47,7 @@ int main(int argc,char** argv){try{
   AudioBusBuffers in{},out{};in.numChannels=out.numChannels=channels;in.channelBuffers64=ip;out.channelBuffers64=op;
   ProcessData data{};data.processMode=kRealtime;data.symbolicSampleSize=kSample64;data.numInputs=data.numOutputs=1;data.inputs=&in;data.outputs=&out;
   size_t offset=0;
-  for(size_t b=0;b<100;++b){
+  for(size_t b=0;b<(sr>=352800&&sr<=384000?300u:100u);++b){
    data.numSamples=b%2?127:257;in.silenceFlags=b<2||b>=80?(channels==1?1:3):0;
    for(int32 i=0;i<data.numSamples;++i){const double t=offset+i;const double amp=b<2||b>=80?0:b<10?.003:.35;l[i]=amp*std::sin(t*.13);r[i]=amp*.7*std::cos(t*.17);}
    ok(processor->process(data),"process");
@@ -56,9 +58,10 @@ int main(int argc,char** argv){try{
    }
    offset+=data.numSamples;
   }
+  std::cout<<"PASS VST3 golden rate="<<sr<<" channels="<<channels<<"\n";
   ok(processor->setProcessing(false),"stop");ok(component->setActive(false),"deactivate");
  }
  ok(controller->terminate(),"controller terminate");ok(component->terminate(),"component terminate");
- std::cout<<"PASS bit-identical exported VST3 (3 rates, mono/stereo, uneven blocks)\n";return 0;
+ std::cout<<"PASS bit-identical exported VST3 (including 352.8/384 kHz, mono/stereo, uneven blocks)\n";return 0;
  }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
 }

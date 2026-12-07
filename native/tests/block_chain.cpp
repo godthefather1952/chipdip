@@ -51,5 +51,21 @@ int main(){
   std::cout<<"delay "<<sr<<" Hz peak adjacent delta "<<maxJump<<" abrupt "<<maxAbrupt<<"\n";
   ok&=check(maxJump<.008&&maxAbrupt>.025&&maxJump<maxAbrupt*.25,"delay discontinuity bound and abrupt-defect detection");
  }
+ // High-rate delay impulse: 75 ms at 384 kHz is exactly 28800 samples.
+ {ModuleConfig cfg{"delay",75,1};BlockChain c(std::span(&cfg,1),1,384000);
+  std::array<double,256> buf{};std::array<double*,1> ptr{buf.data()};
+  for(size_t at=0;at<30000;at+=256){buf.fill(0);if(at==0)buf[0]=1;
+   ok&=check(c.process(ptr,256),"384k delay process");
+   for(size_t j=0;j<256;++j){const auto n=at+j;const double expected=n==0?.75:n==28800?.25:0.;ok&=check(buf[j]==expected,"384k delay impulse");}
+  }
+  std::cout<<"PASS 384 kHz delay impulse at sample 28800\n";
+ }
+ for(double sr:{1.,352800.,384000.,768000.,1e100,std::numeric_limits<double>::max()}){
+  ModuleConfig cfg{"gain",-6,1};BlockChain c(std::span(&cfg,1),1,sr);
+  std::array<double,1> x{.25};std::array<double*,1> p{x.data()};
+  ok&=check(c.process(p,1)&&x[0]==.25*std::pow(10.,-6./20),"gain finite positive rate");
+  Event e{0,0,Parameter::value,-3};ok&=check(c.process(p,1,std::span(&e,1))&&std::isfinite(x[0]),"gain ramp high rate");
+ }
+ try{ModuleConfig cfg{"delay",75,1};BlockChain c(std::span(&cfg,1),2,1e100);ok&=check(false,"oversized history accepted");}catch(const std::invalid_argument&){}
  return ok?0:1;
 }

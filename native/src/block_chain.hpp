@@ -47,11 +47,15 @@ class BlockChain {
  bool validValue(double x,const ModuleSpec& s) const noexcept {
   return valid(x,s.value)&&((s.kind!="lowpass"&&s.kind!="highpass")||x<rate/2);
  }
- size_t rampFrames(const ParameterSpec& s) const noexcept {return static_cast<size_t>(std::lround(rate*s.smoothingMs/1000));}
+ size_t rampFrames(const ParameterSpec& s) const noexcept {const double n=rate*(s.smoothingMs/1000); // finite even at DBL_MAX for the registered ramps
+  constexpr size_t limit=static_cast<size_t>(-1)/2;
+  return n>=static_cast<double>(limit)?limit:static_cast<size_t>(std::round(n));}
 public:
  static constexpr size_t maxFrames=8192,maxEvents=4096,maxModules=16;
  BlockChain(std::span<const ModuleConfig> config,size_t channels,double sr):count(channels),rate(sr){
-  if(count<1||count>2||!std::isfinite(rate)||rate<8000||rate>192000||config.size()>maxModules)throw std::invalid_argument("invalid block configuration");
+  if(count<1||count>2||!std::isfinite(rate)||rate<=0||config.size()>maxModules)throw std::invalid_argument("invalid block configuration");
+  size_t history=0;
+  for(const auto& c:config){const size_t n=Stage::historySamples(c.kind,rate);if(n>(Stage::maxHistorySamples-history)/count)throw std::invalid_argument("block history resource limit");history+=n*count;}
   modules.reserve(config.size());
   for(const auto& c:config){auto s=std::find_if(registry.begin(),registry.end(),[&](const auto& x){return x.kind==c.kind;});
    if(s==registry.end()||!validValue(c.value,*s)||!valid(c.mix,s->mix))throw std::invalid_argument("invalid module configuration");

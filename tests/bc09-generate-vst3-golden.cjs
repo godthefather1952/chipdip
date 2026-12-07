@@ -14,7 +14,10 @@ const g=require('./fixtures/bc09/legacy-project.json');
  }
  const first=path.join(root,'case0');
  await fs.copyFile(path.join(__dirname,'../native/tests/vst3_golden.cpp'),path.join(first,'vst3_golden.cpp'));
- await fs.copyFile(path.join(__dirname,'fixtures/bc09/legacy/dsp.hpp'),path.join(first,'legacy_dsp.hpp'));
+ // Keep the original oracle immutable. Extend only its preparation rate guard in a test-only copy.
+ const oracle=await fs.readFile(path.join(__dirname,'fixtures/bc09/legacy/dsp.hpp'),'utf8');
+ const guard='sr<8000||sr>192000';assert(oracle.includes(guard));
+ await fs.writeFile(path.join(first,'legacy_dsp.hpp'),oracle.replace(guard,'sr<=0||(name!="gain"&&sr<8000)'));
  await fs.copyFile(path.join(__dirname,'../native/tests/expect_vst3_defect.cmake'),path.join(first,'expect_vst3_defect.cmake'));
  let cm=[
  'if(APPLE)','  set(golden_module "\${SDK_ROOT}/public.sdk/source/vst/hosting/module_mac.mm")',

@@ -121,7 +121,9 @@ public:
   const auto result=AudioEffect::setBusArrangements(in,ni,out,no);if(result==kResultOk)channelCount=in[0]==SpeakerArr::kMono?1:2;return result;
  }
  tresult PLUGIN_API setupProcessing(ProcessSetup& setup)override{
-  if(!std::isfinite(setup.sampleRate)||setup.sampleRate<8000||setup.sampleRate>192000)return kResultFalse;
+  if(!std::isfinite(setup.sampleRate)||setup.sampleRate<=0)return kResultFalse;
+  if(setup.sampleRate<8000){for(const auto& q:generated::params)if(std::strcmp(q.kind,"gain"))return kResultFalse;}
+  try{size_t history=0;for(const auto& q:generated::params){const auto n=chipdip::Stage::historySamples(q.kind,setup.sampleRate);if(n>(chipdip::Stage::maxHistorySamples-history)/channelCount)return kResultFalse;history+=n*channelCount;}}catch(...){return kResultFalse;}
   auto r=AudioEffect::setupProcessing(setup);if(r==kResultOk)rate=setup.sampleRate;return r;
  }
  tresult PLUGIN_API setActive(TBool state)override{
