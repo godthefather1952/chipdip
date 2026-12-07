@@ -100,7 +100,7 @@ void eqTest(const clap_plugin_t* p,const clap_plugin_params_t* params,const std:
  std::cout<<"PASS CLAP EQ "<<mode<<" independent response and state\n";
 }
 void batchTest(const clap_plugin_t* p,const clap_plugin_params_t* params,const batch1::Fixture& f){
- req(params&&params->count(p)==f.params.size(),"batch parameter count");
+ req(params&&params->count(p)==f.params.size()+(f.kind=="de_esser"?1:0),"batch parameter count");
  for(size_t i=0;i<f.params.size();++i){clap_param_info_t info{};const auto& q=f.params[i];req(params->get_info(p,i,&info)&&info.id==q.id&&info.min_value==q.min&&info.max_value==q.max,"batch metadata");}
  for(const auto& row:f.rows){
   for(const auto& q:f.params){Input edit(q.id,row.plain(q.key),0);params->flush(p,&edit.api,nullptr);double v=0;req(params->get_value(p,q.id,&v)&&v==row.plain(q.key),"batch edit");}

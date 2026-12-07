@@ -3,7 +3,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
 const {exportSource}=require('../packages/export-engine/standalone.cjs'),batch=require('./bc09-batch1-vectors.cjs');
 function run(exe,args){const r=spawnSync(exe,args,{encoding:'utf8',timeout:180000,windowsHide:true});assert(!r.error,r.error?.message);assert.equal(r.status,0,r.stdout+'\n'+r.stderr);}
 function wav(row){const n=Math.floor(row.rate*.4)+2048,b=Buffer.alloc(44+n*8);b.write('RIFF');b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(3,20);b.writeUInt16LE(2,22);b.writeUInt32LE(row.rate,24);b.writeUInt32LE(row.rate*8,28);b.writeUInt16LE(8,32);b.writeUInt16LE(32,34);b.write('data',36);b.writeUInt32LE(n*8,40);for(let i=0;i<n;i++){const x=batch.sample(row,i);b.writeFloatLE(x[0],44+i*8);b.writeFloatLE(x[1],48+i*8);}return b;}
-function state(params,row){const b=Buffer.alloc(8+params.length*12);b.writeUInt32LE(params.some(p=>p.key==='gain'||p.key==='q')?0x33534443:0x32534443);b.writeUInt32LE(params.length,4);params.forEach((p,i)=>{b.writeUInt32LE(p.id,8+i*12);b.writeDoubleLE(row[p.key],12+i*12);});return b;}
+function state(params,row){const b=Buffer.alloc(8+params.length*12);b.writeUInt32LE(params.some(p=>p.kind==='de_esser')?0x34534443:params.some(p=>p.key==='gain'||p.key==='q')?0x33534443:0x32534443);b.writeUInt32LE(params.length,4);params.forEach((p,i)=>{b.writeUInt32LE(p.id,8+i*12);b.writeDoubleLE(row[p.key],12+i*12);});return b;}
 (async()=>{const root=await fs.mkdtemp(path.join(os.tmpdir(),'chipdip-batch-'));
  try{for(const c of batch.entries()){
   const src=path.join(root,c.id),build=path.join(src,'build');const p=await exportSource(c.p,'com.chipdip.batch.'+c.id,src);if(c.defect)await batch.mutate(src,c.batch);
@@ -12,7 +12,7 @@ function state(params,row){const b=Buffer.alloc(8+params.length*12);b.writeUInt3
   let mismatch=false,passed=0;for(const [i,row] of batch.cases(c.batch).entries()){
    const input=path.join(src,'input'+i+'.wav'),output=path.join(src,'output'+i+'.wav'),st=path.join(src,'state'+i);const b=wav(row);await fs.writeFile(input,b);await fs.writeFile(st,state(p.params,row));run(bin,['--render-state',st,input,output]);
    const out=await fs.readFile(output);assert.equal(out.length,b.length);assert.equal(out.readUInt32LE(24),row.rate);assert.equal(out.readUInt16LE(22),2);assert.equal(out.readUInt16LE(20),3);
-   for(let j=Math.floor(row.rate*.4);j<(b.length-44)/8;j++){const e=batch.expected(row,j);for(let ch=0;ch<2;ch++){const actual=out.readFloatLE(44+j*8+ch*4);if(!Number.isFinite(actual)||Math.abs(actual-e[ch])>2e-6){if(!c.defect)throw Error('GOLDEN_AUDIO_MISMATCH '+c.batch+' '+JSON.stringify(row)+' frame '+j);mismatch=true;break;}}if(mismatch)break;}
+   for(let j=row.kind==='de_esser'?0:Math.floor(row.rate*.4);j<(b.length-44)/8;j++){const e=batch.expected(row,j);for(let ch=0;ch<2;ch++){const actual=out.readFloatLE(44+j*8+ch*4);if(!Number.isFinite(actual)||Math.abs(actual-e[ch])>2e-6){if(!c.defect)throw Error('GOLDEN_AUDIO_MISMATCH '+c.batch+' '+JSON.stringify(row)+' frame '+j);mismatch=true;break;}}if(mismatch)break;}
    await Promise.all([input,output,st].map(x=>fs.rm(x)));if(mismatch)break;passed++;
   }if(c.defect){assert(mismatch,'mutant survived '+c.batch);console.log('PASS standalone exported mutant rejected '+c.batch+' GOLDEN_AUDIO_MISMATCH');}else{assert.equal(passed,batch.cases(c.batch).length);console.log('PASS standalone '+c.batch+' '+passed+' independent audio cases');}
  }}finally{await fs.rm(root,{recursive:true,force:true});}

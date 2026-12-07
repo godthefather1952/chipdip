@@ -143,7 +143,7 @@ struct Stage{
    }
    case Kind::ambience:return .8*x+.2*delayed(x,value);
    case Kind::dc_blocker:case Kind::low_shelf:case Kind::high_shelf:case Kind::parametric_bell:case Kind::notch:case Kind::bandpass:case Kind::allpass:case Kind::resonant_lowpass:case Kind::resonant_highpass:case Kind::tilt_eq:case Kind::lowpass_24:case Kind::highpass_24:{
-    if(kind==Kind::tilt_eq&&gainDb==0)return x;
+    if(kind==Kind::tilt_eq&&gainDb==0){z1=z2=0;return x;}
     const double y=b0*x+z1;z1=b1*x-a1*y+z2;z2=b2*x-a2*y;
     if(kind==Kind::lowpass_24){const double v=b02*y+z12;z12=b12*y-a12*v+z22;z22=b22*y-a22*v;return v;}
     if(kind==Kind::highpass_24){const double v=b02*y+z12;z12=b12*y-a12*v+z22;z22=b22*y-a22*v;return v;}
