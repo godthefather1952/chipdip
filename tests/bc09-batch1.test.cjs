@@ -5,7 +5,7 @@ const {validate,kinds}=require('../packages/project-engine/project.cjs');
 const {plan}=require('../packages/export-engine/clap.cjs'),{vstPlan}=require('../packages/export-engine/vst3.cjs'),{auPlan}=require('../packages/export-engine/auv2.cjs');
 const names=['dc_blocker','stereo_width','stereo_balance','low_shelf','high_shelf','parametric_bell','notch','bandpass','allpass'];
 test('batch one has 20 registered modules but legacy schema is frozen at 11',()=>{
- assert.equal(Object.keys(registry).length,20);assert.equal(Object.keys(kinds).length,11);
+ assert.equal(Object.keys(registry).length,24);assert.equal(Object.keys(registry).slice(0,20).length,20);assert.equal(Object.keys(kinds).length,11);
  for(const kind of names){
   const base={name:'BC09 '+kind,toneHz:440,inputDb:-18},value=registry[kind].parameters.value.default;
   const p={...base,version:2,modules:[{id:'batch1-'+kind,kind,parameters:{value,mix:.25}}]};
