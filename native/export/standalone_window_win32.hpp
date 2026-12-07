@@ -77,7 +77,7 @@ inline int windowWin32(bool test){
  if(test&&ticks==20){auto p=s.session.meters();before=p[2];passed=s.session.running()&&p[0]>.09f&&p[1]>.19f&&p[2]>.04f&&p[3]>.09f;
  for(const auto& q:generated::canvas.controls)if(q.kind==chipdip::ui::Kind::slider){int x=q.x+48,y=q.y+320;SendMessageW(w,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(x,y+16));SendMessageW(w,WM_MOUSEMOVE,MK_LBUTTON,MAKELPARAM(x,y+12));SendMessageW(w,WM_LBUTTONUP,0,MAKELPARAM(x,y+12));break;}}
  if(test&&ticks==40){double change=20*std::log10(s.session.meters()[2]/before);std::cout<<"Measured gain change "<<change<<" dB\n";passed=passed&&std::abs(change-18.)<.1;click();}
- if(test&&ticks==42){passed=passed&&!s.session.running()&&s.session.meters()==std::array<float,4>{};const double saved=s.session.read(0);s.click(50,305);passed=passed&&s.status=="Session saved";s.session.set(0,generated::params[0].min);s.click(240,305);passed=passed&&s.status=="Session loaded"&&s.session.read(0)==saved;click();}
+ if(test&&ticks==42){passed=passed&&!s.session.running()&&s.session.meters()==std::array<float,4>{};const double saved=s.session.read(0);click(50,305);passed=passed&&s.status=="Session saved";s.session.set(0,generated::params[0].min);click(240,305);passed=passed&&s.status=="Session loaded"&&s.session.read(0)==saved;if(passed)std::cout<<"PASS GUI session snapshot restore\n";click();}
  if(test&&ticks==62){passed=passed&&s.session.running()&&s.session.meters()[2]>.04f;click();passed=passed&&!s.session.running();done=true;}
  std::this_thread::sleep_for(std::chrono::milliseconds(16));}
  s.session.stop();if(IsWindow(w))DestroyWindow(w);UnregisterClassW(wc.lpszClassName,h);
