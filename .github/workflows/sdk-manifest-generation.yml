@@ -2,7 +2,7 @@ name: CHIPDIP trusted SDK manifest generation
 on:
   push:
     branches: ['track/bc07-sdk-integrity']
-    paths: ['scripts/generate-sdk-manifests.cjs','.github/workflows/sdk-manifest-generation.yml']
+    paths: ['packages/build-engine/**','tests/sdk-manifest-cache.cjs','scripts/generate-sdk-manifests.cjs','.github/workflows/sdk-manifest-generation.yml']
   workflow_dispatch:
 permissions:
   contents: read

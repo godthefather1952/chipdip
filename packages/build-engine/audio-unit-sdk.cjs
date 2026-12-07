@@ -9,7 +9,7 @@ async function acquireSdk({signal}={}){
  const root=path.join(os.homedir(),'.chipdip','sdk-cache');
  await fs.mkdir(root,{recursive:true,mode:0o700});
  const sdk=path.join(root,'audio-unit-'+SHA);
- const run=async(args)=>{const r=await runStage(git,['-c','core.autocrlf=false','-c','core.hooksPath='+path.join(root,'disabled-hooks'),...args],{cwd:root,signal,timeout:300000,limit:1048576});if(!r.ok||r.truncated)throw Error('SDK Git operation failed: '+(r.reason||'output limit')+' '+r.log);return r.stdout.trimEnd();};
+ const run=async(args)=>{const r=await runStage(git,['-c','core.autocrlf=false','-c','core.eol=lf','-c','core.hooksPath='+path.join(root,'disabled-hooks'),...args],{cwd:root,signal,timeout:300000,limit:1048576});if(!r.ok||r.truncated)throw Error('SDK Git operation failed: '+(r.reason||'output limit')+' '+r.log);return r.stdout.trimEnd();};
  async function verify(dir){
  if(!(await fs.lstat(dir)).isDirectory())throw Error('SDK cache is not a directory');
  if(await run(['-C',dir,'rev-parse','HEAD'])!==SHA)throw Error('SDK revision mismatch');
