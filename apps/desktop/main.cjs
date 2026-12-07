@@ -77,7 +77,7 @@ function setup(){
    const metrics=JSON.parse(result.stdout);
    const size=await fs.stat(output);if(size.size<44||size.size>12*1024*1024)throw Error('Invalid processed WAV');
    return {metrics,dry:Uint8Array.from(dry),wet:Uint8Array.from(await fs.readFile(output))};
-  }finally{busy=false;if(dir)await fs.rm(dir,{recursive:true,force:true});}
+  }finally{busy=false;if(dir)await fs.rm(dir,{recursive:true,force:true,maxRetries:10,retryDelay:200});}
  });
  async function importPlugin(selected){
   if(pluginBusy)throw Error('Plugin inspection already running');pluginBusy=true;
@@ -119,7 +119,7 @@ function setup(){
    const metrics=JSON.parse(stdout);const data=await fs.readFile(wav);if(data.length!==384044)throw Error('Unexpected WAV size');
    latest={id:randomUUID(),date:new Date().toISOString(),source:'builtin-tone-measurement',project:p,metrics};
    return {metrics,bytes:Uint8Array.from(data)};
-  }finally{busy=false;if(dir)await fs.rm(dir,{recursive:true,force:true});}
+  }finally{busy=false;if(dir)await fs.rm(dir,{recursive:true,force:true,maxRetries:10,retryDelay:200});}
  });
  handle('library:list',readLibrary);
  handle('library:save',async()=>{if(busy||!latest)throw Error('Render a tone first');busy=true;try{const records=await readLibrary();if(!records.some(r=>r.id===latest.id)){records.unshift(latest);await writeLibrary(records.slice(0,500));}return records.slice(0,500);}finally{busy=false;}});

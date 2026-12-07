@@ -34,6 +34,8 @@ The former acceptance suite contributes 13 workflows / 41 required jobs. The oth
 
 Use workflow_dispatch on the exact promoted revision's preserved track branch (or develop while it points to that SHA). Mixed-platform workflows retain their original full matrices on dispatch; AUv2 export and the two macOS editor workflows are dispatch-only. The integrated AUv2 job is dispatch-only. No macOS test body, target, architecture, or packaging check is removed. Manual mixed-platform concurrency is separate from push checks. Record exact-SHA evidence for later macOS certification; do not present a Linux/Windows-only batch as macOS-certified.
 
+Pushes to main also use the Windows/Linux-first matrix. Before any future release, manually dispatch the retained macOS/AUv2 verification workflows on the exact proposed release SHA and require successful Intel/ARM, macOS editor, native export and packaged-resource evidence. This deferral applies only to develop acceptance, not release certification.
+
 | Batch | macOS status | Promotion SHA |
 | --- | --- | --- |
 | BC09-02 | macOS/AUv2 verification deferred | Pending Linux/Windows gate |

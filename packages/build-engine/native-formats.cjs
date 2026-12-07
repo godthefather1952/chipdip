@@ -60,6 +60,6 @@ async function compile(format,project,identity,destination,{signal,onProgress=()
  if(!au){const st=await fs.lstat(exported);if(!st.isFile()||!st.size)throw Error('Missing exported standalone binary');}
  if(release)release.assertHeld();if(signal?.aborted)return {ok:false,reason:'cancelled'};
  success=true;return {ok:true,artifact:exported};
- }finally{try{if(release)await release();}catch(e){success=false;if(!signal?.aborted)throw e;}finally{if(cwd)await fs.rm(cwd,{recursive:true,force:true});if(!success)await fs.rm(dest,{recursive:true,force:true});}}
+ }finally{try{if(release)await release();}catch(e){success=false;if(!signal?.aborted)throw e;}finally{if(cwd)await fs.rm(cwd,{recursive:true,force:true,maxRetries:10,retryDelay:200});if(!success)await fs.rm(dest,{recursive:true,force:true,maxRetries:10,retryDelay:200});}}
 }
 module.exports={compileStandalone:(...args)=>compile('standalone',...args),compileAuv2:(...args)=>compile('auv2',...args)};

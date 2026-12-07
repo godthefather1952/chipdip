@@ -43,6 +43,6 @@ async function compileClap(project,identity,destination,{signal,onProgress=()=>{
  const manifest=JSON.parse(await fs.readFile(path.join(dest,'manifest.json'),'utf8'));
  if(manifest.format!=='clap'||manifest.identity!==identity)throw Error('CLAP manifest mismatch');
  success=true;return {ok:true,artifact:exported};
- }finally{if(cwd)await fs.rm(cwd,{recursive:true,force:true});if(!success)await fs.rm(dest,{recursive:true,force:true});}
+ }finally{if(cwd)await fs.rm(cwd,{recursive:true,force:true,maxRetries:10,retryDelay:200});if(!success)await fs.rm(dest,{recursive:true,force:true,maxRetries:10,retryDelay:200});}
 }
 module.exports={compileClap};

@@ -57,6 +57,6 @@ async function compileVst3(project,identity,destination,{signal,onProgress=()=>{
  await fs.copyFile(path.join(source,'manifest.json'),path.join(dest,'manifest.json'));
  if(release)release.assertHeld();if(signal?.aborted)return {ok:false,reason:'cancelled'};
  success=true;return {ok:true,artifact:path.join(dest,name)};
- }finally{try{if(release)await release();}catch(e){success=false;if(!signal?.aborted)throw e;}finally{if(cwd)await fs.rm(cwd,{recursive:true,force:true});if(!success)await fs.rm(dest,{recursive:true,force:true});}}
+ }finally{try{if(release)await release();}catch(e){success=false;if(!signal?.aborted)throw e;}finally{if(cwd)await fs.rm(cwd,{recursive:true,force:true,maxRetries:10,retryDelay:200});if(!success)await fs.rm(dest,{recursive:true,force:true,maxRetries:10,retryDelay:200});}}
 }
 module.exports={compileVst3};
