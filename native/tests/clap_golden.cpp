@@ -24,7 +24,9 @@
 #endif
 namespace{
 void req(bool v,const char* msg){if(!v)throw std::runtime_error(msg);}
-const void* CLAP_ABI ext(const clap_host_t*,const char*){return nullptr;}
+unsigned latencyNotifications=0;void CLAP_ABI latencyChanged(const clap_host_t*){++latencyNotifications;}
+const clap_host_latency_t hostLatency={latencyChanged};
+const void* CLAP_ABI ext(const clap_host_t*,const char* id){return id&&!std::strcmp(id,CLAP_EXT_LATENCY)?&hostLatency:nullptr;}
 void CLAP_ABI request(const clap_host_t*){}
 struct Stream{std::vector<uint8_t> bytes;size_t offset=0;};
 int64_t CLAP_ABI writeState(const clap_ostream_t* st,const void* data,uint64_t n){auto& s=*static_cast<Stream*>(st->ctx);n=std::min<uint64_t>(n,5);const auto* b=static_cast<const uint8_t*>(data);s.bytes.insert(s.bytes.end(),b,b+n);return n;}
@@ -110,10 +112,42 @@ void batchTest(const clap_plugin_t* p,const clap_plugin_params_t* params,const b
   }p->stop_processing(p);p->deactivate(p);
  }f.passed();
 }
+struct ManyInputs{
+ std::vector<clap_event_param_value_t> items;clap_input_events_t api{this,size,get};
+ static uint32_t CLAP_ABI size(const clap_input_events_t* p){return static_cast<uint32_t>(static_cast<ManyInputs*>(p->ctx)->items.size());}
+ static const clap_event_header_t* CLAP_ABI get(const clap_input_events_t* p,uint32_t i){auto& a=static_cast<ManyInputs*>(p->ctx)->items;return i<a.size()?&a[i].header:nullptr;}
+ void add(clap_id id,double v,uint32_t frame){Input x(id,v,frame);items.push_back(x.event);}
+};
+void latencyTest(const clap_plugin_t* p,const clap_plugin_params_t* params,bool capacity){
+ auto* latency=static_cast<const clap_plugin_latency_t*>(p->get_extension(p,CLAP_EXT_LATENCY));req(latency&&params,"latency and params");
+ const unsigned count=capacity?97:7;req(params->count(p)==count,"actual parameter capacity");
+ clap_param_info_t info{};req(params->get_info(p,count-1,&info)&&(info.flags&CLAP_PARAM_IS_BYPASS),"explicit bypass");
+ const auto bypassId=info.id;
+ for(double sr:{44100.,48000.,96000.}){
+  Input off(bypassId,0,0);params->flush(p,&off.api,nullptr);
+  req(p->activate(p,sr,1,257),"latency activate");const auto L=capacity?0u:2u*static_cast<unsigned>(std::ceil(sr/1000.));
+  req(latency->get(p)==L,"CLAP host reported latency");req(p->start_processing(p),"latency start");
+  std::array<double,257> l{},r{},ol{},orr{};double* ip[]={l.data(),r.data()},*op[]={ol.data(),orr.data()};clap_audio_buffer_t in{},out{};in.data64=ip;out.data64=op;in.channel_count=out.channel_count=2;
+  clap_process_t d{};d.audio_inputs=&in;d.audio_outputs=&out;d.audio_inputs_count=d.audio_outputs_count=1;
+  if(capacity){
+   ManyInputs edits;for(unsigned frame=0;frame<41;++frame)for(unsigned i=0;i<96;++i){clap_param_info_t q{};req(params->get_info(p,i,&q),"96 metadata");edits.add(q.id,frame%2?q.max_value:q.min_value,frame);}
+   d.frames_count=41;d.in_events=&edits.api;l.fill(.02);r.fill(-.01);req(p->process(p,&d)==CLAP_PROCESS_CONTINUE,"3936 real CLAP events");
+   for(unsigned i=0;i<41;++i)req(std::isfinite(ol[i])&&std::isfinite(orr[i]),"capacity finite");
+  }else{
+   for(bool bypass:{false,true}){p->reset(p);Input initial(bypassId,0,0);params->flush(p,&initial.api,nullptr);
+    for(size_t at=0;at<L+150;){const auto n=static_cast<uint32_t>(std::min<size_t>(37,L+150-at));l.fill(0);r.fill(0);if(!at){l[0]=.8;r[0]=-.4;}
+     Input toggle(bypassId,1,1);d.frames_count=n;d.steady_time=at;d.in_events=bypass&&!at?&toggle.api:nullptr;req(p->process(p,&d)==CLAP_PROCESS_CONTINUE,"impulse process");
+     for(size_t i=0;i<n;++i){const double expected=at+i==L?(bypass?.8:std::pow(10.,-12./20.)):0;req(std::abs(ol[i]-expected)<1e-9&&std::abs(orr[i]+expected*.5)<1e-9,"CLAP wet/bypass impulse latency");}at+=n;
+    }
+   }
+  }p->stop_processing(p);p->deactivate(p);
+ }if(!capacity)req(latencyNotifications==3,"CLAP latency notification on rate changes");
+ std::cout<<"PASS CLAP "<<(capacity?"96 DSP parameters and 3936 events":"reported latency and aligned bypass impulse")<<"\n";
+}
 }
 int main(int argc,char** argv){try{
- const bool batchMode=argc==5&&std::string(argv[3])=="--batch";const bool eqMode=argc==10&&std::string(argv[3])=="--eq";const bool stateMode=argc==8&&std::string(argv[3])=="--state";
- req(batchMode||eqMode||stateMode||(argc>=5&&(argc-3)%2==0),"usage: host binary identity kind value ... or --state mode dir value-id mix-id");
+ const bool latencyMode=argc==4&&(std::string(argv[3])=="--latency"||std::string(argv[3])=="--capacity");const bool batchMode=argc==5&&std::string(argv[3])=="--batch";const bool eqMode=argc==10&&std::string(argv[3])=="--eq";const bool stateMode=argc==8&&std::string(argv[3])=="--state";
+ req(latencyMode||batchMode||eqMode||stateMode||(argc>=5&&(argc-3)%2==0),"usage: host binary identity kind value ... or --state mode dir value-id mix-id");
  const auto path=std::filesystem::u8path(argv[1]);
 #if defined(_WIN32)
  auto lib=LoadLibraryW(path.c_str());req(lib!=nullptr,"load");auto* entry=reinterpret_cast<const clap_plugin_entry_t*>(GetProcAddress(lib,"clap_entry"));
@@ -126,7 +160,8 @@ int main(int argc,char** argv){try{
  clap_host_t host{CLAP_VERSION,nullptr,"BC09 golden","CHIPDIP","","0.1",ext,request,request,request};
  auto* p=factory->create_plugin(factory,&host,desc->id);req(p&&p->init(p),"init");
  auto* params=static_cast<const clap_plugin_params_t*>(p->get_extension(p,CLAP_EXT_PARAMS));
- if(batchMode){batchTest(p,params,batch1::Fixture(std::filesystem::u8path(argv[4])));}
+ if(latencyMode){latencyTest(p,params,std::string(argv[3])=="--capacity");}
+ else if(batchMode){batchTest(p,params,batch1::Fixture(std::filesystem::u8path(argv[4])));}
  else if(eqMode){eqTest(p,params,argv[4],std::filesystem::u8path(argv[5]),eqtest::parseIds(argv+6));}
  else if(stateMode){stateTest(p,params,argv[4],std::filesystem::u8path(argv[5]),static_cast<clap_id>(std::stoul(argv[6])),static_cast<clap_id>(std::stoul(argv[7])));}
  else{

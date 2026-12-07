@@ -36,12 +36,13 @@ function run(exe,args){const x=spawnSync(exe,args,{encoding:'utf8',timeout:18000
  const vectorsRoot=await fs.realpath(path.join(root,'../au-goldens'));
  for(const kind of kinds){
   const entries=m.batch.filter(x=>x.kind===kind);assert.equal(entries.length,2);assert.equal(entries.filter(x=>x.defect).length,1);
-  for(const c of entries){assert(/^B\\d{3}$/.test(c.subtype));const vectors=await fs.realpath(c.vectors);assert(vectors.startsWith(vectorsRoot+path.sep),'vectors outside generated fixture root');
+  for(const c of entries){assert(/^B\d{3}$/.test(c.subtype));const vectors=await fs.realpath(c.vectors);assert(vectors.startsWith(vectorsRoot+path.sep),'vectors outside generated fixture root');
    const result=run(host,[await within(c.bundle),c.subtype,'--batch',vectors]);
    if(c.defect){assert.equal(result.status,42);assert.match(result.stderr,/GOLDEN_AUDIO_MISMATCH batch/);}
    else{assert.equal(result.status,0);assert.match(result.stdout,new RegExp('PASS batch1 '+kind+' \\d+ independent audio cases'));}
   }
  }
+ assert.equal(m.probes.length,2);for(const c of m.probes){assert(['latency','capacity'].includes(c.probe));const result=run(host,[await within(c.bundle),c.subtype,'--'+c.probe]);assert.equal(result.status,0);assert.match(result.stdout,/PASS AUv2 (96 DSP parameters|reported latency)/);}
  console.log('PASS 9 AUv2 batch module goldens and 9 exported audio mutants');
  console.log('PASS 36/36 AUv2 golden cases, 12/12 auval validations, 0.2 dB defect detected on '+process.arch);
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -135,17 +135,41 @@ void batchTest(AudioComponent component,batch1::Fixture f){
   }ok(AudioUnitUninitialize(unit),"batch uninitialize");ok(AudioComponentInstanceDispose(unit),"batch dispose");
  }f.passed();
 }
+OSStatus impulseInput(void* context,AudioUnitRenderActionFlags*,const AudioTimeStamp* time,UInt32,UInt32 n,AudioBufferList* data){
+ if(!context||!time||!(time->mFlags&kAudioTimeStampSampleTimeValid))return kAudio_ParamError;const bool capacity=*static_cast<bool*>(context);
+ size_t ch=0;for(UInt32 b=0;b<data->mNumberBuffers;++b){auto& buffer=data->mBuffers[b];auto* p=static_cast<float*>(buffer.mData);if(!p||buffer.mDataByteSize<n*buffer.mNumberChannels*4)return kAudio_ParamError;
+  for(UInt32 i=0;i<n;++i)for(UInt32 c=0;c<buffer.mNumberChannels;++c)p[i*buffer.mNumberChannels+c]=capacity?(ch+c?-.01f:.02f):(time->mSampleTime+i==0?(ch+c?-.4f:.8f):0);
+  ch+=buffer.mNumberChannels;}return noErr;
+}
+void latencyTest(AudioComponent component,bool capacity){
+ for(double sr:{44100.,48000.,96000.})for(bool bypass:{false,true}){
+  if(capacity&&bypass)continue;
+  AudioUnit unit=nullptr;ok(AudioComponentInstanceNew(component,&unit),"latency instantiate");AudioStreamBasicDescription fmt{};fmt.mSampleRate=sr;fmt.mFormatID=kAudioFormatLinearPCM;fmt.mFormatFlags=kAudioFormatFlagIsFloat|kAudioFormatFlagIsPacked|kAudioFormatFlagIsNonInterleaved;fmt.mBytesPerPacket=fmt.mBytesPerFrame=4;fmt.mFramesPerPacket=1;fmt.mChannelsPerFrame=2;fmt.mBitsPerChannel=32;
+  for(auto scope:{kAudioUnitScope_Input,kAudioUnitScope_Output})ok(AudioUnitSetProperty(unit,kAudioUnitProperty_StreamFormat,scope,0,&fmt,sizeof(fmt)),"latency stream");
+  AURenderCallbackStruct cb{impulseInput,&capacity};ok(AudioUnitSetProperty(unit,kAudioUnitProperty_SetRenderCallback,kAudioUnitScope_Input,0,&cb,sizeof(cb)),"latency callback");ok(AudioUnitInitialize(unit),"latency initialize");
+  Float64 seconds=0;UInt32 bytes=sizeof(seconds);ok(AudioUnitGetProperty(unit,kAudioUnitProperty_Latency,kAudioUnitScope_Global,0,&seconds,&bytes),"AU host latency property");const size_t L=capacity?0:2*static_cast<size_t>(std::ceil(sr/1000.));check(std::abs(seconds*sr-L)<1e-7,"AU reported latency seconds");
+  UInt32 listBytes=0;ok(AudioUnitGetPropertyInfo(unit,kAudioUnitProperty_ParameterList,kAudioUnitScope_Global,0,&listBytes,nullptr),"AU parameter count");check(listBytes==(capacity?96u:6u)*sizeof(AudioUnitParameterID),"actual AU parameter capacity");
+  if(capacity){std::vector<AudioUnitParameterID> ids(96);ok(AudioUnitGetProperty(unit,kAudioUnitProperty_ParameterList,kAudioUnitScope_Global,0,ids.data(),&listBytes),"96 AU IDs");for(auto id:ids){AudioUnitParameterInfo info{};UInt32 size=sizeof(info);ok(AudioUnitGetProperty(unit,kAudioUnitProperty_ParameterInfo,kAudioUnitScope_Global,id,&info,&size),"96 AU metadata");ok(AudioUnitSetParameter(unit,id,kAudioUnitScope_Global,0,info.maxValue,0),"96 AU edits");if((info.flags&kAudioUnitParameterFlag_CFNameRelease)&&info.cfNameString)CFRelease(info.cfNameString);}}
+  for(size_t at=0;at<L+150;){const UInt32 n=static_cast<UInt32>(std::min<size_t>(37,L+150-at));if(bypass&&at==37){UInt32 on=1;ok(AudioUnitSetProperty(unit,kAudioUnitProperty_BypassEffect,kAudioUnitScope_Global,0,&on,sizeof(on)),"AU host bypass");}
+   std::array<float,257> l{},r{};struct{UInt32 count;AudioBuffer buffers[2];} data{2,{{1,n*4,l.data()},{1,n*4,r.data()}}};AudioTimeStamp time{};time.mFlags=kAudioTimeStampSampleTimeValid;time.mSampleTime=at;AudioUnitRenderActionFlags flags=0;ok(AudioUnitRender(unit,&flags,&time,0,n,reinterpret_cast<AudioBufferList*>(&data)),"AU impulse render");
+   for(size_t i=0;i<n;++i){if(capacity){check(std::isfinite(l[i])&&std::isfinite(r[i]),"capacity finite");continue;}const double e=at+i==L?(bypass?.8:std::pow(10.,-12./20.)):0;check(std::abs(l[i]-e)<3e-6&&std::abs(r[i]+e*.5)<3e-6,"AU wet/bypass impulse latency");}at+=n;
+  }
+  ok(AudioUnitUninitialize(unit),"stop");ok(AudioComponentInstanceDispose(unit),"dispose");
+ }
+ std::cout<<"PASS AUv2 "<<(capacity?"96 DSP parameters and host edits":"reported latency and aligned bypass impulse")<<"\n";
+}
 }
 int main(int argc,char** argv){try{
- const bool batchMode=argc==5&&std::string(argv[3])=="--batch";const bool eqMode=argc==10&&std::string(argv[3])=="--eq";const bool stateMode=argc==8&&std::string(argv[3])=="--state";
- check(batchMode||eqMode||stateMode||(argc>=7&&(argc-3)%4==0),"usage: component subtype kind initial min max ... or --state mode dir value-id mix-id");
- std::vector<Config> cfg;if(!stateMode&&!eqMode&&!batchMode)for(int i=3;i<argc;i+=4)cfg.push_back({argv[i],std::stod(argv[i+1]),std::stod(argv[i+2]),std::stod(argv[i+3])});
+ const bool latencyMode=argc==4&&(std::string(argv[3])=="--latency"||std::string(argv[3])=="--capacity");const bool batchMode=argc==5&&std::string(argv[3])=="--batch";const bool eqMode=argc==10&&std::string(argv[3])=="--eq";const bool stateMode=argc==8&&std::string(argv[3])=="--state";
+ check(latencyMode||batchMode||eqMode||stateMode||(argc>=7&&(argc-3)%4==0),"usage: component subtype kind initial min max ... or --state mode dir value-id mix-id");
+ std::vector<Config> cfg;if(!stateMode&&!eqMode&&!batchMode&&!latencyMode)for(int i=3;i<argc;i+=4)cfg.push_back({argv[i],std::stod(argv[i+1]),std::stod(argv[i+2]),std::stod(argv[i+3])});
  auto url=CFURLCreateFromFileSystemRepresentation(nullptr,reinterpret_cast<const UInt8*>(argv[1]),std::strlen(argv[1]),true);
  check(url,"component URL");auto bundle=CFBundleCreate(nullptr,url);CFRelease(url);
  check(bundle&&CFBundleLoadExecutable(bundle),"load component");
  auto factory=reinterpret_cast<AudioComponentFactoryFunction>(CFBundleGetFunctionPointerForName(bundle,CFSTR("AUWrapperFactory")));check(factory,"factory");
  AudioComponentDescription desc{kAudioUnitType_Effect,code(argv[2]),code("ChDp"),0,0};
  auto component=AudioComponentRegister(&desc,CFSTR("CHIPDIP BC09 golden fixture"),1,factory);check(component,"register exact factory");
+ if(latencyMode){latencyTest(component,std::string(argv[3])=="--capacity");CFRelease(bundle);return 0;}
  if(batchMode){batchTest(component,batch1::Fixture(std::filesystem::u8path(argv[4])));CFRelease(bundle);return 0;}
  if(eqMode){eqStateTest(component,argv[4],std::filesystem::u8path(argv[5]),eqtest::parseIds(argv+6));CFRelease(bundle);return 0;}
  if(stateMode){stateTest(component,argv[4],std::filesystem::u8path(argv[5]),static_cast<AudioUnitParameterID>(std::stoul(argv[6])),static_cast<AudioUnitParameterID>(std::stoul(argv[7])));CFRelease(bundle);return 0;}

@@ -221,6 +221,14 @@ async function run(){
    await page.waitForFunction(()=>Number(document.querySelector('#chain input[data-parameter="gain"]')?.value)===0);assert.equal(Number(await page.locator('#chain input[data-parameter="gain"]').inputValue()),0);
    assert.equal(Number(await page.locator('#chain input[data-parameter="q"]').inputValue()),Math.SQRT1_2);
   });
+
+  await check('Variable DSP capacity and desktop overflow error',async()=>{
+   const p={version:2,name:'Capacity',toneHz:440,inputDb:-18,modules:Array.from({length:16},(_,i)=>({id:'cap-'+i,kind:'studio_compressor',parameters:{value:-18}}))};
+   await fs.writeFile(path.join(work,'layout.chipdip'),JSON.stringify(p));await el('open').click();await waitText('status','Project opened.');await waitText('schema-status','96/96 DSP parameters');
+   assert.equal(await page.locator('#chain .stage').count(),16);assert.equal(await page.locator('#chain .stage input').count(),96);
+   await el('kind').selectOption('studio_compressor');await el('add').click();await waitText('status','Chain has 102 DSP parameters; maximum 96');assert.equal(await page.locator('#chain .stage').count(),16);
+  });
+
   await check('No uncaught renderer errors',async()=>assert.deepEqual(pageErrors,[]));
  }catch(e){
   console.error('Desktop QA failure at '+phase+': '+String(e.message).slice(0,1500));
