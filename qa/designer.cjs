@@ -175,7 +175,7 @@ async function run(){
   });
   await check('Build every supported format and reveal its own artifact',async()=>{
    const formats=['vst3','standalone',...(process.platform==='darwin'?['auv2']:[])];
-   assert.equal(await el('build-format').locator('[value=auv2]').isDisabled(),process.platform!=='darwin');
+   assert.equal(await el('build-format').locator('[value=auv2]').evaluate(n=>n.disabled),process.platform!=='darwin','AU option disabled state');
    await app.evaluate(({shell})=>{shell.showItemInFolder=p=>{globalThis.__qaRevealed=p;};});
    for(const format of formats){await el('build-format').selectOption(format);await el('build-folder').fill('qa-'+format);if(format==='auv2'){await el('build-manufacturer').fill('ChDp');await el('build-subtype').fill('Q001');}await el('build-start').click();await page.waitForFunction(()=>!document.getElementById('build-start').disabled,null,{timeout:1200000});assert.match(await el('build-status').innerText(),/Build complete:/,await el('build-log').textContent());const dir=path.join(work,'qa-'+format);const m=JSON.parse(await fs.readFile(path.join(dir,'manifest.json'),'utf8'));assert.equal(m.format,format);const artifact=await el('build-artifact').innerText();assert.equal(path.dirname(artifact),dir);assert.ok((await fs.stat(artifact)).size>0);await el('build-reveal').click();await page.waitForTimeout(300);assert.equal(await app.evaluate(()=>globalThis.__qaRevealed),artifact);}
    await el('build-format').selectOption('vst3');assert.match(await el('build-artifact').innerText(),/\\.vst3$/);await el('build-reveal').click();await page.waitForTimeout(300);assert.match(await app.evaluate(()=>globalThis.__qaRevealed),/\\.vst3$/);
