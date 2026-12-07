@@ -19,24 +19,30 @@ async function readLibrary(){try{const a=JSON.parse(await fs.readFile(library(),
 async function writeLibrary(a){const file=library(),tmp=file+'.'+randomUUID()+'.tmp';try{await fs.writeFile(tmp,JSON.stringify(a,null,2),{mode:0o600});await fs.rename(tmp,file);}finally{await fs.rm(tmp,{force:true});}}
 function handle(name,fn){ipcMain.handle(name,async(e,...args)=>{if(!window||e.sender!==window.webContents||e.senderFrame!==window.webContents.mainFrame)throw Error('Unauthorized sender');return fn(...args);});}
 const {compileClap}=require('../../packages/build-engine/clap.cjs');
-let buildJob=null,lastArtifact=null;
+const {compileVst3}=require('../../packages/build-engine/vst3.cjs');
+const {compileAuv2,compileStandalone}=require('../../packages/build-engine/native-formats.cjs');
+const {auPlan}=require('../../packages/export-engine/auv2.cjs');
+const builds={clap:compileClap,vst3:compileVst3,auv2:compileAuv2,standalone:compileStandalone};
+let buildJob=null;const artifacts=new Map();
 function setup(){
- handle('build:start',async(p,identity,folder)=>{
+ handle('build:start',async(p,identity,folder,format='clap',manufacturer,subtype)=>{
   if(buildJob||exportBusy)throw Error('Export already running');
-  p=validate(p);plan(p,identity);
+  p=validate(p);if(!Object.hasOwn(builds,format))throw Error('Invalid build format');
+  if(format==='auv2'){if(process.platform!=='darwin')throw Error('AUv2 requires macOS');auPlan(p,identity,manufacturer,subtype);}else (format==='vst3'?vstPlan:plan)(p,identity);
   if(typeof folder!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/.test(folder))throw Error('Invalid folder name');
-  const controller=new AbortController(),owner=window;buildJob=controller;lastArtifact=null;
+  const controller=new AbortController(),owner=window;buildJob=controller;artifacts.delete(format);
   try{
-   const selected=await dialog.showOpenDialog(owner,{title:'Choose native CLAP export location',properties:['openDirectory','createDirectory']});
+   const selected=await dialog.showOpenDialog(owner,{title:'Choose native '+format+' export location',properties:['openDirectory','createDirectory']});
    if(selected.canceled||controller.signal.aborted)return {ok:false,reason:'cancelled'};
-   const result=await compileClap(p,identity,path.join(selected.filePaths[0],folder),{signal:controller.signal,onProgress:stage=>{console.info('[native-build] stage:',stage);if(window===owner&&!owner.isDestroyed())owner.webContents.send('build:stage',stage);}});
+   const result=await builds[format](p,identity,path.join(selected.filePaths[0],folder),{manufacturer,subtype,signal:controller.signal,onProgress:stage=>{console.info('[native-build] stage:',stage);if(window===owner&&!owner.isDestroyed())owner.webContents.send('build:stage',stage);}});
    console.info('[native-build] result:',result.ok?'success':result.reason,'stage:',result.stage||'none');
-   if(result.ok)lastArtifact=result.artifact;
+   if(result.ok&&window===owner&&!owner.isDestroyed())artifacts.set(format,result.artifact);
    return result;
   }finally{buildJob=null;}
  });
  handle('build:cancel',()=>{buildJob?.abort();return !!buildJob;});
- handle('build:reveal',async()=>{if(!lastArtifact)throw Error('No successful artifact');await fs.stat(lastArtifact);shell.showItemInFolder(lastArtifact);});
+ handle('build:platform',()=>process.platform);
+ handle('build:reveal',async(format='clap')=>{const artifact=artifacts.get(format);if(!artifact)throw Error('No successful artifact');await fs.stat(artifact);shell.showItemInFolder(artifact);});
 
  pluginStore=registry(path.join(app.getPath('userData'),'plugins-v1.json'));
  presets=presetStore(path.join(app.getPath('userData'),'presets-v1.json'));
@@ -114,6 +120,6 @@ function setup(){
  handle('library:list',readLibrary);
  handle('library:save',async()=>{if(busy||!latest)throw Error('Render a tone first');busy=true;try{const records=await readLibrary();if(!records.some(r=>r.id===latest.id)){records.unshift(latest);await writeLibrary(records.slice(0,500));}return records.slice(0,500);}finally{busy=false;}});
 }
-function create(){window=new BrowserWindow({width:1200,height:820,minWidth:760,minHeight:600,backgroundColor:'#141416',webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true}});window.webContents.setWindowOpenHandler(()=>({action:'deny'}));window.webContents.on('will-navigate',e=>e.preventDefault());window.on('closed',()=>{buildJob?.abort();lastArtifact=null;window=null;});window.loadFile(path.join(__dirname,'index.html'));}
+function create(){window=new BrowserWindow({width:1200,height:820,minWidth:760,minHeight:600,backgroundColor:'#141416',webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true}});window.webContents.setWindowOpenHandler(()=>({action:'deny'}));window.webContents.on('will-navigate',e=>e.preventDefault());window.on('closed',()=>{buildJob?.abort();artifacts.clear();window=null;});window.loadFile(path.join(__dirname,'index.html'));}
 app.whenReady().then(()=>{setup();create();app.on('activate',()=>{if(!window)create();});});
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});

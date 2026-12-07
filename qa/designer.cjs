@@ -13,7 +13,7 @@ async function position(){const v=await control().getAttribute('transform');cons
 async function waitText(id,text){await page.waitForFunction(({id,text})=>document.getElementById(id)?.textContent.includes(text),{id,text},{timeout:15000});}
 async function snap(name){await page.screenshot({path:path.join(out,name+'.png'),animations:'disabled'});}
 async function launch(appRoot=root){
- app=await electron.launch({executablePath:require('electron'),args:[path.join(appRoot,'apps','desktop','main.cjs')],cwd:appRoot,chromiumSandbox:true,timeout:30000,
+ app=await electron.launch({executablePath:require('electron'),args:['--user-data-dir='+path.join(work,'config'),path.join(appRoot,'apps','desktop','main.cjs')],cwd:appRoot,chromiumSandbox:true,timeout:30000,
   env:{...process.env,XDG_CONFIG_HOME:path.join(work,'config')}});
  page=await app.firstWindow({timeout:30000});page.setDefaultTimeout(10000);
  page.on('pageerror',e=>pageErrors.push(String(e.message).slice(0,500)));
@@ -155,7 +155,7 @@ async function run(){
     await fs.mkdir(path.dirname(path.join(fixture,dir)),{recursive:true});
     await fs.cp(path.join(root,dir),path.join(fixture,dir),{recursive:true});
    }
-   await fs.symlink(path.join(root,'node_modules'),path.join(fixture,'node_modules'),'dir');
+   await fs.symlink(path.join(root,'node_modules'),path.join(fixture,'node_modules'),process.platform==='win32'?'junction':'dir');
    await fs.appendFile(path.join(fixture,'native/export/clap_plugin.cpp'),'\n#error CHIPDIP_INTENTIONAL_COMPILER_FAILURE\n');
    await close();await launch(fixture);await el('open').click();await waitText('status','Project opened.');
    await el('export-identity').fill('com.chipdip.qa.layout');await el('build-folder').fill('qa-compiler-error');
@@ -172,6 +172,13 @@ async function run(){
    await el('export-identity').fill('com.chipdip.qa.layout');await el('build-folder').fill('qa-compiler-retry');await el('build-start').click();
    await page.waitForFunction(()=>document.getElementById('build-status').textContent.includes('Build complete:'),null,{timeout:300000});
    assert.ok((await fs.stat(path.join(work,'qa-compiler-retry','chipdip-generated-clap.clap'))).size>0);
+  });
+  await check('Build every supported format and reveal its own artifact',async()=>{
+   const formats=['vst3','standalone',...(process.platform==='darwin'?['auv2']:[])];
+   assert.equal(await el('build-format').locator('[value=auv2]').isDisabled(),process.platform!=='darwin');
+   await app.evaluate(({shell})=>{shell.showItemInFolder=p=>{globalThis.__qaRevealed=p;};});
+   for(const format of formats){await el('build-format').selectOption(format);await el('build-folder').fill('qa-'+format);if(format==='auv2'){await el('build-manufacturer').fill('ChDp');await el('build-subtype').fill('Q001');}await el('build-start').click();await page.waitForFunction(()=>!document.getElementById('build-start').disabled,null,{timeout:1200000});assert.match(await el('build-status').innerText(),/Build complete:/,await el('build-log').textContent());const dir=path.join(work,'qa-'+format);const m=JSON.parse(await fs.readFile(path.join(dir,'manifest.json'),'utf8'));assert.equal(m.format,format);const artifact=await el('build-artifact').innerText();assert.equal(path.dirname(artifact),dir);assert.ok((await fs.stat(artifact)).size>0);await el('build-reveal').click();await page.waitForTimeout(300);assert.equal(await app.evaluate(()=>globalThis.__qaRevealed),artifact);}
+   await el('build-format').selectOption('vst3');assert.match(await el('build-artifact').innerText(),/\\.vst3$/);await el('build-reveal').click();await page.waitForTimeout(300);assert.match(await app.evaluate(()=>globalThis.__qaRevealed),/\\.vst3$/);
   });
   await check('Deleting module removes its binding',async()=>{
    await page.locator('#chain .stage').first().getByRole('button',{name:'×',exact:true}).click();
