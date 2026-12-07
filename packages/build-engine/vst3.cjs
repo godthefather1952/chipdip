@@ -23,7 +23,7 @@ async function compileVst3(project,identity,destination,{signal,onProgress=()=>{
  release=await require('./sdk-lock.cjs').lockSdk(path.join(os.homedir(),'.chipdip','sdk-cache'),{signal});
  signal=signal?AbortSignal.any([signal,release.signal]):release.signal;
  
- try{sdk=await require('./vst3-sdk.cjs').acquireSdk({signal});}catch(e){return {ok:false,stage:'sdk',reason:signal?.aborted?'cancelled':'sdk-verification-failed',log:e.message};}
+ try{sdk=await require('./vst3-sdk.cjs').acquireSdk({signal,locked:true});}catch(e){return {ok:false,stage:'sdk',reason:signal?.aborted?'cancelled':'sdk-verification-failed',log:e.message};}
  opts.push('-DCHIPDIP_VST3_SDK='+sdk);
  // Fixed host fixture only when the project matches the trusted gain fixture.
  // Production compilation never accepts a host source or CMake arguments.
@@ -54,6 +54,6 @@ async function compileVst3(project,identity,destination,{signal,onProgress=()=>{
  await fs.copyFile(path.join(source,'manifest.json'),path.join(dest,'manifest.json'));
  if(release)release.assertHeld();if(signal?.aborted)return {ok:false,reason:'cancelled'};
  success=true;return {ok:true,artifact:path.join(dest,name)};
- }finally{try{if(release)await release();}finally{if(cwd)await fs.rm(cwd,{recursive:true,force:true});if(!success)await fs.rm(dest,{recursive:true,force:true});}}
+ }finally{try{if(release)await release();}catch(e){success=false;if(!signal?.aborted)throw e;}finally{if(cwd)await fs.rm(cwd,{recursive:true,force:true});if(!success)await fs.rm(dest,{recursive:true,force:true});}}
 }
 module.exports={compileVst3};

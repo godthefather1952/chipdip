@@ -26,8 +26,8 @@ async function compile(format,project,identity,destination,{signal,onProgress=()
  if(au){
  release=await require('./sdk-lock.cjs').lockSdk(path.join(os.homedir(),'.chipdip','sdk-cache'),{signal});
  signal=signal?AbortSignal.any([signal,release.signal]):release.signal;
- try{sdk=await require('./vst3-sdk.cjs').acquireSdk({signal});}catch(e){return {ok:false,stage:'sdk',reason:'sdk-verification-failed',log:e.message};}
- try{apple=await require('./audio-unit-sdk.cjs').acquireSdk({signal});}catch(e){return {ok:false,stage:'sdk',reason:'sdk-verification-failed',log:e.message};}
+ try{sdk=await require('./vst3-sdk.cjs').acquireSdk({signal,locked:true});}catch(e){return {ok:false,stage:'sdk',reason:'sdk-verification-failed',log:e.message};}
+ try{apple=await require('./audio-unit-sdk.cjs').acquireSdk({signal,locked:true});}catch(e){return {ok:false,stage:'sdk',reason:'sdk-verification-failed',log:e.message};}
  opts.push('-DCHIPDIP_VST3_SDK='+sdk,'-DCHIPDIP_AUDIOUNIT_SDK='+apple,'-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64');
  }else opts.push('-DCHIPDIP_PHYSICAL_AUDIO=ON');
  const target=au?'chipdip-generated-auv2':'chipdip-standalone';
@@ -57,6 +57,6 @@ async function compile(format,project,identity,destination,{signal,onProgress=()
  if(!au){const st=await fs.lstat(exported);if(!st.isFile()||!st.size)throw Error('Missing exported standalone binary');}
  if(release)release.assertHeld();if(signal?.aborted)return {ok:false,reason:'cancelled'};
  success=true;return {ok:true,artifact:exported};
- }finally{try{if(release)await release();}finally{if(cwd)await fs.rm(cwd,{recursive:true,force:true});if(!success)await fs.rm(dest,{recursive:true,force:true});}}
+ }finally{try{if(release)await release();}catch(e){success=false;if(!signal?.aborted)throw e;}finally{if(cwd)await fs.rm(cwd,{recursive:true,force:true});if(!success)await fs.rm(dest,{recursive:true,force:true});}}
 }
 module.exports={compileStandalone:(...args)=>compile('standalone',...args),compileAuv2:(...args)=>compile('auv2',...args)};
