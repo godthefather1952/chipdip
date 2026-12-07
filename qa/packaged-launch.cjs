@@ -3,6 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
 const {spawnSync}=require('node:child_process');
 const {_electron:electron}=require('playwright');
 const root=path.resolve(__dirname,'..');
+const {cancelVst3}=require('./packaged-cancel.cjs');
 const project={version:1,name:'Packaged QA gain',toneHz:1000,inputDb:-18,modules:[{id:'gain',kind:'gain',value:-6}]};
 async function find(dir){
  for(const e of await fs.readdir(dir,{withFileTypes:true})){
@@ -56,6 +57,7 @@ async function run(){
   }
   for(const format of ['clap','vst3','standalone',...(process.platform==='darwin'?['auv2']:[])]){
    const fixture=format==='vst3'?fixtures.gain:fixtures.layout,folder='compiled-'+format,identity='com.chipdip.export.'+(format==='vst3'?'gainchain':'layout');
+   if(format==='vst3')await cancelVst3({app,page,fixture,identity,folder,output});
    const checked=await page.evaluate(async ({fixture,folder,format,identity})=>{
     const stages=[],off=window.chipdip.onBuildStage(s=>stages.push(s));
     try{return {result:await window.chipdip.startBuild(fixture,identity,folder,format,'ChDp','A001'),stages};}finally{off();}
@@ -66,6 +68,7 @@ async function run(){
    assert.equal(manifest.format,format);assert.equal(manifest.identity,identity);
    await fs.cp(dest,path.join(evidence,format),{recursive:true,errorOnExist:true,force:false});
    console.log('PASS packaged compile '+format+' '+checked.result.artifact);
+   if(format==='vst3')console.log('PASS immediate retry in same destination after real cancellation');
   }
   const child=app.process();await app.close();app=null;assert(child.exitCode!==null||child.signalCode!==null,'Packaged process did not exit');
   console.log('PASS relocated packaged launch, sandbox, integrity, native render, source export and shutdown');
