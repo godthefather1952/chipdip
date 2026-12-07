@@ -2,6 +2,17 @@
 const {validateLayout,WIDTH,HEIGHT}=require('../project-engine/layout.cjs');
 const literal=s=>'"'+Array.from(Buffer.from(s,'utf8'),b=>'\\'+b.toString(8).padStart(3,'0')).join('')+'"';
 function layoutPlan(p){
+ if(p.project.version===2){
+  const saved=p.project.layout?validateLayout(p.project.layout,p.project.modules):null;
+  // Preserve authored legacy controls and append every missing parameter in a separate grid.
+  const controls=(saved?.controls||[]).map(c=>({...c,key:'value'}));
+  const missing=p.params.filter(q=>!controls.some(c=>c.moduleId===q.moduleId&&c.key===q.key));
+  const columns=12,width=Math.max(saved?.width||0,1152),baseY=saved?.height||0;
+  const height=Math.max(240,baseY+Math.ceil(missing.length/columns)*HEIGHT);
+  if(height>1200)throw Error('V2 layout exceeds bounded canvas');
+  for(let i=0;i<missing.length;i++){const q=missing[i];controls.push({moduleId:q.moduleId,key:q.key,type:'knob',label:q.name,x:(i%columns)*WIDTH,y:baseY+Math.floor(i/columns)*HEIGHT});}
+  return {version:2,enabled:true,width,height,background:parseInt((saved?.background||'#202020').slice(1),16),accent:parseInt((saved?.accent||'#ffff00').slice(1),16),controls:controls.map(c=>{const q=p.params.find(x=>x.moduleId===c.moduleId&&x.key===c.key);return {...c,paramId:q.id,min:q.min,max:q.max,initial:q.defaultValue,width:WIDTH,height:HEIGHT,unit:q.unit};})};
+ }
  if(!p.project.layout)return {version:1,enabled:false,width:0,height:0,background:0,accent:0,controls:[]};
  const layout=validateLayout(p.project.layout,p.project.modules);
  const controls=layout.controls.map(c=>{

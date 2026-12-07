@@ -27,13 +27,13 @@ namespace {
 const FUID processorId(CHIPDIP_PROCESSOR_UID),controllerId(CHIPDIP_CONTROLLER_UID);
 constexpr size_t N=generated::params.size();
 constexpr ParamID bypassId=0x7fffffffu;
-static_assert(N>=1&&N<=16);
+static_assert(N>=1&&N<=32);
 static_assert(std::atomic<double>::is_always_lock_free);
 using Values=std::array<double,N+1>;
 double plain(size_t i,double v){const auto& q=generated::params[i];return std::clamp(q.min+(q.max-q.min)*v,q.min,q.max);}
 Values defaults(){Values v{};for(size_t i=0;i<N;++i){const auto& q=generated::params[i];v[i]=(q.initial-q.min)/(q.max-q.min);}return v;}
 bool hasTail(){for(const auto& q:generated::params)if(!std::strcmp(q.kind,"lowpass")||!std::strcmp(q.kind,"highpass")||!std::strcmp(q.kind,"delay")||!std::strcmp(q.kind,"chorus")||!std::strcmp(q.kind,"ambience"))return true;return false;}
-double effective(size_t i,double v,double sr){double x=plain(i,v);const auto& q=generated::params[i];if(!std::strcmp(q.kind,"lowpass")||!std::strcmp(q.kind,"highpass"))x=std::min(x,std::nextafter(sr/2.,0.));return x;}
+double effective(size_t i,double v,double sr){double x=plain(i,v);const auto& q=generated::params[i];if(!q.mix&&(!std::strcmp(q.kind,"lowpass")||!std::strcmp(q.kind,"highpass")))x=std::min(x,std::nextafter(sr/2.,0.));return x;}
 bool valid(double v){return std::isfinite(v)&&v>=0&&v<=1;}
 size_t index(ParamID id){if(id==bypassId)return N;for(size_t i=0;i<N;++i)if(generated::params[i].id==id)return i;return N+1;}
 constexpr size_t bytes=8+(N+1)*12;
@@ -42,16 +42,22 @@ void put(State& b,size_t o,uint64_t v,size_t count){for(size_t i=0;i<count;++i)b
 uint64_t take(const State& b,size_t o,size_t count){uint64_t v=0;for(size_t i=0;i<count;++i)v|=uint64_t(b[o+i])<<(8*i);return v;}
 ParamID idAt(size_t i){return i==N?bypassId:generated::params[i].id;}
 bool store(IBStream* stream,const Values& v){
- if(!stream)return false;State b{};put(b,0,0x31564443,4);put(b,4,N+1,4);
+ if(!stream)return false;State b{};put(b,0,generated::schemaV2?0x32564443:0x31564443,4);put(b,4,N+1,4);
  for(size_t i=0;i<=N;++i){put(b,8+12*i,idAt(i),4);put(b,12+12*i,std::bit_cast<uint64_t>(v[i]),8);}
  size_t at=0;while(at<b.size()){int32 n=0;if(stream->write(b.data()+at,static_cast<int32>(b.size()-at),&n)!=kResultOk||n<=0||size_t(n)>b.size()-at)return false;at+=n;}return true;
 }
 bool restore(IBStream* stream,Values& v){
  if(!stream)return false;State b{};size_t at=0;
- while(at<b.size()){int32 n=0;auto result=stream->read(b.data()+at,static_cast<int32>(b.size()-at),&n);if((result!=kResultOk&&result!=kResultFalse)||n<=0||size_t(n)>b.size()-at)return false;at+=n;}
- if(take(b,0,4)!=0x31564443||take(b,4,4)!=N+1)return false;
- Values next{};for(size_t i=0;i<=N;++i){if(take(b,8+12*i,4)!=idAt(i))return false;next[i]=std::bit_cast<double>(take(b,12+12*i,8));if(!valid(next[i]))return false;}v=next;return true;
+ auto read=[&](size_t end){while(at<end){int32 n=0;auto result=stream->read(b.data()+at,static_cast<int32>(end-at),&n);if((result!=kResultOk&&result!=kResultFalse)||n<=0||size_t(n)>end-at)return false;at+=n;}return true;};
+ if(!read(8))return false;const auto magic=take(b,0,4),count=take(b,4,4);const bool legacy=magic==0x31564443;
+ if((!legacy&&(!generated::schemaV2||magic!=0x32564443))||count!=(legacy?generated::moduleCount+1:N+1)||!read(8+count*12))return false;
+ Values next=defaults();std::array<bool,N+1> seen{};
+ for(size_t i=0;i<N;++i)if(generated::params[i].mix)next[i]=1;
+ for(size_t j=0;j<count;++j){const auto i=index(static_cast<ParamID>(take(b,8+12*j,4)));if(i>N||seen[i]||(legacy&&i<N&&generated::params[i].mix))return false;
+  next[i]=std::bit_cast<double>(take(b,12+12*j,8));if(!valid(next[i]))return false;seen[i]=true;
+ }v=next;return true;
 }
+
 class Processor final:public AudioEffect{
  std::array<std::atomic<double>,N+1> values{};
  std::unique_ptr<chipdip::v2::BlockChain> chain;
@@ -74,7 +80,7 @@ class Processor final:public AudioEffect{
  };
  template<class T>bool render(ProcessData& d,std::array<Cursor,N+1>& c,Values& v,T** in,T** out,int32 channels){
   using namespace chipdip::v2;
-  constexpr int32 chunk=256;
+  constexpr int32 chunk=128;
   std::array<double,chunk> l{},r{},dryL{},dryR{};
   std::array<double*,2> audio{l.data(),r.data()};
   std::array<bool,chunk> bypass{};
@@ -90,7 +96,7 @@ class Processor final:public AudioEffect{
      const bool timed=c[k].queue&&c[k].queue->getPointCount()>0;
      v[k]=c[k].at(j,false);const double x=effective(k,v[k],rate);
      if(x!=nextSubmitted[k]||(timed&&j==0)){
-      events[used++]={static_cast<size_t>(i),k,chipdip::v2::Parameter::value,x,timed};nextSubmitted[k]=x;
+      events[used++]={static_cast<size_t>(i),generated::params[k].module,generated::params[k].mix?chipdip::v2::Parameter::mix:chipdip::v2::Parameter::value,x,timed};nextSubmitted[k]=x;
      }
     }
     v[N]=c[N].at(j,true);bypass[i]=v[N]>=.5;
@@ -123,13 +129,13 @@ public:
  tresult PLUGIN_API setupProcessing(ProcessSetup& setup)override{
   if(!std::isfinite(setup.sampleRate)||setup.sampleRate<=0)return kResultFalse;
   if(setup.sampleRate<8000){for(const auto& q:generated::params)if(std::strcmp(q.kind,"gain"))return kResultFalse;}
-  try{size_t history=0;for(const auto& q:generated::params){const auto n=chipdip::Stage::historySamples(q.kind,setup.sampleRate);if(n>(chipdip::Stage::maxHistorySamples-history)/channelCount)return kResultFalse;history+=n*channelCount;}}catch(...){return kResultFalse;}
+  try{size_t history=0;for(const auto& q:generated::params){if(q.mix)continue;const auto n=chipdip::Stage::historySamples(q.kind,setup.sampleRate);if(n>(chipdip::Stage::maxHistorySamples-history)/channelCount)return kResultFalse;history+=n*channelCount;}}catch(...){return kResultFalse;}
   auto r=AudioEffect::setupProcessing(setup);if(r==kResultOk)rate=setup.sampleRate;return r;
  }
  tresult PLUGIN_API setActive(TBool state)override{
   if(state&&!active){try{
-   const auto v=snapshot();std::array<chipdip::v2::ModuleConfig,N> cfg{};
-   for(size_t i=0;i<N;++i){submitted[i]=effective(i,v[i],rate);cfg[i]={generated::params[i].kind,submitted[i],1};}
+   const auto v=snapshot();std::array<chipdip::v2::ModuleConfig,generated::moduleCount> cfg{};
+   for(size_t i=0;i<N;++i){submitted[i]=effective(i,v[i],rate);const auto& q=generated::params[i];if(q.mix)cfg[q.module].mix=submitted[i];else{cfg[q.module].kind=q.kind;cfg[q.module].value=submitted[i];}}
    chain=std::make_unique<chipdip::v2::BlockChain>(cfg,channelCount,rate);
   }catch(...){chain.reset();return kResultFalse;}}
   if(!state)chain.reset();active=state!=0;return kResultOk;

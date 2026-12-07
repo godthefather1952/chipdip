@@ -35,7 +35,7 @@ async function exportAuv2(project,identity,manufacturer,subtype,out){
    'set(CHIPDIP_REAL_XCODE_VERSION "${XCODE_VERSION}")\nset(XCODE_VERSION 14)\n'+call+
    '\nset(XCODE_VERSION "${CHIPDIP_REAL_XCODE_VERSION}")')+
    '\ninclude("${CMAKE_CURRENT_SOURCE_DIR}/auv2.cmake")\n');
-  await fs.writeFile(path.join(folder,'manifest-auv2.json'),JSON.stringify({format:'auv2',schema:1,
+  await fs.writeFile(path.join(folder,'manifest-auv2.json'),JSON.stringify({format:'auv2',schema:p.project.version,
    identity:p.identity,manufacturer:p.manufacturer,subtype:p.subtype,project:p.project,params:p.params,
    audioUnitSdkCommit:sdk,underlyingFormat:'vst3',limitations:['macOS development source only',
     'manufacturer/subtype codes require ownership checks before distribution','no installation or signing',
