@@ -1,7 +1,7 @@
 name: CHIPDIP CLAP Windows editor interaction
 on:
   push:
-    branches: [develop, 'track/**', '**-integration', '*-integration']
+    branches: [develop, 'track/**', '**-integration', '*-integration', '**-gate', '*-gate']
   workflow_dispatch:
 permissions:
   contents: read

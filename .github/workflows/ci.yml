@@ -1,7 +1,7 @@
 name: CHIPDIP CI
 on:
   push:
-    branches: [develop, main, 'track/**']
+    branches: [develop, main, 'track/**', '**-integration', '*-integration', '**-gate', '*-gate']
   pull_request:
   workflow_dispatch:
 permissions:

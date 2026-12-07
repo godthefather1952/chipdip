@@ -1,7 +1,7 @@
 name: CHIPDIP integrated VST3 compilation
 on:
   push:
-    branches: [develop, main, 'track/**', '**-integration', '*-integration']
+    branches: [develop, main, 'track/**', '**-integration', '*-integration', '**-gate', '*-gate']
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-latest]
+        os: ${{ fromJSON((github.event_name != 'push' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' || endsWith(github.ref, '-integration') || endsWith(github.ref, '-gate')) && '["ubuntu-24.04","windows-latest","macos-latest"]' || '["ubuntu-24.04","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:

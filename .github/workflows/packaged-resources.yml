@@ -1,16 +1,19 @@
 name: CHIPDIP packaged resource inventory
 on:
   push:
-    branches: ['track/bc08-**', 'track/bc09-*-integration', 'track/bc09-integration', 'track/bc09-packaged-**', develop]
+    branches: ['track/bc08-**', 'track/bc09-*-integration', 'track/bc09-integration', 'track/bc09-packaged-**', develop, '**-integration', '*-integration', '**-gate', '*-gate', 'track/ci-runner-policy-scratch']
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main') && github.run_id || 'latest' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main' }}
 jobs:
   package-inventory:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: ${{ fromJSON((github.event_name != 'push' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' || endsWith(github.ref, '-integration') || endsWith(github.ref, '-gate')) && '["windows-latest","macos-latest","ubuntu-latest"]' || '["windows-latest","ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:

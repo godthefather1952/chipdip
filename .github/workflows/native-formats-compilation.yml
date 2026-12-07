@@ -1,10 +1,13 @@
 name: CHIPDIP integrated standalone and AUv2 compilation
 on:
   push:
-    branches: [develop, 'track/**', '**-integration', '*-integration']
+    branches: [develop, 'track/**', '**-integration', '*-integration', '**-gate', '*-gate']
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main') && github.run_id || 'latest' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main' }}
 jobs:
   scope:
     runs-on: ubuntu-latest
@@ -28,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON((github.event_name != 'push' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' || endsWith(github.ref, '-integration') || endsWith(github.ref, '-gate')) && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -64,7 +67,7 @@ jobs:
       - name: Native standalone V4 migration, latency metadata and aligned WAV
         run: node tests/bc09-standalone-v4.cjs
   auv2:
-    if: ${{ needs.scope.outputs.run == 'true' }}
+    if: ${{ needs.scope.outputs.run == 'true' && (github.event_name != 'push' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' || endsWith(github.ref, '-integration') || endsWith(github.ref, '-gate')) }}
     needs: scope
     strategy:
       fail-fast: false
