@@ -30,7 +30,7 @@ function state(params,row){const b=Buffer.alloc(8+params.length*12);b.writeUInt3
    const saved=await fs.readFile(own);assert.equal(saved.length,8+p.params.length*12);assert.equal(saved.readUInt32LE(0),0x32534443);assert.equal(saved.readUInt32LE(4),p.params.length);
    p.params.forEach((q,i)=>{assert.equal(saved.readUInt32LE(8+i*12),q.id,'saved stable ID');assert.equal(saved.readDoubleLE(12+i*12),q.key==='mix'?1:base.value,'saved default');});
    await assert.rejects(fs.stat(ownOut));await fs.writeFile(input,wav(base));run(bin,['--render-state',own,input,ownOut]);
-   const rendered=await fs.readFile(ownOut);for(let j=0;j<(rendered.length-44)/8;j++){const e=batch.expected(base,j);for(let ch=0;ch<2;ch++){const x=rendered.readFloatLE(44+j*8+ch*4);if(!(Math.abs(x-e[ch])<=2e-6))throw Error('GOLDEN_AUDIO_MISMATCH saved-state round trip '+c.batch+' frame '+j);}}
+   const rendered=await fs.readFile(ownOut),expectedLength=44+(Math.floor(base.rate*.4)+2048)*8;assert.equal(rendered.length,expectedLength,'saved-state render length');assert.equal(rendered.toString('ascii',0,4),'RIFF');assert.equal(rendered.toString('ascii',8,12),'WAVE');assert.equal(rendered.readUInt16LE(20),3);assert.equal(rendered.readUInt16LE(22),2);assert.equal(rendered.readUInt32LE(24),base.rate);for(let j=0;j<(rendered.length-44)/8;j++){const e=batch.expected(base,j);for(let ch=0;ch<2;ch++){const x=rendered.readFloatLE(44+j*8+ch*4);if(!(Math.abs(x-e[ch])<=2e-6))throw Error('GOLDEN_AUDIO_MISMATCH saved-state round trip '+c.batch+' frame '+j);}}
    await Promise.all([own,ownOut].map(x=>fs.rm(x)));
    await fs.rm(input);console.log('PASS standalone '+c.batch+' own saved V2 state round trip and malformed state rejected atomically');
   }
