@@ -154,3 +154,9 @@ if(WIN32)
 endif()
 
 add_executable(chipdip-sdk-lock src/sdk_lock.cpp)
+
+# BC09-00 frozen BC08 compatibility oracle, test-only; never packaged.
+find_program(CHIPDIP_GOLDEN_NODE NAMES node node.exe REQUIRED)
+add_executable(chipdip-bc08-render-golden ../tests/fixtures/bc09/legacy/render.cpp)
+add_test(NAME bc09_legacy_render_golden COMMAND "${CHIPDIP_GOLDEN_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tests/bc09-render-golden.cjs" "$<TARGET_FILE:chipdip-bc08-render-golden>" "$<TARGET_FILE:chipdip-render>")
+set_tests_properties(bc09_legacy_render_golden PROPERTIES TIMEOUT 240)

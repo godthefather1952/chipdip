@@ -1,0 +1,263 @@
+{
+  "baseline": "43508d3869b7de27e0464204b1bb4e0d5a3ac8c8",
+  "identity": "com.chipdip.golden.legacy",
+  "v1": {
+    "version": 1,
+    "name": "BC09 legacy golden",
+    "toneHz": 440,
+    "inputDb": -18,
+    "modules": [
+      {
+        "id": "legacy-gain",
+        "kind": "gain",
+        "value": -6
+      },
+      {
+        "id": "legacy-lowpass",
+        "kind": "lowpass",
+        "value": 1500
+      },
+      {
+        "id": "legacy-highpass",
+        "kind": "highpass",
+        "value": 100
+      },
+      {
+        "id": "legacy-saturation",
+        "kind": "saturation",
+        "value": 2
+      },
+      {
+        "id": "legacy-compressor",
+        "kind": "compressor",
+        "value": -24
+      },
+      {
+        "id": "legacy-limiter",
+        "kind": "limiter",
+        "value": -12
+      },
+      {
+        "id": "legacy-gate",
+        "kind": "gate",
+        "value": -45
+      },
+      {
+        "id": "legacy-delay",
+        "kind": "delay",
+        "value": 75
+      },
+      {
+        "id": "legacy-tremolo",
+        "kind": "tremolo",
+        "value": 3
+      },
+      {
+        "id": "legacy-chorus",
+        "kind": "chorus",
+        "value": 0.8
+      },
+      {
+        "id": "legacy-ambience",
+        "kind": "ambience",
+        "value": 0.5
+      }
+    ],
+    "layout": {
+      "version": 1,
+      "width": 720,
+      "height": 400,
+      "background": "#202020",
+      "accent": "#ffff00",
+      "controls": [
+        {
+          "moduleId": "legacy-gain",
+          "type": "knob",
+          "label": "Gain",
+          "x": 0,
+          "y": 0
+        }
+      ]
+    }
+  },
+  "v2": {
+    "version": 2,
+    "name": "BC09 legacy golden",
+    "toneHz": 440,
+    "inputDb": -18,
+    "modules": [
+      {
+        "id": "legacy-gain",
+        "kind": "gain",
+        "parameters": {
+          "value": -6
+        }
+      },
+      {
+        "id": "legacy-lowpass",
+        "kind": "lowpass",
+        "parameters": {
+          "value": 1500
+        }
+      },
+      {
+        "id": "legacy-highpass",
+        "kind": "highpass",
+        "parameters": {
+          "value": 100
+        }
+      },
+      {
+        "id": "legacy-saturation",
+        "kind": "saturation",
+        "parameters": {
+          "value": 2
+        }
+      },
+      {
+        "id": "legacy-compressor",
+        "kind": "compressor",
+        "parameters": {
+          "value": -24
+        }
+      },
+      {
+        "id": "legacy-limiter",
+        "kind": "limiter",
+        "parameters": {
+          "value": -12
+        }
+      },
+      {
+        "id": "legacy-gate",
+        "kind": "gate",
+        "parameters": {
+          "value": -45
+        }
+      },
+      {
+        "id": "legacy-delay",
+        "kind": "delay",
+        "parameters": {
+          "value": 75
+        }
+      },
+      {
+        "id": "legacy-tremolo",
+        "kind": "tremolo",
+        "parameters": {
+          "value": 3
+        }
+      },
+      {
+        "id": "legacy-chorus",
+        "kind": "chorus",
+        "parameters": {
+          "value": 0.8
+        }
+      },
+      {
+        "id": "legacy-ambience",
+        "kind": "ambience",
+        "parameters": {
+          "value": 0.5
+        }
+      }
+    ],
+    "layout": {
+      "version": 1,
+      "width": 720,
+      "height": 400,
+      "background": "#202020",
+      "accent": "#ffff00",
+      "controls": [
+        {
+          "moduleId": "legacy-gain",
+          "type": "knob",
+          "label": "Gain",
+          "x": 0,
+          "y": 0
+        }
+      ]
+    }
+  },
+  "ids": [
+    {
+      "moduleId": "legacy-gain",
+      "clap": 4237159465,
+      "vst3": 2089675817,
+      "auv2": 2089675817,
+      "standalone": 4237159465
+    },
+    {
+      "moduleId": "legacy-lowpass",
+      "clap": 464847988,
+      "vst3": 464847988,
+      "auv2": 464847988,
+      "standalone": 464847988
+    },
+    {
+      "moduleId": "legacy-highpass",
+      "clap": 1077851848,
+      "vst3": 1077851848,
+      "auv2": 1077851848,
+      "standalone": 1077851848
+    },
+    {
+      "moduleId": "legacy-saturation",
+      "clap": 4270792026,
+      "vst3": 2123308378,
+      "auv2": 2123308378,
+      "standalone": 4270792026
+    },
+    {
+      "moduleId": "legacy-compressor",
+      "clap": 2643407557,
+      "vst3": 495923909,
+      "auv2": 495923909,
+      "standalone": 2643407557
+    },
+    {
+      "moduleId": "legacy-limiter",
+      "clap": 1806195790,
+      "vst3": 1806195790,
+      "auv2": 1806195790,
+      "standalone": 1806195790
+    },
+    {
+      "moduleId": "legacy-gate",
+      "clap": 4108834793,
+      "vst3": 1961351145,
+      "auv2": 1961351145,
+      "standalone": 4108834793
+    },
+    {
+      "moduleId": "legacy-delay",
+      "clap": 1547759705,
+      "vst3": 1547759705,
+      "auv2": 1547759705,
+      "standalone": 1547759705
+    },
+    {
+      "moduleId": "legacy-tremolo",
+      "clap": 661673751,
+      "vst3": 661673751,
+      "auv2": 661673751,
+      "standalone": 661673751
+    },
+    {
+      "moduleId": "legacy-chorus",
+      "clap": 1991538346,
+      "vst3": 1991538346,
+      "auv2": 1991538346,
+      "standalone": 1991538346
+    },
+    {
+      "moduleId": "legacy-ambience",
+      "clap": 3595224681,
+      "vst3": 1447741033,
+      "auv2": 1447741033,
+      "standalone": 3595224681
+    }
+  ]
+}
