@@ -26,3 +26,4 @@ jobs:
       - if: runner.os == 'Windows'
         run: cmake -S native -B build/native && cmake --build build/native --config Release --target chipdip-job
       - run: node --test tests/toolchain.test.cjs
+# BC-07 final same-commit acceptance checkpoint.

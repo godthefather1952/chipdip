@@ -43,3 +43,4 @@ jobs:
           cmake --build "$RUNNER_TEMP/vst3-build" --config Release --target chipdip-vst3-windows-editor-verify --parallel 2
       - name: Exercise real child window and bound host gesture
         run: ctest --test-dir "$RUNNER_TEMP/vst3-build" -C Release -R native_generated_vst3_windows_editor --no-tests=error --verbose --output-on-failure
+# BC-07 final same-commit acceptance checkpoint.

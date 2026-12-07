@@ -76,3 +76,4 @@ jobs:
           else
             ctest --test-dir "$RUNNER_TEMP/editor-build" -C Release -R 'native_generated_vst3_.*editor' --no-tests=error --verbose --output-on-failure
           fi
+# BC-07 final same-commit acceptance checkpoint.
