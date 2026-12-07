@@ -53,17 +53,19 @@ int main(){
  hits=0;void* (*volatile cAlloc)(size_t)=&std::malloc;
  armed=true;p=cAlloc(32);armed=false;std::free(p);if(!hits)return 2;std::cout<<"PASS C malloc positive control\n";
 #endif
- std::vector<ModuleConfig> cfg;for(auto& s:registry)cfg.push_back({std::string(s.kind),s.value.initial,1});
+ for(size_t start=0;start<registry.size();start+=BlockChain::maxModules){
+ std::vector<ModuleConfig> cfg;for(size_t i=start;i<std::min(registry.size(),start+BlockChain::maxModules);++i){auto& s=registry[i];cfg.push_back({std::string(s.kind),s.value.initial,1});}
  for(double sr:{44100.,48000.,96000.,192000.})for(size_t n:{1u,2u}){
   BlockChain chain(cfg,n,sr);std::array<double,1024> l{},r{};std::array<double*,2> channels{l.data(),r.data()};
-  std::array<Event,22> events{};size_t j=0;
-  for(size_t i=0;i<registry.size();++i){events[j++]={0,i,Parameter::value,registry[i].value.min};events[j++]={17,i,Parameter::mix,.5};}
-  std::sort(events.begin(),events.end(),[](auto a,auto b){return a.offset<b.offset;});
+  std::array<Event,2*BlockChain::maxModules> events{};size_t j=0;
+  for(size_t i=0;i<cfg.size();++i){events[j++]={0,i,Parameter::value,registry[start+i].value.min};events[j++]={17,i,Parameter::mix,.5};}
+  std::sort(events.begin(),events.begin()+j,[](auto a,auto b){return a.offset<b.offset;});
   for(int i=0;i<20;++i){
    l.fill(.1);r.fill(-.1);hits=0;armed=true;
-   const bool ok=chain.process(std::span(channels.data(),n),l.size(),events);armed=false;
+   const bool ok=chain.process(std::span(channels.data(),n),l.size(),std::span<const Event>(events.data(),j));armed=false;
    if(!ok||hits){std::cerr<<"RT allocation count "<<hits<<"\n";return 3;}
   }
+ }
  }
  std::cout<<"PASS zero allocations in process; C++ new hooks active"
 #ifdef CHIPDIP_WRAP_C_ALLOC

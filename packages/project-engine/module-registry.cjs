@@ -1,5 +1,5 @@
 'use strict';
-const {createHash}=require('node:crypto'),{validate}=require('./project.cjs'),{migrateV1}=require('./migration-v2.cjs');
+const {createHash}=require('node:crypto'),{validate,kinds}=require('./project.cjs'),{migrateV1}=require('./migration-v2.cjs');
 const raw=require('./module-registry.json'),{validateLayout}=require('./layout.cjs');
 const registry=Object.freeze(Object.fromEntries(Object.entries(raw).map(([k,v])=>[k,Object.freeze({parameters:Object.freeze(Object.fromEntries(Object.entries(v.parameters).map(([n,s])=>[n,Object.freeze(s)])))})])));
 function exact(o,keys){return o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));}
@@ -15,7 +15,7 @@ function normalize(input){
   return {id:m.id,kind:m.kind,parameters};
  });
  const {layout,...base}=p;
- const legacy=validate({...base,version:1,modules:modules.map(m=>({id:m.id,kind:m.kind,value:m.parameters.value}))});
+ const legacy=validate({...base,version:1,modules:modules.map(m=>({id:m.id,kind:Object.hasOwn(kinds,m.kind)?m.kind:'gain',value:Object.hasOwn(kinds,m.kind)?m.parameters.value:0}))});
  const result={...legacy,version:2,modules};if(Object.hasOwn(p,'layout'))result.layout=validateLayout(layout,modules);return result;
 }
 function parameterIds(project,format){

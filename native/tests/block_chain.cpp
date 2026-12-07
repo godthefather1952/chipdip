@@ -8,6 +8,7 @@ bool check(bool v,const char* s){if(!v)std::cerr<<s<<"\n";return v;}
 int main(){
  bool ok=true;
  for(double sr:{44100.,48000.,96000.,192000.})for(const auto& spec:registry){
+  if(spec.kind=="stereo_width"||spec.kind=="stereo_balance")continue; // cross-channel oracle in batch1 suite
   const double v=spec.value.initial;ModuleConfig cfg{std::string(spec.kind),v,1};
   BlockChain chain(std::span(&cfg,1),2,sr);Stage a(cfg.kind,v,sr),b(cfg.kind,v,sr);
   std::array<double,257> l{},r{},el{},er{};

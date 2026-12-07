@@ -57,7 +57,7 @@ class Callback {
  static_assert(std::atomic<double>::is_always_lock_free);
 public:
  double read(unsigned i)const noexcept{return values[i].load(std::memory_order_relaxed);}
- void set(unsigned i,double v)noexcept{if(i<N&&std::isfinite(v)&&v>=generated::params[i].min&&v<=generated::params[i].max&&(generated::params[i].mix||(std::string_view(generated::params[i].kind)!="lowpass"&&std::string_view(generated::params[i].kind)!="highpass")||v<rate/2))values[i].store(v,std::memory_order_relaxed);}
+ void set(unsigned i,double v)noexcept{if(i<N&&std::isfinite(v)&&v>=generated::params[i].min&&v<=generated::params[i].max&&(generated::params[i].mix||!chipdip::Stage::isFrequency(generated::params[i].kind)||v<rate/2))values[i].store(v,std::memory_order_relaxed);}
  explicit Callback(double sr,const Values& initial=defaults()):chain(configFrom(initial),2,sr),rate(sr){for(size_t i=0;i<N;++i){submitted[i]=initial[i];values[i].store(submitted[i]);}}
  void process(const float* input,float* output,unsigned frames) noexcept {
   if(!output)return;

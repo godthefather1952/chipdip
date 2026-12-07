@@ -45,7 +45,7 @@ class BlockChain {
  std::vector<Module> modules; size_t count; double rate;
  static bool valid(double x,const ParameterSpec& p) noexcept {return std::isfinite(x)&&x>=p.min&&x<=p.max;}
  bool validValue(double x,const ModuleSpec& s) const noexcept {
-  return valid(x,s.value)&&((s.kind!="lowpass"&&s.kind!="highpass")||x<rate/2);
+  return valid(x,s.value)&&(!Stage::isFrequency(s.kind)||x<rate/2);
  }
  size_t rampFrames(const ParameterSpec& s) const noexcept {const double n=rate*(s.smoothingMs/1000); // finite even at DBL_MAX for the registered ramps
   constexpr size_t limit=static_cast<size_t>(-1)/2;
@@ -85,6 +85,17 @@ public:
    for(auto& m:modules){
     const bool delay=m.spec.kind=="delay";if(delay)m.beginDelay(rampFrames(m.spec.value));
     const double value=m.value.next(),mix=m.mix.next();
+    if(m.spec.kind=="stereo_width"||m.spec.kind=="stereo_balance"){
+     if(count==2){
+      const double l=audio[0][i],r=audio[1][i];
+      double wl=l,wr=r;
+      if(m.spec.kind=="stereo_width"){const double mid=(l+r)*.5,side=(l-r)*.5;wl=mid+value*side;wr=mid-value*side;}
+      else{wl=l*(1-std::max(0.,value));wr=r*(1+std::min(0.,value));}
+      // Preserve exact identity at neutral and dry settings.
+      if(mix!=0&&!(m.spec.kind=="stereo_width"?value==1:value==0)){audio[0][i]=mix==1?wl:l+(wl-l)*mix;audio[1][i]=mix==1?wr:r+(wr-r)*mix;}
+     }
+     continue;
+    }
     for(size_t ch=0;ch<count;++ch){
      auto& stage=m.channels[ch];if(!delay&&stage.value!=value)stage.setRealtimeValue(value);
      const double x=audio[ch][i],wet=delay?m.delaySample(stage,x):stage.process(x);

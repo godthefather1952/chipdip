@@ -5,7 +5,7 @@
 namespace chipdip::v2 {
 struct ParameterSpec { double min,max,initial,smoothingMs; };
 struct ModuleSpec { std::string_view kind; ParameterSpec value,mix; };
-inline constexpr std::array<ModuleSpec,11> registry{{
+inline constexpr std::array<ModuleSpec,20> registry{{
  {"gain",{-36,12,0,5},{0,1,1,5}},
  {"lowpass",{40,18000,1500,5},{0,1,1,5}},
  {"saturation",{1,8,2,5},{0,1,1,5}},
@@ -17,5 +17,14 @@ inline constexpr std::array<ModuleSpec,11> registry{{
  {"tremolo",{0.1,10,3,5},{0,1,1,5}},
  {"chorus",{0.1,10,0.8,5},{0,1,1,5}},
  {"ambience",{0,0.75,0.5,5},{0,1,1,5}},
+ {"dc_blocker",{5,100,20,5},{0,1,1,5}},
+ {"stereo_width",{0,2,1,5},{0,1,1,5}},
+ {"stereo_balance",{-1,1,0,5},{0,1,1,5}},
+ {"low_shelf",{40,18000,250,5},{0,1,1,5}},
+ {"high_shelf",{40,18000,4000,5},{0,1,1,5}},
+ {"parametric_bell",{40,18000,1000,5},{0,1,1,5}},
+ {"notch",{40,18000,1000,5},{0,1,1,5}},
+ {"bandpass",{40,18000,1000,5},{0,1,1,5}},
+ {"allpass",{40,18000,1000,5},{0,1,1,5}},
 }};
 }

@@ -4,14 +4,41 @@
 #include <numbers>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <utility>
 namespace chipdip {
 inline double db(double x){return 20.0*std::log10(std::max(x,1e-12));}
 inline double linear(double x){return std::pow(10.0,x/20.0);}
 struct Stage{
- enum class Kind{gain,lowpass,saturation,highpass,compressor,limiter,gate,delay,tremolo,chorus,ambience};
+ enum class Kind{gain,lowpass,saturation,highpass,compressor,limiter,gate,delay,tremolo,chorus,ambience,dc_blocker,stereo_width,stereo_balance,low_shelf,high_shelf,parametric_bell,notch,bandpass,allpass};
  Kind kind; double value,state=0,coefficient=0,envelope=0,phase=0,rate=0,attack=0,release=0;
+ // New filters: normalized bilinear-transform coefficients, transposed direct form II.
+ double b0=1,b1=0,b2=0,a1=0,a2=0,z1=0,z2=0;
+ static bool isFrequency(std::string_view name) noexcept {
+  return name=="lowpass"||name=="highpass"||name=="dc_blocker"||name=="low_shelf"||name=="high_shelf"||name=="parametric_bell"||name=="notch"||name=="bandpass"||name=="allpass";
+ }
+ bool filter(double f) noexcept {
+  const double lo=kind==Kind::dc_blocker?5:40,hi=kind==Kind::dc_blocker?100:18000;
+  if(!std::isfinite(f)||f<lo||f>hi||f>=rate/2)return false;
+  // Prewarp the frequency for the bilinear transform.
+  const double k=std::tan(std::numbers::pi*(f/rate)),gain=std::pow(10.,6./20.);
+  if(!(k>0)||!std::isfinite(k))return false;
+  if(kind==Kind::dc_blocker||kind==Kind::low_shelf||kind==Kind::high_shelf){
+   const double inv=1/(1+k);a1=(k-1)*inv;a2=b2=0;
+   if(kind==Kind::dc_blocker){b0=inv;b1=-inv;}
+   else if(kind==Kind::low_shelf){b0=(1+gain*k)*inv;b1=(gain*k-1)*inv;}
+   else{b0=(gain+k)*inv;b1=(k-gain)*inv;}
+  }else{
+   const double k2=k*k,d=std::numbers::sqrt2*k,inv=1/(1+d+k2);
+   a1=2*(k2-1)*inv;a2=(1-d+k2)*inv;
+   if(kind==Kind::parametric_bell){b0=(1+gain*d+k2)*inv;b1=a1;b2=(1-gain*d+k2)*inv;}
+   else if(kind==Kind::notch){b0=b2=(1+k2)*inv;b1=a1;}
+   else if(kind==Kind::bandpass){b0=d*inv;b1=0;b2=-b0;}
+   else{b0=a2;b1=a1;b2=1;}
+  }
+  return true;
+ }
  std::vector<double> buffer; size_t cursor=0,delaySamples=0;
  // Explicit resource limit, not a sample-rate ceiling. Check before integer conversion/allocation.
  static constexpr size_t maxHistorySamples=8u*1024u*1024u;
@@ -30,6 +57,13 @@ struct Stage{
   else if(name=="delay"&&v>=1&&v<=100){kind=Kind::delay;buffer.assign(historySamples(name,sr),0);delaySamples=std::max<size_t>(1,std::lround(sr*v/1000));}
   else if((name=="tremolo"||name=="chorus")&&v>=.1&&v<=10){kind=name=="tremolo"?Kind::tremolo:Kind::chorus;coefficient=2*std::numbers::pi*v/sr;if(kind==Kind::chorus)buffer.assign(historySamples(name,sr),0);}
   else if(name=="ambience"&&v>=0&&v<=.75){kind=Kind::ambience;buffer.assign(historySamples(name,sr),0);}
+  else if(name=="stereo_width"&&v>=0&&v<=2)kind=Kind::stereo_width;
+  else if(name=="stereo_balance"&&v>=-1&&v<=1)kind=Kind::stereo_balance;
+  else if(isFrequency(name)&&name!="lowpass"&&name!="highpass"){
+   if(name=="dc_blocker")kind=Kind::dc_blocker;else if(name=="low_shelf")kind=Kind::low_shelf;else if(name=="high_shelf")kind=Kind::high_shelf;
+   else if(name=="parametric_bell")kind=Kind::parametric_bell;else if(name=="notch")kind=Kind::notch;else if(name=="bandpass")kind=Kind::bandpass;else kind=Kind::allpass;
+   if(!filter(v))throw std::invalid_argument("invalid filter frequency");
+  }
   else throw std::invalid_argument("unsupported stage or range");
  }
  // Update bounded parameters without allocation or resetting history.
@@ -44,11 +78,14 @@ struct Stage{
    case Kind::delay:if(v<1||v>100)return false;delaySamples=std::max<size_t>(1,std::lround(rate*v/1000));break;
    case Kind::tremolo:case Kind::chorus:if(v<.1||v>10)return false;coefficient=2*std::numbers::pi*v/rate;break;
    case Kind::ambience:if(v<0||v>.75)return false;break;
+   case Kind::stereo_width:if(v<0||v>2)return false;break;
+   case Kind::stereo_balance:if(v<-1||v>1)return false;break;
+   case Kind::dc_blocker:case Kind::low_shelf:case Kind::high_shelf:case Kind::parametric_bell:case Kind::notch:case Kind::bandpass:case Kind::allpass:if(!filter(v))return false;break;
    default:return false;
   }
   value=v;return true;
  }
- void reset()noexcept{state=envelope=phase=0;cursor=0;std::fill(buffer.begin(),buffer.end(),0);}
+ void reset()noexcept{state=envelope=phase=z1=z2=0;cursor=0;std::fill(buffer.begin(),buffer.end(),0);}
  double follow(double x)noexcept{const double a=std::abs(x),c=a>envelope?attack:release;envelope=c*envelope+(1-c)*a;return envelope;}
  double advancePhase()noexcept{const double p=phase;phase+=coefficient;if(phase>=2*std::numbers::pi)phase-=2*std::numbers::pi;return p;}
  double delayed(double x,double feedback)noexcept{const double y=buffer[cursor];buffer[cursor]=x+y*feedback;cursor=(cursor+1)%buffer.size();return y;}
@@ -71,6 +108,11 @@ struct Stage{
     buffer[cursor]=x;cursor=(cursor+1)%buffer.size();return .65*x+.35*y;
    }
    case Kind::ambience:return .8*x+.2*delayed(x,value);
+   case Kind::dc_blocker:case Kind::low_shelf:case Kind::high_shelf:case Kind::parametric_bell:case Kind::notch:case Kind::bandpass:case Kind::allpass:{
+    const double y=b0*x+z1;z1=b1*x-a1*y+z2;z2=b2*x-a2*y;return y;
+   }
+   // Scalar mono interpretation: stereo-only stages are identity.
+   case Kind::stereo_width:case Kind::stereo_balance:return x;
   }
   return 0;
  }

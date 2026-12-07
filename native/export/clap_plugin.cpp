@@ -153,7 +153,7 @@ void CLAP_ABI destroy(const clap_plugin_t* p){
  delete &s(p);}
 bool CLAP_ABI activate(const clap_plugin_t* p,double sr,uint32_t min,uint32_t max){
  auto& x=s(p);if(x.active||!std::isfinite(sr)||sr<8000||sr>192000||!min||min>max)return false;
- for(const auto& q:generated::params)if(!q.mix&&(!std::strcmp(q.kind,"lowpass")||!std::strcmp(q.kind,"highpass"))&&q.max>=sr/2)return false;
+ for(const auto& q:generated::params)if(!q.mix&&chipdip::Stage::isFrequency(q.kind)&&q.max>=sr/2)return false;
  try{
   for(size_t i=0;i<N;++i)x.submitted[i]=x.values[i].load(std::memory_order_relaxed);
   x.chain=std::make_unique<chipdip::v2::BlockChain>(configFrom(x.submitted),2,sr);
