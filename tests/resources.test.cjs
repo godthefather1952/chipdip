@@ -1,0 +1,28 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {createResolver}=require('../packages/build-engine/resources.cjs');
+test('native resource resolution is explicit, allowlisted and fail closed',t=>{
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'chipdip resources '));
+ t.after(()=>fs.rmSync(temp,{recursive:true,force:true}));
+ const dev=path.join(temp,'dev'),resources=path.join(temp,'resources'),native=path.join(resources,'native');
+ fs.mkdir(dev);fs.mkdir(native,{recursive:true});
+ const suffix=process.platform==='win32'?'.exe':'';
+ const name='chipdip-sdk-lock',file=name+suffix;
+ fs.writeFileSync(path.join(dev,file),'fixture',{mode:0o700});
+ const development=createResolver({packaged:false,developmentRoot:dev});
+ const packaged=createResolver({packaged:true,resourcesPath:resources,developmentRoot:dev});
+ assert.equal(development(name),fs.realpathSync(path.join(dev,file)));
+ assert.throws(()=>packaged(name),/unavailable/);
+ fs.writeFileSync(path.join(native,file),'fixture',{mode:0o700});
+ assert.equal(packaged(name),fs.realpathSync(path.join(native,file)));
+ assert.throws(()=>packaged('../'+name),/Invalid native/);
+ assert.throws(()=>packaged('chipdip-render'),/unavailable/);
+ assert.throws(()=>createResolver({packaged:true,resourcesPath:'relative'}),/Invalid resource root/);
+ if(process.platform!=='win32'){
+  fs.chmodSync(path.join(native,file),0o600);
+  assert.throws(()=>packaged(name),/unavailable/);
+  fs.unlinkSync(path.join(native,file));
+  fs.symlinkSync(path.join(dev,file),path.join(native,file));
+  assert.throws(()=>packaged(name),/unavailable/);
+ }
+});

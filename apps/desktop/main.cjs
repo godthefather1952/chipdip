@@ -13,7 +13,8 @@ const {plan,exportSource}=require('../../packages/export-engine/clap.cjs');
 const {vstPlan,exportVst3}=require('../../packages/export-engine/vst3.cjs');
 let window,latest=null,busy=false,pluginStore,pluginBusy=false,presets,aiBusy=false,exportBusy=false;
 const localAI=createEngine(makeOllamaAdapter());
-const nativeBin=name=>path.join(app.isPackaged?path.join(process.resourcesPath,'native'):path.join(__dirname,'../../build/native/bin'),name+(process.platform==='win32'?'.exe':''));
+const {configureResources,nativeExecutable:nativeBin}=require('../../packages/build-engine/resources.cjs');
+configureResources({packaged:app.isPackaged,resourcesPath:process.resourcesPath});
 const library=()=>path.join(app.getPath('userData'),'intelligence-v1.json');
 async function readLibrary(){try{const a=JSON.parse(await fs.readFile(library(),'utf8'));if(!Array.isArray(a))throw Error('Invalid library');return a;}catch(e){if(e.code==='ENOENT')return [];throw e;}}
 async function writeLibrary(a){const file=library(),tmp=file+'.'+randomUUID()+'.tmp';try{await fs.writeFile(tmp,JSON.stringify(a,null,2),{mode:0o600});await fs.rename(tmp,file);}finally{await fs.rm(tmp,{force:true});}}
@@ -110,7 +111,7 @@ function setup(){
  handle('audio:render',async(p)=>{
   p=validate(p);if(busy)throw Error('Render already running');busy=true;latest=null;let dir;
   try{dir=await fs.mkdtemp(path.join(os.tmpdir(),'chipdip-'));const wav=path.join(dir,'tone.wav');
-   const bin=path.join(app.isPackaged?path.join(process.resourcesPath,'native'):path.join(__dirname,'../../build/native/bin'),process.platform==='win32'?'chipdip-render.exe':'chipdip-render');
+   const bin=nativeBin('chipdip-render');
    const {stdout}=await exec(bin,[wav,String(p.toneHz),String(p.inputDb),...p.modules.flatMap(m=>[m.kind,String(m.value)])],{timeout:10000,maxBuffer:65536,windowsHide:true});
    const metrics=JSON.parse(stdout);const data=await fs.readFile(wav);if(data.length!==384044)throw Error('Unexpected WAV size');
    latest={id:randomUUID(),date:new Date().toISOString(),source:'builtin-tone-measurement',project:p,metrics};

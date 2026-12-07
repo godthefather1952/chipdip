@@ -1,6 +1,7 @@
 'use strict';
 const {spawn}=require('node:child_process');
 const path=require('node:path');
+const {nativeExecutable}=require('./resources.cjs');
 function environment(workspace){
  const env={PATH:(process.env.PATH||'').split(path.delimiter).filter(p=>path.isAbsolute(p)).join(path.delimiter),LANG:'C',LC_ALL:'C',TEMP:workspace,TMP:workspace,TMPDIR:workspace};
  for(const k of ['SystemRoot','WINDIR','SystemDrive','ProgramFiles','ProgramFiles(x86)','ProgramData','LOCALAPPDATA','USERPROFILE','HOME'])if(process.env[k])env[k]=process.env[k];
@@ -14,7 +15,8 @@ function runStage(file,args,{cwd,signal,timeout=120000,limit=65536}={}){
  return new Promise(resolve=>{
  let log=Buffer.alloc(0),stdout=Buffer.alloc(0),stderr=Buffer.alloc(0),truncated=false,reason=null,closed=false,termination=Promise.resolve(),timer;
  if(signal?.aborted){resolve({ok:false,reason:'cancelled',log:'',truncated:false});return;}
- const helper=path.resolve(__dirname,'../../build/native/bin/chipdip-job.exe');
+ let helper;
+ if(process.platform==='win32'){try{helper=nativeExecutable('chipdip-job');}catch(e){resolve({ok:false,reason:'spawn-failed',log:e.message,stdout:'',stderr:e.message,truncated:false});return;}}
  const child=spawn(process.platform==='win32'?helper:file,process.platform==='win32'?[file,...args]:args,{cwd,env:environment(cwd),shell:false,windowsHide:true,detached:process.platform!=='win32',stdio:['ignore','pipe','pipe']});
  const append=b=>{const left=limit-log.length;if(b.length>left)truncated=true;if(left>0)log=Buffer.concat([log,b.subarray(0,left)]);};
  child.stdout.on('data',b=>{const n=Math.max(0,limit-stdout.length);stdout=Buffer.concat([stdout,b.subarray(0,n)]);append(b);});child.stderr.on('data',b=>{const n=Math.max(0,limit-stderr.length);stderr=Buffer.concat([stderr,b.subarray(0,n)]);append(b);});

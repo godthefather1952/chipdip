@@ -1,10 +1,11 @@
 'use strict';
 const {spawn}=require('node:child_process'),fs=require('node:fs/promises'),path=require('node:path');
 const {setTimeout:wait}=require('node:timers/promises');
+const {nativeExecutable}=require('./resources.cjs');
 async function lockSdk(root,{signal,timeout=120000}={}){
  await fs.mkdir(root,{recursive:true,mode:0o700});
  if(!(await fs.lstat(root)).isDirectory())throw Error('Invalid SDK cache root');
- const helper=path.resolve(__dirname,'../../build/native/bin/chipdip-sdk-lock'+(process.platform==='win32'?'.exe':''));
+ const helper=nativeExecutable('chipdip-sdk-lock');
  const end=Date.now()+timeout;
  for(;;){
  if(signal?.aborted)throw Error('SDK lock cancelled');
