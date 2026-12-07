@@ -26,6 +26,7 @@ async function lockSdk(root,{signal,timeout=120000}={}){
  closed.then(code=>{if(!releasing)lost.abort(Error('SDK lock helper exited unexpectedly: '+code));});
  const release=async()=>{releasing=true;child.stdin.end();if(await closed!==0)throw Error('SDK lock helper failed');};
  release.signal=lost.signal;
+ release.helperPid=child.pid;
  release.assertHeld=()=>{if(lost.signal.aborted||child.exitCode!==null||child.signalCode!==null)throw Error('SDK lock ownership lost');};
  return release;
  }

@@ -22,4 +22,6 @@ jobs:
       - run: node tests/sdk-integrity.cjs
       - run: cmake -S native -B build/native -DCHIPDIP_CLAP_HOST_TESTS=OFF
       - run: cmake --build build/native --config Release --target chipdip-sdk-lock
+      - if: runner.os == 'Windows'
+        run: cmake --build build/native --config Release --target chipdip-job
       - run: node tests/sdk-lock.cjs
