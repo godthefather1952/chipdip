@@ -1,4 +1,6 @@
 #include "analysis.hpp"
+#include "block_chain.hpp"
+#include <memory>
 #include <cstdint>
 #include <fstream>
 #include <iostream>
@@ -9,12 +11,15 @@ void u16(std::ostream& o,uint16_t n){for(int i=0;i<2;++i)o.put(static_cast<char>
 void u32(std::ostream& o,uint32_t n){for(int i=0;i<4;++i)o.put(static_cast<char>((n>>(8*i))&255));}
 int main(int argc,char** argv){
  try{
-  if(argc<4||(argc-4)%2||argc>36)throw std::runtime_error("usage: render output.wav hz db [kind value]...");
+  const bool v2mode=argc>4&&std::string_view(argv[4])=="--v2";const int first=v2mode?5:4,stride=v2mode?3:2;
+  if(argc<first||(argc-first)%stride||(argc-first)/stride>16)throw std::runtime_error("usage: render output.wav hz db [kind value]...");
   auto parse=[](const char* arg){size_t n=0;std::string s(arg);double x=std::stod(s,&n);if(n!=s.size()||!std::isfinite(x))throw std::runtime_error("invalid number");return x;};
   const double hz=parse(argv[2]),level=parse(argv[3]);
   constexpr int sr=48000,frames=96000;constexpr uint32_t bytes=frames*4;
   if(hz<20||hz>18000||level<-60||level>-6)throw std::runtime_error("invalid tone");
-  std::vector<Stage> stages;for(int i=4;i<argc;i+=2)stages.emplace_back(argv[i],parse(argv[i+1]),sr);
+  std::vector<Stage> stages;std::vector<chipdip::v2::ModuleConfig> configs;
+  for(int i=first;i<argc;i+=stride){if(v2mode)configs.push_back({argv[i],parse(argv[i+1]),parse(argv[i+2])});else stages.emplace_back(argv[i],parse(argv[i+1]),sr);}
+  std::unique_ptr<chipdip::v2::BlockChain> chain;if(v2mode)chain=std::make_unique<chipdip::v2::BlockChain>(configs,1,sr);
   std::ofstream o(std::filesystem::u8path(argv[1]),std::ios::binary);if(!o)throw std::runtime_error("cannot write wave");
   o.write("RIFF",4);u32(o,36+bytes);o.write("WAVEfmt ",8);u32(o,16);u16(o,1);u16(o,2);u32(o,sr);u32(o,sr*4);u16(o,4);u16(o,16);o.write("data",4);u32(o,bytes);
   Metrics input,output;size_t clipped=0;
@@ -22,7 +27,7 @@ int main(int argc,char** argv){
   for(int i=0;i<frames;++i){
    const double fade=std::min({1.0,i/480.0,(frames-1-i)/480.0});
    double x=amp*fade*std::sin(2*std::numbers::pi*hz*i/sr);input.push(x);
-   for(auto& s:stages)x=s.process(x);
+   if(chain){std::array<double*,1> ptr{&x};if(!chain->process(ptr,1))throw std::runtime_error("block render failed");}else for(auto& s:stages)x=s.process(x);
    if(!std::isfinite(x))throw std::runtime_error("nonfinite DSP");
    output.push(x);if(std::abs(x)>0.98)++clipped;
    const auto sample=static_cast<int16_t>(std::lround(std::clamp(x,-0.98,0.98)*32767));
@@ -30,7 +35,11 @@ int main(int argc,char** argv){
   }
   o.close();if(!o)throw std::runtime_error("write failed");
   std::cout<<std::setprecision(9)<<"{\"sampleRate\":"<<sr<<",\"frames\":"<<frames<<",\"inputRmsDb\":"<<input.rmsDb()<<",\"outputRmsDb\":"<<output.rmsDb()<<",\"outputPeakDb\":"<<output.peakDb()<<",\"previewClippedFrames\":"<<clipped;
-  writeAnalysis(std::cout,stages,level);
+  if(!v2mode)writeAnalysis(std::cout,stages,level);
+  else{
+   const bool timeVarying=std::any_of(configs.begin(),configs.end(),[](const auto& c){return c.kind=="delay"||c.kind=="chorus"||c.kind=="tremolo"||c.kind=="ambience";});
+   writeAnalysisWith(std::cout,[&](double hz,double db){chipdip::v2::BlockChain probeChain(configs,1,sr);CoherentProbe capture(hz);const double amp=linear(db),w=2*std::numbers::pi*hz/sr;std::array<double,256> buf{};std::array<double*,1> ptr{buf.data()};for(int at=0;at<2*measurementFrames;at+=256){const int n=std::min(256,2*measurementFrames-at);for(int i=0;i<n;++i)buf[i]=amp*std::sin(w*(at+i));if(!probeChain.process(ptr,n))throw std::runtime_error("block probe failed");for(int i=0;i<n;++i)capture.push(buf[i],at+i);}return capture.finish();},level,timeVarying?"builtin-fixed-window-tone-v1":"builtin-steady-tone-v1");
+  }
   std::cout<<"}"<<std::endl;
   return 0;
  }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}

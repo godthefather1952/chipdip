@@ -1,6 +1,7 @@
 'use strict';
 const fs=require('node:fs/promises'),path=require('node:path'),{randomUUID}=require('node:crypto');
-const {validate}=require('../project-engine/project.cjs');
+const {validate:validateV1}=require('../project-engine/project.cjs'),{normalize}=require('../project-engine/module-registry.cjs');
+const validate=p=>p?.version===2?normalize(p):validateV1(p);
 const LIMIT=200,MAX_BYTES=2*1024*1024;
 function label(value){
  if(typeof value!=='string'||!value.trim()||value.trim().length>80||/[\x00-\x1f\x7f]/.test(value))throw Error('Invalid preset name');

@@ -11,7 +11,7 @@ function validate(p){
   ids.add(m.id);return {id:m.id,kind:m.kind,value:m.value};
  });
  const project={version:1,name:p.name.trim(),toneHz:p.toneHz,inputDb:p.inputDb,modules};
- if(Object.hasOwn(p,'layout'))project.layout=validateLayout(p.layout,modules);
+ if(Object.hasOwn(p,'layout')){if(p.layout?.version!==1)throw Error('Invalid V1 layout');project.layout=validateLayout(p.layout,modules);}
  return project;
 }
 function fresh(){return {version:1,name:'Untitled',toneHz:440,inputDb:-18,modules:[{id:'gain-1',kind:'gain',value:0}]};}

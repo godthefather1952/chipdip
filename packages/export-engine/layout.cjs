@@ -5,12 +5,15 @@ function layoutPlan(p){
  if(p.project.version===2){
   const saved=p.project.layout?validateLayout(p.project.layout,p.project.modules):null;
   // Preserve authored legacy controls and append every missing parameter in a separate grid.
-  const controls=(saved?.controls||[]).map(c=>({...c,key:'value'}));
+  const controls=(saved?.controls||[]).map(c=>({...c,key:c.key||'value'}));
   const missing=p.params.filter(q=>!controls.some(c=>c.moduleId===q.moduleId&&c.key===q.key));
-  const columns=12,width=Math.max(saved?.width||0,1152),baseY=saved?.height||0;
-  const height=Math.max(240,baseY+Math.ceil(missing.length/columns)*HEIGHT);
-  if(height>1200)throw Error('V2 layout exceeds bounded canvas');
-  for(let i=0;i<missing.length;i++){const q=missing[i];controls.push({moduleId:q.moduleId,key:q.key,type:'knob',label:q.name,x:(i%columns)*WIDTH,y:baseY+Math.floor(i/columns)*HEIGHT});}
+  const width=Math.max(saved?.width||0,missing.length?1152:320);let height=Math.max(240,saved?.height||0);
+  for(const q of missing){let found=false;
+   for(let y=0;y+HEIGHT<=1200&&!found;y+=HEIGHT)for(let x=0;x+WIDTH<=width&&!found;x+=WIDTH){
+    if(controls.some(c=>x<c.x+WIDTH&&x+WIDTH>c.x&&y<c.y+HEIGHT&&y+HEIGHT>c.y))continue;
+    controls.push({moduleId:q.moduleId,key:q.key,type:'knob',label:q.name,x,y});height=Math.max(height,y+HEIGHT);found=true;
+   }if(!found)throw Error('V2 layout exceeds bounded canvas');
+  }
   return {version:2,enabled:true,width,height,background:parseInt((saved?.background||'#202020').slice(1),16),accent:parseInt((saved?.accent||'#ffff00').slice(1),16),controls:controls.map(c=>{const q=p.params.find(x=>x.moduleId===c.moduleId&&x.key===c.key);return {...c,paramId:q.id,min:q.min,max:q.max,initial:q.defaultValue,width:WIDTH,height:HEIGHT,unit:q.unit};})};
  }
  if(!p.project.layout)return {version:1,enabled:false,width:0,height:0,background:0,accent:0,controls:[]};

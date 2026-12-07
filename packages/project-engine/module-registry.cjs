@@ -1,6 +1,6 @@
 'use strict';
 const {createHash}=require('node:crypto'),{validate}=require('./project.cjs'),{migrateV1}=require('./migration-v2.cjs');
-const raw=require('./module-registry.json');
+const raw=require('./module-registry.json'),{validateLayout}=require('./layout.cjs');
 const registry=Object.freeze(Object.fromEntries(Object.entries(raw).map(([k,v])=>[k,Object.freeze({parameters:Object.freeze(Object.fromEntries(Object.entries(v.parameters).map(([n,s])=>[n,Object.freeze(s)])))})])));
 function exact(o,keys){return o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));}
 function normalize(input){
@@ -14,8 +14,9 @@ function normalize(input){
   for(const [k,s] of Object.entries(specs)){const v=Object.hasOwn(m.parameters,k)?m.parameters[k]:s.default;if(typeof v!=='number'||!Number.isFinite(v)||v<s.min||v>s.max)throw Error('Invalid parameter');parameters[k]=v;}
   return {id:m.id,kind:m.kind,parameters};
  });
- const legacy=validate({...p,version:1,modules:modules.map(m=>({id:m.id,kind:m.kind,value:m.parameters.value}))});
- return {...legacy,version:2,modules};
+ const {layout,...base}=p;
+ const legacy=validate({...base,version:1,modules:modules.map(m=>({id:m.id,kind:m.kind,value:m.parameters.value}))});
+ const result={...legacy,version:2,modules};if(Object.hasOwn(p,'layout'))result.layout=validateLayout(layout,modules);return result;
 }
 function parameterIds(project,format){
  if(!['clap','vst3','auv2','standalone'].includes(format))throw Error('Invalid format');
