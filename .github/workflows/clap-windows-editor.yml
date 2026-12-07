@@ -41,4 +41,3 @@ jobs:
           cmake -S "$env:RUNNER_TEMP" -B "$env:RUNNER_TEMP/host-build" "-DCLAP_INCLUDE=$env:RUNNER_TEMP/clap-build/_deps/export_clap-src/include"
           cmake --build "$env:RUNNER_TEMP/host-build" --config Release
           & "$env:RUNNER_TEMP/host-build/Release/clap_host.exe" "$env:RUNNER_TEMP/clap-build/artifact/Release/chipdip-generated-clap.clap"
-# BC-07 final same-commit acceptance checkpoint.

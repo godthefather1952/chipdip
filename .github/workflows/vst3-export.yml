@@ -134,4 +134,3 @@ jobs:
           path: vst3-editor-evidence/
           if-no-files-found: warn
           retention-days: 14
-# BC-07 final same-commit acceptance checkpoint.

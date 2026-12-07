@@ -47,4 +47,3 @@ jobs:
           cmake --build "$RUNNER_TEMP/auv2-build" --config Release --target chipdip-auv2-verify --parallel 2
       - name: Load embedded AUv2 factory without installation
         run: ctest --test-dir "$RUNNER_TEMP/auv2-build" -C Release -R native_generated_auv2_bundle --no-tests=error --verbose --output-on-failure
-# BC-07 final same-commit acceptance checkpoint.

@@ -31,4 +31,3 @@ jobs:
           binary=$(find "$RUNNER_TEMP/clap-build/artifact" -type f -path '*/Contents/MacOS/chipdip-generated-clap' -print -quit)
           test -n "$binary"
           "$RUNNER_TEMP/clap-host" "$binary"
-# BC-07 final same-commit acceptance checkpoint.
