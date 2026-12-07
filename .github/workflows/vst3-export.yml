@@ -43,11 +43,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Fetch exact official SDK and submodules
+      - name: Build SDK lock helper
         run: |
-          git clone --no-checkout https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk"
-          git -C "$RUNNER_TEMP/vst3sdk" checkout --detach 9fad9770f2ae8542ab1a548a68c1ad1ac690abe0
-          git -C "$RUNNER_TEMP/vst3sdk" submodule update --init --recursive --jobs 2
+          cmake -S native -B build/native -DCHIPDIP_CLAP_HOST_TESTS=OFF
+          cmake --build build/native --config Release --target chipdip-sdk-lock
+      - name: Build Windows process supervisor
+        if: runner.os == 'Windows'
+        run: cmake --build build/native --config Release --target chipdip-job
+      - name: Acquire verified Git-free SDK sources
+        run: |
+          node -e 'require("./packages/build-engine/vst3-sdk.cjs").acquireSdk().then(p=>require("fs").cpSync(p,process.env.RUNNER_TEMP+"/vst3sdk",{recursive:true})).catch(e=>{console.error(e);process.exitCode=1})'
       - name: Generate portable VST3 project and verify contract
         run: |
           node --test tests/vst3-export.test.cjs
@@ -56,7 +61,7 @@ jobs:
         run: cp native/export/vst3/verify_gain.cpp native/export/vst3/verify_effects.cpp "$RUNNER_TEMP/vst3-project/"
       - name: Configure and compile real VST3 bundle
         run: |
-          cmake -S "$RUNNER_TEMP/vst3-project" -B "$RUNNER_TEMP/vst3-build" -DCHIPDIP_VST3_SDK="$RUNNER_TEMP/vst3sdk" -DCMAKE_BUILD_TYPE=Release -DCHIPDIP_VST3_FIXTURE_QA=ON -DCHIPDIP_QA_FIXTURE=${{ matrix.fixture }}
+          cmake -S "$RUNNER_TEMP/vst3-project" -B "$RUNNER_TEMP/vst3-build" -DCHIPDIP_VST3_REVISION=9fad9770f2ae8542ab1a548a68c1ad1ac690abe0 -DCHIPDIP_VST3_SDK="$RUNNER_TEMP/vst3sdk" -DCMAKE_BUILD_TYPE=Release -DCHIPDIP_VST3_FIXTURE_QA=ON -DCHIPDIP_QA_FIXTURE=${{ matrix.fixture }}
           cmake --build "$RUNNER_TEMP/vst3-build" --config Release --target chipdip-vst3-audio-verify --parallel 2
       - name: Run official validator and independent audio measurement
         run: |
@@ -93,11 +98,16 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libx11-dev libx11-xcb-dev libxcb-util-dev libxcb-cursor-dev libxcb-keysyms1-dev libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libcairo2-dev libfreetype6-dev libpango1.0-dev libwayland-dev libwayland-bin wayland-protocols libgtkmm-3.0-dev xvfb
-      - name: Fetch exact official SDK and submodules
+      - name: Build SDK lock helper
         run: |
-          git clone --no-checkout https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk"
-          git -C "$RUNNER_TEMP/vst3sdk" checkout --detach 9fad9770f2ae8542ab1a548a68c1ad1ac690abe0
-          git -C "$RUNNER_TEMP/vst3sdk" submodule update --init --recursive --jobs 2
+          cmake -S native -B build/native -DCHIPDIP_CLAP_HOST_TESTS=OFF
+          cmake --build build/native --config Release --target chipdip-sdk-lock
+      - name: Build Windows process supervisor
+        if: runner.os == 'Windows'
+        run: cmake --build build/native --config Release --target chipdip-job
+      - name: Acquire verified Git-free SDK sources
+        run: |
+          node -e 'require("./packages/build-engine/vst3-sdk.cjs").acquireSdk().then(p=>require("fs").cpSync(p,process.env.RUNNER_TEMP+"/vst3sdk",{recursive:true})).catch(e=>{console.error(e);process.exitCode=1})'
       - name: Generate the native editor fixture
         run: |
           node --test tests/native-layout-export.test.cjs tests/vst3-export.test.cjs
@@ -105,7 +115,7 @@ jobs:
           cp native/export/vst3/verify_editor.cpp "$RUNNER_TEMP/vst3-project/"
       - name: Compile editor, plugin bundle and independent host
         run: |
-          cmake -S "$RUNNER_TEMP/vst3-project" -B "$RUNNER_TEMP/vst3-build" -DCHIPDIP_VST3_SDK="$RUNNER_TEMP/vst3sdk" -DCMAKE_BUILD_TYPE=Release -DCHIPDIP_VST3_EDITOR_QA=ON
+          cmake -S "$RUNNER_TEMP/vst3-project" -B "$RUNNER_TEMP/vst3-build" -DCHIPDIP_VST3_REVISION=9fad9770f2ae8542ab1a548a68c1ad1ac690abe0 -DCHIPDIP_VST3_SDK="$RUNNER_TEMP/vst3sdk" -DCMAKE_BUILD_TYPE=Release -DCHIPDIP_VST3_EDITOR_QA=ON
           cmake --build "$RUNNER_TEMP/vst3-build" --config Release --target chipdip-vst3-editor-verify --parallel 2
       - name: Validate plugin and inspect host editor
         run: |
