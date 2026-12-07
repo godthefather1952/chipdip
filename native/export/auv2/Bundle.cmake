@@ -17,7 +17,36 @@ target_include_directories(chipdip-au-sdk PUBLIC "${CHIPDIP_AUDIOUNIT_SDK}/inclu
 target_compile_features(chipdip-au-sdk PUBLIC cxx_std_23)
 target_link_libraries(chipdip-au-sdk PUBLIC "-framework AudioToolbox" "-framework CoreAudio" "-framework CoreMIDI")
 set(au_wrapper "${CHIPDIP_VST3_SDK}/public.sdk/source/vst/auwrapper")
-add_library(chipdip-generated-auv2 MODULE "${au_wrapper}/auwrapper.mm"
+# CHIPDIP-owned, fixed compatibility correction for pinned VST3 3.8.0 wrapper.
+# Its restoreState ignores the processor result. The processor validates the
+# entire record set before applying it, so propagate rejection before any
+# controller/bypass synchronization. Never modify the verified SDK checkout.
+set(au_wrapper_input "${au_wrapper}/auwrapper.mm")
+file(SHA256 "${au_wrapper_input}" au_wrapper_sha)
+if(NOT au_wrapper_sha STREQUAL "5da841fd9447a793c2eb311135a1364449931fb3caaf0bd71377e39a0aae6fa9")
+  message(FATAL_ERROR "Unexpected pinned AU wrapper content; review state error propagation before building")
+endif()
+file(READ "${au_wrapper_input}" au_wrapper_text)
+set(au_restore_before [=[FUnknownPtr<IComponent> (audioProcessor)->setState (&stream);]=])
+set(au_restore_after [=[if (FUnknownPtr<IComponent> (audioProcessor)->setState (&stream) != kResultOk)
+                return kAudioUnitErr_InvalidPropertyValue;]=])
+string(FIND "${au_wrapper_text}" "${au_restore_before}" au_restore_pos)
+if(au_restore_pos EQUAL -1)
+  message(FATAL_ERROR "Pinned AU restore anchor missing")
+endif()
+string(LENGTH "${au_wrapper_text}" au_wrapper_old_length)
+string(REPLACE "${au_restore_before}" "${au_restore_after}" au_wrapper_text "${au_wrapper_text}")
+string(LENGTH "${au_wrapper_text}" au_wrapper_new_length)
+string(LENGTH "${au_restore_before}" au_restore_old_length)
+string(LENGTH "${au_restore_after}" au_restore_new_length)
+math(EXPR au_expected_length "${au_wrapper_old_length} - ${au_restore_old_length} + ${au_restore_new_length}")
+if(NOT au_wrapper_new_length EQUAL au_expected_length)
+  message(FATAL_ERROR "Pinned AU restore anchor must occur exactly once")
+endif()
+set(chipdip_au_wrapper_source "${CMAKE_CURRENT_BINARY_DIR}/chipdip-auwrapper.mm")
+file(WRITE "${chipdip_au_wrapper_source}" "${au_wrapper_text}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${au_wrapper_input}")
+add_library(chipdip-generated-auv2 MODULE "${chipdip_au_wrapper_source}"
   "${au_wrapper}/aucocoaview.mm" "${au_wrapper}/NSDataIBStream.mm")
 set_target_properties(chipdip-generated-auv2 PROPERTIES BUNDLE TRUE BUNDLE_EXTENSION component
   PREFIX "" OUTPUT_NAME "chipdip-generated-auv2"
@@ -27,7 +56,7 @@ target_compile_features(chipdip-generated-auv2 PRIVATE cxx_std_23)
 target_compile_definitions(chipdip-generated-auv2 PRIVATE
   SMTG_AUWRAPPER_USES_AUSDK CA_USE_AUDIO_PLUGIN_ONLY=0
   SMTG_AUCocoaUIBase_CLASS_NAME=CHIPDIP_AUCocoaUIBase)
-target_include_directories(chipdip-generated-auv2 PRIVATE "${CHIPDIP_VST3_SDK}")
+target_include_directories(chipdip-generated-auv2 PRIVATE "${CHIPDIP_VST3_SDK}" "${au_wrapper}")
 target_link_libraries(chipdip-generated-auv2 PRIVATE chipdip-au-sdk sdk_hosting
   "-framework AudioUnit" "-framework AudioToolbox" "-framework CoreMIDI"
   "-framework CoreFoundation" "-framework Carbon" "-framework Cocoa" "-framework CoreAudio")
