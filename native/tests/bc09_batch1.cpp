@@ -16,15 +16,15 @@ constexpr std::array<Fixture,9> fixtures{{
  {"notch",1000,2700},{"bandpass",1000,2700},{"allpass",1000,2700}
 }};
 bool spatial(const Fixture& f){return std::string_view(f.name)=="stereo_width"||std::string_view(f.name)=="stereo_balance";}
-C response(const Fixture& f,double hz,double sr,double value){
+C response(const Fixture& f,double hz,double sr,double value,double gain,double Q){
  const C p(0,std::tan(pi*hz/sr)/std::tan(pi*value/sr));
- constexpr double G=1.9952623149688796014,Q=.7071067811865475244;
+ const double A=std::pow(10.,gain/40.),D=std::sqrt(A)/Q;
  const std::string_view k=f.name;
  if(k=="dc_blocker")return p/(1.+p);
- if(k=="low_shelf")return (p+G)/(p+1.);
- if(k=="high_shelf")return (G*p+1.)/(p+1.);
+ if(k=="low_shelf")return A*(p*p+D*p+A)/(A*p*p+D*p+1.);
+ if(k=="high_shelf")return A*(A*p*p+D*p+1.)/(p*p+D*p+A);
  const C d=p*p+p/Q+1.;
- if(k=="parametric_bell")return (p*p+G*p/Q+1.)/d;
+ if(k=="parametric_bell")return (p*p+A*p/Q+1.)/(p*p+p/(A*Q)+1.);
  if(k=="notch")return (p*p+1.)/d;
  if(k=="bandpass")return (p/Q)/d;
  if(k=="allpass")return (p*p-p/Q+1.)/d;
@@ -33,13 +33,13 @@ C response(const Fixture& f,double hz,double sr,double value){
 bool equal(double actual,double expected,double& peak){
  const auto e=std::abs(actual-expected);peak=std::max(peak,e);return std::isfinite(actual)&&e<=2e-7;
 }
-bool golden(const Fixture& f,double sr,double value,double mix,double& peak){
- const ModuleConfig cfg{f.name,value,mix};
+bool golden(const Fixture& f,double sr,double value,double mix,double& peak,double gain=eqGain.initial,double q=eqQ.initial){
+ const ModuleConfig cfg{f.name,value,mix,gain,q};
  for(size_t channels:{1u,2u})for(double ratio:{.2,1.,3.}){
   if(spatial(f)&&ratio!=1)continue;
   BlockChain chain(std::span(&cfg,1),channels,sr);
   const double hz=spatial(f)?1000:std::min(value*ratio,sr*.42);
-  const C H=spatial(f)?C(1):response(f,hz,sr,value),mixed=1.+mix*(H-1.);
+  const C H=spatial(f)?C(1):response(f,hz,sr,value,gain,q),mixed=1.+mix*(H-1.);
   std::array<double,257> l{},r{};std::array<double*,2> ptr{l.data(),r.data()};
   const size_t settle=static_cast<size_t>(sr*.4),total=settle+2048;
   for(size_t at=0;at<total;){
@@ -67,9 +67,11 @@ void partition(const Fixture& f,double rate){
  ModuleConfig cfg{f.name,f.value,.4};BlockChain a(std::span(&cfg,1),2,rate),b(std::span(&cfg,1),2,rate);
  std::array<double,1024> l{},r{},x{},y{};for(size_t i=0;i<l.size();++i){l[i]=.2*std::sin(i*.15);r[i]=.1*std::cos(i*.09);}x=l;y=r;
  std::array<double*,2> p{l.data(),r.data()},q{x.data(),y.data()};
- const std::array<Event,3> events{{{17,0,Parameter::value,f.other},{127,0,Parameter::mix,.8},{511,0,Parameter::value,f.value,true}}};
+ std::vector<Event> events{{17,0,Parameter::value,f.other},{127,0,Parameter::mix,.8},{511,0,Parameter::value,f.value,true}};
+ if(chipdip::Stage::hasEqGain(f.name))events.push_back({600,0,Parameter::gain,-12});
+ if(chipdip::Stage::hasEqQ(f.name)){events.push_back({650,0,Parameter::q,2.5});events.push_back({770,0,Parameter::q,.4,true});}
  if(!a.process(p,1024,events))throw std::runtime_error("automation failed");
- size_t next=0;for(size_t at=0;at<1024;){const size_t n=std::min<size_t>(73,1024-at);std::array<Event,3> shifted{};size_t count=0;
+ size_t next=0;for(size_t at=0;at<1024;){const size_t n=std::min<size_t>(73,1024-at);std::array<Event,6> shifted{};size_t count=0;
   while(next<events.size()&&events[next].offset<at+n){shifted[count]=events[next++];shifted[count++].offset-=at;}
   q={x.data()+at,y.data()+at};if(!b.process(q,n,std::span(shifted.data(),count)))throw std::runtime_error("partition failed");at+=n;
  }
@@ -78,6 +80,7 @@ void partition(const Fixture& f,double rate){
  if(!a.process(p,1024)||!b.process(q,1024)||l!=x||r!=y)throw std::runtime_error("reset parity");
  const auto saved=l;Event bad{0,0,Parameter::mix,std::numeric_limits<double>::quiet_NaN()};
  if(a.process(p,1024,std::span(&bad,1))||l!=saved)throw std::runtime_error("invalid event changed audio");
+ for(auto param:{Parameter::gain,Parameter::q}){bad={0,0,param,99};if(a.process(p,1024,std::span(&bad,1))||l!=saved)throw std::runtime_error("invalid EQ event changed audio");}
 }
 }
 int main(int argc,char** argv){try{
@@ -88,7 +91,16 @@ int main(int argc,char** argv){try{
  for(double sr:{44100.,48000.,96000.,384000.})for(double v:{f->value,f->other})for(double mix:{1.,.25,0.}){
   if(!golden(*f,sr,v,mix,peak)){std::cerr<<"GOLDEN_AUDIO_MISMATCH "<<f->name<<" rate="<<sr<<" value="<<v<<" mix="<<mix<<" peak error="<<peak<<"\n";return 42;}
  }
- for(double sr:{44100.,48000.,96000.,384000.})partition(*f,sr);
+ for(double sr:{44100.,48000.,96000.,384000.}){
+  if(chipdip::Stage::hasEqQ(f->name)){
+   for(double q:{.25,2.5,8.})for(double gain:{-18.,0.,18.}){
+    if(!chipdip::Stage::hasEqGain(f->name)&&gain!=0)continue;
+    const double g=chipdip::Stage::hasEqGain(f->name)?gain:eqGain.initial;
+    if(!golden(*f,sr,f->value,.65,peak,g,q)){std::cerr<<"GOLDEN_AUDIO_MISMATCH "<<f->name<<" gain="<<g<<" Q="<<q<<" peak error="<<peak<<"\n";return 42;}
+   }
+  }
+  partition(*f,sr);
+ }
  std::cout<<"PASS BC09-01 "<<f->name<<" independent golden + automation partition/reset; peak error "<<peak<<"\n";return 0;
  }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
 }

@@ -5,6 +5,7 @@
 namespace chipdip::v2 {
 struct ParameterSpec { double min,max,initial,smoothingMs; };
 struct ModuleSpec { std::string_view kind; ParameterSpec value,mix; };
+inline constexpr ParameterSpec eqGain{-18,18,6,5},eqQ{0.25,8,0.7071067811865476,5};
 inline constexpr std::array<ModuleSpec,20> registry{{
  {"gain",{-36,12,0,5},{0,1,1,5}},
  {"lowpass",{40,18000,1500,5},{0,1,1,5}},

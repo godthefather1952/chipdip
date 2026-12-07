@@ -15,29 +15,49 @@ struct Stage{
  Kind kind; double value,state=0,coefficient=0,envelope=0,phase=0,rate=0,attack=0,release=0;
  // New filters: normalized bilinear-transform coefficients, transposed direct form II.
  double b0=1,b1=0,b2=0,a1=0,a2=0,z1=0,z2=0;
+ double gainDb=6,quality=0.7071067811865476;
  static bool isFrequency(std::string_view name) noexcept {
   return name=="lowpass"||name=="highpass"||name=="dc_blocker"||name=="low_shelf"||name=="high_shelf"||name=="parametric_bell"||name=="notch"||name=="bandpass"||name=="allpass";
+ }
+ static bool hasEqGain(std::string_view name) noexcept {
+  return name=="low_shelf"||name=="high_shelf"||name=="parametric_bell";
+ }
+ static bool hasEqQ(std::string_view name) noexcept {
+  return hasEqGain(name)||name=="notch"||name=="bandpass"||name=="allpass";
+ }
+ // Analog numerator/denominator coefficients in descending powers of s,
+ // bilinear transformed with a prewarped frequency. No state or history reset.
+ void biquad(double n2,double n1,double n0,double d2,double d1,double d0,double k) noexcept {
+  const double k2=k*k,inv=1/(d2+d1*k+d0*k2);
+  b0=(n2+n1*k+n0*k2)*inv;b1=2*(n0*k2-n2)*inv;b2=(n2-n1*k+n0*k2)*inv;
+  a1=2*(d0*k2-d2)*inv;a2=(d2-d1*k+d0*k2)*inv;
  }
  bool filter(double f) noexcept {
   const double lo=kind==Kind::dc_blocker?5:40,hi=kind==Kind::dc_blocker?100:18000;
   if(!std::isfinite(f)||f<lo||f>hi||f>=rate/2)return false;
-  // Prewarp the frequency for the bilinear transform.
-  const double k=std::tan(std::numbers::pi*(f/rate)),gain=std::pow(10.,6./20.);
+  const double k=std::tan(std::numbers::pi*(f/rate));
   if(!(k>0)||!std::isfinite(k))return false;
-  if(kind==Kind::dc_blocker||kind==Kind::low_shelf||kind==Kind::high_shelf){
-   const double inv=1/(1+k);a1=(k-1)*inv;a2=b2=0;
-   if(kind==Kind::dc_blocker){b0=inv;b1=-inv;}
-   else if(kind==Kind::low_shelf){b0=(1+gain*k)*inv;b1=(gain*k-1)*inv;}
-   else{b0=(gain+k)*inv;b1=(k-gain)*inv;}
+  if(kind==Kind::dc_blocker){
+   const double inv=1/(1+k);a1=(k-1)*inv;a2=b2=0;b0=inv;b1=-inv;
+  }else if(kind==Kind::low_shelf||kind==Kind::high_shelf||kind==Kind::parametric_bell){
+   const double A=std::pow(10.,gainDb/40.),d=std::sqrt(A)/quality;
+   if(kind==Kind::low_shelf)biquad(A,A*d,A*A,A,d,1,k);
+   else if(kind==Kind::high_shelf)biquad(A*A,A*d,A,1,d,A,k);
+   else biquad(1,A/quality,1,1,1/(A*quality),1,k);
   }else{
-   const double k2=k*k,d=std::numbers::sqrt2*k,inv=1/(1+d+k2);
+   const double k2=k*k,d=k/quality,inv=1/(1+d+k2);
    a1=2*(k2-1)*inv;a2=(1-d+k2)*inv;
-   if(kind==Kind::parametric_bell){b0=(1+gain*d+k2)*inv;b1=a1;b2=(1-gain*d+k2)*inv;}
-   else if(kind==Kind::notch){b0=b2=(1+k2)*inv;b1=a1;}
+   if(kind==Kind::notch){b0=b2=(1+k2)*inv;b1=a1;}
    else if(kind==Kind::bandpass){b0=d*inv;b1=0;b2=-b0;}
    else{b0=a2;b1=a1;b2=1;}
   }
   return true;
+ }
+ bool setRealtimeEq(double f,double gain,double q) noexcept {
+  if(!std::isfinite(gain)||gain<-18||gain>18||!std::isfinite(q)||q<.25||q>8)return false;
+  const double oldGain=gainDb,oldQ=quality;gainDb=gain;quality=q;
+  if(!filter(f)){gainDb=oldGain;quality=oldQ;return false;}
+  value=f;return true;
  }
  std::vector<double> buffer; size_t cursor=0,delaySamples=0;
  // Explicit resource limit, not a sample-rate ceiling. Check before integer conversion/allocation.
