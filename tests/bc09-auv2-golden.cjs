@@ -26,7 +26,16 @@ function run(exe,args){const x=spawnSync(exe,args,{encoding:'utf8',timeout:18000
    const plist=path.join(dest,'Contents','Info.plist');
    const metadata=run('/usr/bin/plutil',['-extract','AudioComponents','json','-o','-',plist]);
    assert.equal(metadata.status,0,'missing AudioComponents metadata');
-   assert(JSON.parse(metadata.stdout).some(x=>x.type==='aufx'&&x.subtype===c.subtype&&x.manufacturer==='ChDp'&&x.factoryFunction==='AUWrapperFactory'));
+   assert(JSON.parse(metadata.stdout).some(x=>x.type==='aufx'&&x.subtype===c.subtype&&x.manufacturer==='ChDp'&&x.factoryFunction==='AUWrapperFactory'&&x.name.startsWith('CHIPDIP: ')));
+   // Explicitly register this staged bundle with LaunchServices before requesting
+   // AudioComponent enumeration. No code signing, security settings, or test bypass.
+   const executable=path.join(dest,'Contents','MacOS','chipdip-generated-auv2');
+   const stat=await fs.stat(executable);assert(stat.isFile()&&(stat.mode&0o111),'staged AU executable missing');
+   assert.equal(run('/usr/bin/plutil',['-lint',plist]).status,0);
+   assert.equal(run('/usr/bin/file',[executable]).status,0);
+   assert.equal(run('/usr/bin/touch',[dest]).status,0);
+   const lsregister='/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister';
+   assert.equal(run(lsregister,['-f',dest]).status,0,'LaunchServices bundle registration failed');
    const refresh=run('/usr/bin/killall',['-u',os.userInfo().username,'AudioComponentRegistrar']);
    assert([0,1].includes(refresh.status),'registrar refresh failed');
    // Discovery may be asynchronous. Wait for this exact component, not a substitute.
@@ -36,6 +45,10 @@ function run(exe,args){const x=spawnSync(exe,args,{encoding:'utf8',timeout:18000
     assert.equal(listing.status,0,'auval discovery enumeration failed');
     if(listing.stdout.split(/\r?\n/).some(line=>line.trim().split(/\s+/).slice(0,3).join(' ')==='aufx '+c.subtype+' ChDp')){discovered=true;break;}
     await pause(1000);
+   }
+   if(!discovered){
+    run('/usr/bin/codesign',['-dv','--verbose=4',dest]); // diagnostics only
+    run('/usr/bin/log',['show','--last','2m','--style','compact','--predicate','process == "AudioComponentRegistrar" AND (eventMessage CONTAINS[c] "chipdip" OR eventMessage CONTAINS[c] "G000")']);
    }
    assert(discovered,'AU registrar did not discover '+c.subtype);
    const result=run('/usr/bin/auval',['-v','aufx',c.subtype,'ChDp']);

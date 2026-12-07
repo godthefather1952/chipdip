@@ -11,7 +11,7 @@ test('AUv2 source wraps a validated VST3 layout with explicit unique AU codes',a
   const out=path.join(root,'output');
   await exportAuv2({...project,name:'Gain & <Filter>'},p.identity,p.manufacturer,p.subtype,out);
   const plist=await fs.readFile(path.join(out,'Info.plist'),'utf8');
-  assert.match(plist,/Gain &amp; &lt;Filter&gt;/);
+  assert.match(plist,/<key>name<\/key><string>CHIPDIP: Gain &amp; &lt;Filter&gt;<\/string>/);
   assert.match(plist,/<string>ChDp<\/string>/);
   assert.match(plist,/<string>A001<\/string>/);
   assert.match(await fs.readFile(path.join(out,'CMakeLists.txt'),'utf8'),/include\("\$\{CMAKE_CURRENT_SOURCE_DIR\}\/auv2.cmake"\)/);
