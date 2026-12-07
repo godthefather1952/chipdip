@@ -11,19 +11,20 @@ namespace chipdip {
 inline double db(double x){return 20.0*std::log10(std::max(x,1e-12));}
 inline double linear(double x){return std::pow(10.0,x/20.0);}
 struct Stage{
- enum class Kind{gain,lowpass,saturation,highpass,compressor,limiter,gate,delay,tremolo,chorus,ambience,dc_blocker,stereo_width,stereo_balance,low_shelf,high_shelf,parametric_bell,notch,bandpass,allpass};
+ enum class Kind{gain,lowpass,saturation,highpass,compressor,limiter,gate,delay,tremolo,chorus,ambience,dc_blocker,stereo_width,stereo_balance,low_shelf,high_shelf,parametric_bell,notch,bandpass,allpass,resonant_lowpass,resonant_highpass,tilt_eq,lowpass_24,highpass_24};
  Kind kind; double value,state=0,coefficient=0,envelope=0,phase=0,rate=0,attack=0,release=0;
  // New filters: normalized bilinear-transform coefficients, transposed direct form II.
  double b0=1,b1=0,b2=0,a1=0,a2=0,z1=0,z2=0;
+ double b02=1,b12=0,b22=0,a12=0,a22=0,z12=0,z22=0;
  double gainDb=0,quality=0.7071067811865476;
  static bool isFrequency(std::string_view name) noexcept {
-  return name=="lowpass"||name=="highpass"||name=="dc_blocker"||name=="low_shelf"||name=="high_shelf"||name=="parametric_bell"||name=="notch"||name=="bandpass"||name=="allpass";
+  return name=="lowpass"||name=="highpass"||name=="dc_blocker"||name=="low_shelf"||name=="high_shelf"||name=="parametric_bell"||name=="notch"||name=="bandpass"||name=="allpass"||name=="resonant_lowpass"||name=="resonant_highpass"||name=="tilt_eq"||name=="lowpass_24"||name=="highpass_24";
  }
  static bool hasEqGain(std::string_view name) noexcept {
-  return name=="low_shelf"||name=="high_shelf"||name=="parametric_bell";
+  return name=="low_shelf"||name=="high_shelf"||name=="parametric_bell"||name=="tilt_eq";
  }
  static bool hasEqQ(std::string_view name) noexcept {
-  return hasEqGain(name)||name=="notch"||name=="bandpass"||name=="allpass";
+  return (hasEqGain(name)&&name!="tilt_eq")||name=="notch"||name=="bandpass"||name=="allpass"||name=="resonant_lowpass"||name=="resonant_highpass";
  }
  // Analog numerator/denominator coefficients in descending powers of s,
  // bilinear transformed with a prewarped frequency. No state or history reset.
@@ -39,6 +40,19 @@ struct Stage{
   if(!(k>0)||!std::isfinite(k))return false;
   if(kind==Kind::dc_blocker){
    const double inv=1/(1+k);a1=(k-1)*inv;a2=b2=0;b0=inv;b1=-inv;
+  }else if(kind==Kind::tilt_eq){
+   const double A=std::pow(10.,gainDb/20.),den=1+A*k;
+   b0=(A+k)/den;b1=(k-A)/den;a1=(A*k-1)/den;b2=a2=0;
+  }else if(kind==Kind::resonant_lowpass||kind==Kind::resonant_highpass){
+   if(kind==Kind::resonant_lowpass)biquad(0,0,1,1,1/quality,1,k);
+   else biquad(1,0,0,1,1/quality,1,k);
+  }else if(kind==Kind::lowpass_24||kind==Kind::highpass_24){
+   // Fourth-order Butterworth analog poles: Q=1/(2*cos(pi/8)), 1/(2*cos(3*pi/8)).
+   const bool lp=kind==Kind::lowpass_24;
+   biquad(lp?0:1,0,lp?1:0,1,1.8477590650225735,1,k);
+   const double x0=b0,x1=b1,x2=b2,y1=a1,y2=a2;
+   biquad(lp?0:1,0,lp?1:0,1,.7653668647301795,1,k);
+   b02=b0;b12=b1;b22=b2;a12=a1;a22=a2;b0=x0;b1=x1;b2=x2;a1=y1;a2=y2;
   }else if(kind==Kind::low_shelf||kind==Kind::high_shelf||kind==Kind::parametric_bell){
    const double A=std::pow(10.,gainDb/40.),d=std::sqrt(A)/quality;
    if(kind==Kind::low_shelf)biquad(A,A*d,A*A,A,d,1,k);
@@ -81,7 +95,7 @@ struct Stage{
   else if(name=="stereo_balance"&&v>=-1&&v<=1)kind=Kind::stereo_balance;
   else if(isFrequency(name)&&name!="lowpass"&&name!="highpass"){
    if(name=="dc_blocker")kind=Kind::dc_blocker;else if(name=="low_shelf")kind=Kind::low_shelf;else if(name=="high_shelf")kind=Kind::high_shelf;
-   else if(name=="parametric_bell")kind=Kind::parametric_bell;else if(name=="notch")kind=Kind::notch;else if(name=="bandpass")kind=Kind::bandpass;else kind=Kind::allpass;
+   else if(name=="parametric_bell")kind=Kind::parametric_bell;else if(name=="notch")kind=Kind::notch;else if(name=="bandpass")kind=Kind::bandpass;else if(name=="resonant_lowpass")kind=Kind::resonant_lowpass;else if(name=="resonant_highpass")kind=Kind::resonant_highpass;else if(name=="tilt_eq")kind=Kind::tilt_eq;else if(name=="lowpass_24")kind=Kind::lowpass_24;else if(name=="highpass_24")kind=Kind::highpass_24;else kind=Kind::allpass;
    if(!filter(v))throw std::invalid_argument("invalid filter frequency");
   }
   else throw std::invalid_argument("unsupported stage or range");
@@ -100,12 +114,12 @@ struct Stage{
    case Kind::ambience:if(v<0||v>.75)return false;break;
    case Kind::stereo_width:if(v<0||v>2)return false;break;
    case Kind::stereo_balance:if(v<-1||v>1)return false;break;
-   case Kind::dc_blocker:case Kind::low_shelf:case Kind::high_shelf:case Kind::parametric_bell:case Kind::notch:case Kind::bandpass:case Kind::allpass:if(!filter(v))return false;break;
+   case Kind::dc_blocker:case Kind::low_shelf:case Kind::high_shelf:case Kind::parametric_bell:case Kind::notch:case Kind::bandpass:case Kind::allpass:case Kind::resonant_lowpass:case Kind::resonant_highpass:case Kind::tilt_eq:case Kind::lowpass_24:case Kind::highpass_24:if(!filter(v))return false;break;
    default:return false;
   }
   value=v;return true;
  }
- void reset()noexcept{state=envelope=phase=z1=z2=0;cursor=0;std::fill(buffer.begin(),buffer.end(),0);}
+ void reset()noexcept{state=envelope=phase=z1=z2=z12=z22=0;cursor=0;std::fill(buffer.begin(),buffer.end(),0);}
  double follow(double x)noexcept{const double a=std::abs(x),c=a>envelope?attack:release;envelope=c*envelope+(1-c)*a;return envelope;}
  double advancePhase()noexcept{const double p=phase;phase+=coefficient;if(phase>=2*std::numbers::pi)phase-=2*std::numbers::pi;return p;}
  double delayed(double x,double feedback)noexcept{const double y=buffer[cursor];buffer[cursor]=x+y*feedback;cursor=(cursor+1)%buffer.size();return y;}
@@ -128,8 +142,12 @@ struct Stage{
     buffer[cursor]=x;cursor=(cursor+1)%buffer.size();return .65*x+.35*y;
    }
    case Kind::ambience:return .8*x+.2*delayed(x,value);
-   case Kind::dc_blocker:case Kind::low_shelf:case Kind::high_shelf:case Kind::parametric_bell:case Kind::notch:case Kind::bandpass:case Kind::allpass:{
-    const double y=b0*x+z1;z1=b1*x-a1*y+z2;z2=b2*x-a2*y;return y;
+   case Kind::dc_blocker:case Kind::low_shelf:case Kind::high_shelf:case Kind::parametric_bell:case Kind::notch:case Kind::bandpass:case Kind::allpass:case Kind::resonant_lowpass:case Kind::resonant_highpass:case Kind::tilt_eq:case Kind::lowpass_24:case Kind::highpass_24:{
+    if(kind==Kind::tilt_eq&&gainDb==0)return x;
+    const double y=b0*x+z1;z1=b1*x-a1*y+z2;z2=b2*x-a2*y;
+    if(kind==Kind::lowpass_24){const double v=b02*y+z12;z12=b12*y-a12*v+z22;z22=b22*y-a22*v;return v;}
+    if(kind==Kind::highpass_24){const double v=b02*y+z12;z12=b12*y-a12*v+z22;z22=b22*y-a22*v;return v;}
+    return y;
    }
    // Scalar mono interpretation: stereo-only stages are identity.
    case Kind::stereo_width:case Kind::stereo_balance:return x;
