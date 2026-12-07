@@ -20,18 +20,7 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
-        run: |
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch || "$GITHUB_REF_NAME" == develop || "$GITHUB_REF_NAME" == *-integration ]]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          elif [[ ! "$BEFORE" =~ ^[0-9a-f]{40}$ ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          elif ! git diff --name-only "$BEFORE" "$AFTER" > "$RUNNER_TEMP/native-changes"; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          elif grep -Eq '^(packages/build-engine/(native-formats|audio-unit-sdk|vst3-sdk|vst3|toolchain|supervisor|sdk-integrity|sdk-lock|sdk-recovery)\.cjs$|packages/build-engine/trusted-sdk/|packages/(export-engine|project-engine)/|tests/native-formats-compilation\.cjs$|native/CMakeLists.txt$|native/(export|src|vendor/miniaudio)/|\.github/workflows/native-formats-compilation\.yml$)' "$RUNNER_TEMP/native-changes"; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
+        run: node scripts/ci-scope.cjs 'packages/build-engine/native-formats.cjs' 'packages/build-engine/audio-unit-sdk.cjs' 'packages/build-engine/vst3-sdk.cjs' 'packages/build-engine/vst3.cjs' 'packages/build-engine/toolchain.cjs' 'packages/build-engine/supervisor.cjs' 'packages/build-engine/sdk-integrity.cjs' 'packages/build-engine/sdk-lock.cjs' 'packages/build-engine/sdk-recovery.cjs' 'packages/build-engine/trusted-sdk/**' 'packages/export-engine/**' 'packages/project-engine/**' 'tests/native-formats-compilation.cjs' 'native/CMakeLists.txt' 'native/export/**' 'native/src/**' 'native/vendor/miniaudio/**' '.github/workflows/native-formats-compilation.yml'
   standalone:
     if: ${{ needs.scope.outputs.run == 'true' }}
     needs: scope

@@ -1,7 +1,7 @@
 name: CHIPDIP packaged resource inventory
 on:
   push:
-    branches: ['track/bc08-**', develop]
+    branches: ['track/bc08-**', 'track/bc09-*-integration', 'track/bc09-integration', 'track/bc09-packaged-**', develop]
   workflow_dispatch:
 permissions:
   contents: read

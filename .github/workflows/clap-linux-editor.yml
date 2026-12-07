@@ -23,16 +23,7 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
-        run: |
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch || "$GITHUB_REF_NAME" == develop || "$GITHUB_REF_NAME" == main || "$GITHUB_REF_NAME" == *-integration ]]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          elif [[ ! "$BEFORE" =~ ^[0-9a-f]{40}$ ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          elif ! git diff --name-only "$BEFORE" "$AFTER" > "$RUNNER_TEMP/scoped-changes"; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            node -e 'const fs=require("node:fs");const patterns=process.argv.slice(1);const files=fs.readFileSync(process.env.RUNNER_TEMP+"/scoped-changes","utf8").split(/\r?\n/);const match=(p,f)=>{const rx=p.split(/(\*\*|\*)/).map(x=>x==="**"?".*":x==="*"?"[^/]*":x.replace(/[.+?^$\{\}()|\[\]\\]/g,"\\$&")).join("");return new RegExp("^"+rx+"$").test(f)};console.log("run="+files.some(f=>patterns.some(p=>match(p,f))))' 'native/export/**' 'packages/export-engine/**' '.github/workflows/clap-*-editor.yml' >> "$GITHUB_OUTPUT"
-          fi
+        run: node scripts/ci-scope.cjs 'native/export/**' 'packages/export-engine/**' '.github/workflows/clap-*-editor.yml'
   native-editor:
     needs: scope
     if: ${{ needs.scope.outputs.run == 'true' }}
