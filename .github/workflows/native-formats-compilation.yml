@@ -64,6 +64,8 @@ jobs:
           "$binary" --session-test
           if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a "$binary" --gui-test; else "$binary" --gui-test; fi
           python native/tests/standalone_wav.py "$binary"
+      - name: Golden parity of actual standalone exports
+        run: node tests/bc09-standalone-golden.cjs
   auv2:
     if: ${{ needs.scope.outputs.run == 'true' }}
     needs: scope
