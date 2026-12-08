@@ -1,4 +1,5 @@
 // Fixed VST3 shared DSP adapter. Optional VSTGUI editor uses validated data only.
+#include <string_view>
 #include "generated_project.hpp"
 #include "generated_layout.hpp"
 #include "block_chain.hpp"
@@ -183,7 +184,8 @@ public:
 #endif
  tresult PLUGIN_API initialize(FUnknown* ctx)override{
   auto r=EditController::initialize(ctx);if(r!=kResultOk)return r;
-  for(const auto& q:generated::params){String128 title{},unit{};UString(title,128).fromAscii(q.name);UString(unit,128).fromAscii(q.unit);parameters.addParameter(new RangeParameter(title,q.id,unit,q.min,q.max,q.initial));}
+  for(const auto& q:generated::params){String128 title{},unit{};UString(title,128).fromAscii(q.name);UString(unit,128).fromAscii(q.unit);const std::string_view kind=q.kind;const bool selector=!q.mix&&q.key==0&&(kind=="mono"||kind=="polarity_invert"); // DSP-046/047 discrete selectors
+   parameters.addParameter(new RangeParameter(title,q.id,unit,q.min,q.max,q.initial,selector?static_cast<int32>(q.max-q.min):0));}
   parameters.addParameter(STR16("Bypass"),nullptr,1,0.,ParameterInfo::kCanAutomate|ParameterInfo::kIsBypass,bypassId);
   return kResultOk;
  }

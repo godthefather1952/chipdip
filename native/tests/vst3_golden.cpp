@@ -119,7 +119,8 @@ void distortionState(IComponent* component,IAudioProcessor* processor,const batc
 }
 void batchTest(IComponent* component,IEditController* controller,IAudioProcessor* processor,const batch1::Fixture& f,const FreshVst& fresh){
  check(controller->getParameterCount()==static_cast<int32>(f.params.size()+1),"batch parameter count");
- for(size_t i=0;i<f.params.size();++i){ParameterInfo info{};ok(controller->getParameterInfo(i,info),"batch info");const auto& q=f.params[i];check(info.id==q.id&&std::abs(controller->normalizedParamToPlain(q.id,0)-q.min)<1e-9&&std::abs(controller->normalizedParamToPlain(q.id,1)-q.max)<1e-9,"batch metadata");}
+ for(size_t i=0;i<f.params.size();++i){ParameterInfo info{};ok(controller->getParameterInfo(i,info),"batch info");const auto& q=f.params[i];check(info.id==q.id&&std::abs(controller->normalizedParamToPlain(q.id,0)-q.min)<1e-9&&std::abs(controller->normalizedParamToPlain(q.id,1)-q.max)<1e-9,"batch metadata");
+  const bool selector=q.key=="value"&&(f.kind=="mono"||f.kind=="polarity_invert");check(info.stepCount==(selector?static_cast<int32>(q.max-q.min):0),"discrete selector metadata");}
  for(const auto& row:f.rows){
   ParameterChanges edits(f.params.size());for(const auto& q:f.params)point(edits,q.id,0,(row.plain(q.key)-q.min)/(q.max-q.min));ProcessData edit{};edit.inputParameterChanges=&edits;ok(processor->process(edit),"batch untimed edit");
   renderRow(component,processor,row);

@@ -134,7 +134,8 @@ void distortionState(const clap_plugin_t* p,const clap_plugin_params_t* params,c
 }
 void batchTest(const clap_plugin_t* p,const clap_plugin_params_t* params,const batch1::Fixture& f,const std::function<const clap_plugin_t*()>& fresh){
  req(params&&params->count(p)==f.params.size()+(f.kind=="de_esser"?1:0),"batch parameter count");
- for(size_t i=0;i<f.params.size();++i){clap_param_info_t info{};const auto& q=f.params[i];req(params->get_info(p,i,&info)&&info.id==q.id&&info.min_value==q.min&&info.max_value==q.max,"batch metadata");}
+ for(size_t i=0;i<f.params.size();++i){clap_param_info_t info{};const auto& q=f.params[i];req(params->get_info(p,i,&info)&&info.id==q.id&&info.min_value==q.min&&info.max_value==q.max,"batch metadata");
+  const bool selector=q.key=="value"&&(f.kind=="mono"||f.kind=="polarity_invert");req(bool(info.flags&CLAP_PARAM_IS_STEPPED)==selector,"discrete selector metadata");}
  for(const auto& row:f.rows){
   for(const auto& q:f.params){Input edit(q.id,row.plain(q.key),0);params->flush(p,&edit.api,nullptr);double v=0;req(params->get_value(p,q.id,&v)&&v==row.plain(q.key),"batch edit");}
   renderRow(p,row);

@@ -1,4 +1,5 @@
 // Fixed generator template. All user content is represented by generated constants.
+#include <string_view>
 #include <clap/clap.h>
 #include "generated_project.hpp"
 #include "block_chain.hpp"
@@ -86,8 +87,10 @@ bool CLAP_ABI portInfo(const clap_plugin_t*,uint32_t i,bool input,clap_audio_por
 }
 const clap_plugin_audio_ports_t ports={portCount,portInfo};
 uint32_t CLAP_ABI paramCount(const clap_plugin_t*){return static_cast<uint32_t>(stateCount);}
+// Catalog selectors (DSP-046 mono, DSP-047 polarity) are discrete: advertise integer steps to hosts.
+bool steppedSelector(const auto& q){const std::string_view k=q.kind;return !q.mix&&q.key==0&&(k=="mono"||k=="polarity_invert");}
 bool CLAP_ABI paramInfo(const clap_plugin_t*,uint32_t i,clap_param_info_t* info){
- if(!info)return false;if(generated::hasDynamics&&i==N){*info={};info->id=bypassId;info->flags=CLAP_PARAM_IS_AUTOMATABLE|CLAP_PARAM_IS_STEPPED|CLAP_PARAM_IS_BYPASS;std::snprintf(info->name,sizeof(info->name),"Bypass");info->max_value=1;return true;}if(i>=N)return false;*info={};info->id=generated::params[i].id;info->flags=CLAP_PARAM_IS_AUTOMATABLE;
+ if(!info)return false;if(generated::hasDynamics&&i==N){*info={};info->id=bypassId;info->flags=CLAP_PARAM_IS_AUTOMATABLE|CLAP_PARAM_IS_STEPPED|CLAP_PARAM_IS_BYPASS;std::snprintf(info->name,sizeof(info->name),"Bypass");info->max_value=1;return true;}if(i>=N)return false;*info={};info->id=generated::params[i].id;info->flags=CLAP_PARAM_IS_AUTOMATABLE|(steppedSelector(generated::params[i])?CLAP_PARAM_IS_STEPPED:0);
  std::snprintf(info->name,sizeof(info->name),"%s",generated::params[i].name);
  info->min_value=generated::params[i].min;info->max_value=generated::params[i].max;info->default_value=generated::params[i].initial;return true;
 }
