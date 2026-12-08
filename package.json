@@ -7,6 +7,7 @@
   "scripts": {
     "native:build": "cmake -S native -B build/native && cmake --build build/native --config Release",
     "test": "node --test tests/*.test.cjs && ctest --test-dir build/native -C Release --output-on-failure",
+    "test:offline": "npm run native:build && node qa/offline-test/verify-offline.cjs",
     "start": "electron .",
     "package": "npm run native:build && npm run package:built",
     "package:built": "electron-builder --publish never"
