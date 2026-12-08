@@ -139,7 +139,7 @@ void batchTest(const clap_plugin_t* p,const clap_plugin_params_t* params,const b
   for(const auto& q:f.params){Input edit(q.id,row.plain(q.key),0);params->flush(p,&edit.api,nullptr);double v=0;req(params->get_value(p,q.id,&v)&&v==row.plain(q.key),"batch edit");}
   renderRow(p,row);
  }
- if(!f.rows.empty()&&(f.rows.front().distortion||f.rows.front().modulation))distortionState(p,params,f,fresh);
+ if(!f.rows.empty()&&(f.rows.front().distortion||f.rows.front().modulation||f.rows.front().utility))distortionState(p,params,f,fresh);
  f.passed();
 }
 struct ManyInputs{

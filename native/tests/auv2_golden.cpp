@@ -174,7 +174,7 @@ void batchTest(AudioComponent component,batch1::Fixture f){
   for(const auto& q:f.params){check(std::find(ids.begin(),ids.end(),q.id)!=ids.end(),"batch ID");ok(AudioUnitSetParameter(unit,q.id,kAudioUnitScope_Global,0,auValue(unit,q,row.plain(q.key)),0),"batch edit");}
   renderBatch(unit,row);closeBatchUnit(unit);
  }
- if(!f.rows.empty()&&(f.rows.front().distortion||f.rows.front().modulation))distortionState(component,f);
+ if(!f.rows.empty()&&(f.rows.front().distortion||f.rows.front().modulation||f.rows.front().utility))distortionState(component,f);
  f.passed();
 }
 OSStatus impulseInput(void* context,AudioUnitRenderActionFlags*,const AudioTimeStamp* time,UInt32,UInt32 n,AudioBufferList* data){
