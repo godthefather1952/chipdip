@@ -25,6 +25,6 @@ For each: review the diff and contract against `DSP_LIBRARY.md`, reject deviatio
 
 ## Open blockers for the integrator
 1. RESOLVED 2026-12-08: `DSP_LIBRARY.md` (Master Plan V4, 60 modules + DSP-SYS + GRAPH + Shared module gate) is committed at the repo root on this branch, and `briefs/60-catalog-mapping.md` maps all 60 rows to lanes. Baseline counts: 60 rows, 10 `P`, 50 `N`, 0 `V`.
-2. STILL MISSING: `SIMPLIFIED_EXECUTION_PLAN.md`, `ENGINEERING_RULES.md`; `MASTER_PLAN.md` in the repo is v3, not v4.
-3. `DEVELOPMENT_STATUS.md` does not exist in the repo yet — the first promotion has to create it.
+2. RESOLVED 2026-12-08: full Master Plan V4 committed from the owner's zip — `docs/master-plan-v4/` (19 files) plus root `SIMPLIFIED_EXECUTION_PLAN.md`, `ENGINEERING_RULES.md`, `DEVELOPMENT_STATUS.md`. Repo-root `MASTER_PLAN.md`/`ARCHITECTURE.md`/`SECURITY.md` deliberately left at their live versions; promoting the V4 copies is an owner decision (`docs/master-plan-v4/PROVENANCE.md`).
+3. `DEVELOPMENT_STATUS.md` now exists at the repo root (V4 snapshot, baseline `9115d37`); every promotion must update it with requirement IDs V/I/P/B/N and evidence links, and it must reach the current SHA.
 4. True parallel subagents are not available in this harness, so each brief is meant to be pasted into its own chat/lane by the owner.
