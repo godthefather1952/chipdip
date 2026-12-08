@@ -6,7 +6,7 @@ const advancedKinds=['resonant_lowpass','resonant_highpass','tilt_eq','lowpass_2
 const distortionKinds=['soft_clipper','hard_clipper','overdrive','tube_saturation','tape_saturation','waveshaper','bitcrusher','sample_rate_reducer'];
 const modulationKinds=['vibrato','flanger','phaser','ring_modulator','auto_filter','harmonic_tremolo','auto_pan','stereo_tremolo'];
 // Master Plan V4 catalog utilities DSP-044 pan, DSP-046 mono, DSP-047 polarity: exact real 2x2 stereo matrices.
-const utilityKinds=['pan','mono','polarity_invert'];
+const utilityKinds=['pan','mono','polarity_invert','mid_side'];
 const gainKinds=new Set([...kinds.slice(3,6),'tilt_eq']),qKinds=new Set([...kinds.slice(3),'resonant_lowpass','resonant_highpass']),q0=Math.SQRT1_2;
 const mutations={
  dc_blocker:['dsp.hpp','b0=inv;b1=-inv;','b0=inv;b1=inv;'],
@@ -34,6 +34,7 @@ const mutations={
  sample_rate_reducer:['dsp.hpp','if(phase>=rate){phase-=rate;state=x;}','if(phase>rate){phase-=rate;state=x;}'],
  pan:['block_chain.hpp','wl=l*std::numbers::sqrt2*std::cos(theta);wr=r*std::numbers::sqrt2*std::sin(theta);','wl=l*std::numbers::sqrt2*std::cos(theta);wr=r*std::numbers::sqrt2*.98*std::sin(theta);'],
  mono:['block_chain.hpp','wl=wr=mode==1?l:mode==2?r:(l+r)*.5;','wl=wr=mode==1?l:mode==2?r:(l+r)*.49;'],
+ mid_side:['block_chain.hpp','wl=Mg*mid+Sg*side;wr=Mg*mid-Sg*side;','wl=Mg*mid+Sg*side;wr=Mg*mid-Sg*.98*side;'],
  polarity_invert:['block_chain.hpp','wl=(mode==1||mode==3)?-l:l;wr=(mode==2||mode==3)?-r:r;','wl=(mode==1||mode==3)?-l:l;wr=(mode==3)?-r:r;'],
  vibrato:['dsp.hpp','rate*(.005+.003*std::sin(advancePhase()))','rate*(.005+.0031*std::sin(advancePhase()))'],
  flanger:['dsp.hpp','buffer[cursor]=x+.5*y;','buffer[cursor]=x+.45*y;'],
@@ -86,13 +87,14 @@ function entries(){return [...kinds,...advancedKinds,...distortionKinds,...modul
 async function mutate(folder,kind){const [name,before,after]=mutations[kind],file=path.join(folder,name),s=await fs.readFile(file,'utf8');assert.equal(s.split(before).length,2,'unique mutation anchor '+kind);await fs.writeFile(file,s.replace(before,after));}
 const mul=(a,b)=>[a[0]*b[0]-a[1]*b[1],a[0]*b[1]+a[1]*b[0]];
 const C=(r,i=0)=>[r,i],add=(a,b)=>C(a[0]+b[0],a[1]+b[1]),scale=(a,x)=>C(a[0]*x,a[1]*x),div=(a,b)=>{const d=b[0]**2+b[1]**2;return C((a[0]*b[0]+a[1]*b[1])/d,(a[1]*b[0]-a[0]*b[1])/d);};
-function utilityMatrix(kind,value){
+function utilityMatrix(kind,value,gain=0){
+ if(kind==='mid_side'){const a=10**(value/20),b=10**(gain/20);return [(a+b)/2,(a-b)/2,(a-b)/2,(a+b)/2];}
  if(kind==='pan'){const t=Math.PI/4*(value+1);return [Math.SQRT2*Math.cos(t),0,0,Math.SQRT2*Math.sin(t)];}
  if(kind==='mono'){const m=Math.round(value);return m===1?[1,0,1,0]:m===2?[0,1,0,1]:[.5,.5,.5,.5];}
  const m=Math.round(value);return [m===1||m===3?-1:1,0,0,m===2||m===3?-1:1];
 }
 function matrix(kind,rate,value,mix,gain,q,hz){
- if(utilityKinds.includes(kind)){const u=utilityMatrix(kind,value),I=[1,0,0,1];return u.map((x,k)=>C((1-mix)*I[k]+mix*x));}
+ if(utilityKinds.includes(kind)){const u=utilityMatrix(kind,value,gain),I=[1,0,0,1];return u.map((x,k)=>C((1-mix)*I[k]+mix*x));}
  if(kind==='stereo_width'){const cross=mix*(1-value)/2;return [C(1-cross),C(cross),C(cross),C(1-cross)];}
  if(kind==='stereo_balance')return [C(1-mix*Math.max(0,value)),C(0),C(0),C(1+mix*Math.min(0,value))];
  const t=Math.tan(Math.PI*hz/rate)/Math.tan(Math.PI*value/rate),p=C(0,t),p2=C(-t*t),one=C(1),A=10**(gain/40),D=Math.sqrt(A)/q;
@@ -125,6 +127,7 @@ function cases(kind){
  else if(kind==='stereo_width')variants=[[.35,1,0,q0],[1.7,.65,0,q0],[1,1,0,q0],[.35,0,0,q0]];
  else if(kind==='stereo_balance')variants=[[.65,1,0,q0],[-.4,.65,0,q0],[0,1,0,q0],[.65,0,0,q0]];
  else if(kind==='pan')variants=[[0,1,0,q0],[-.6,1,0,q0],[.35,.65,0,q0],[-1,1,0,q0],[1,.5,0,q0],[.5,0,0,q0]];
+ else if(kind==='mid_side')variants=[[0,1,0,q0],[-6,1,6,q0],[6,.65,-18,q0],[-18,1,18,q0],[3,0,-3,q0]];
  else if(kind==='mono')variants=[[0,1,0,q0],[1,1,0,q0],[2,.65,0,q0],[0,0,0,q0]];
  else if(kind==='polarity_invert')variants=[[3,1,0,q0],[1,1,0,q0],[2,.65,0,q0],[0,1,0,q0],[3,0,0,q0]];
  else variants=[[20,1,0,q0],[75,.65,0,q0],[75,0,0,q0]];

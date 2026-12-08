@@ -1,17 +1,18 @@
-# Catalog utilities — DSP-044 Pan, DSP-046 Mono conversion, DSP-047 Polarity inversion
+# Catalog utilities — DSP-044 Pan, DSP-046 Mono conversion, DSP-047 Polarity inversion, DSP-051 Mid-side
 
 Source of scope: Master Plan V4 `DSP_LIBRARY.md` (permanent 60-module catalog) and its Shared module gate.
 These are CHIPDIP's own original implementations: exact, memoryless 2×2 stereo matrices processed in
 `native/src/block_chain.hpp` (the same shared path used for preview and every export format).
 
 ## Parameter schema
-Every module has the V2 `value` + `mix` controls. `mix` is the wet mix, range 0–1, default 1, with 5 ms linear smoothing.
+Every module has the V2 `value` + `mix` controls; `mid_side` adds an independent `gain` (side level) control. `mix` is the wet mix, range 0–1, default 1, with 5 ms linear smoothing.
 
 | Catalog ID | Kind | `value` meaning | Unit | Range | Default | Step | Smoothing |
 |---|---|---|---|---|---|---|---|
 | DSP-044 | `pan` | pan position, −1 = left, +1 = right | position | −1 … 1 | 0 | 0.01 | 5 ms linear |
 | DSP-046 | `mono` | downmix source: 0 = (L+R)/2, 1 = left, 2 = right | selector | 0 … 2 | 0 | 1 | none (discrete) |
 | DSP-047 | `polarity_invert` | 0 = none, 1 = left, 2 = right, 3 = both | selector | 0 … 3 | 3 | 1 | none (discrete) |
+| DSP-051 | `mid_side` | `value` = mid level; `gain` = side level (independent) | dB | −18 … 18 each | 0 / 0 | 0.1 | 5 ms linear |
 
 Selector values are rounded to the nearest integer, so a fractional host value is deterministic. Discrete
 selectors switch immediately. The `mix` ramp provides click-free transitions when a host automates them.
@@ -25,14 +26,17 @@ selectors switch immediately. The `mix` ramp provides click-free transitions whe
   so a centred mono source stays at unity). Mode 1 is L' = R' = L. Mode 2 is L' = R' = R.
 - **Polarity inversion:** exact sign inversion of the selected channels. Mode 0 and the inverted samples are
   bit-exact.
+- **Mid-side:** encode M = (L + R)/2 and S = (L − R)/2, apply M' = 10^(mid/20)·M and S' = 10^(side/20)·S,
+  decode L' = M' + S' and R' = M' − S'. 0 dB/0 dB is bit-exact identity, and encode/decode alone is an exact round
+  trip.
 - **Mono (single-channel) instances:** pan and mono are identity. Polarity inverts the single channel when any
-  inverting mode (1–3) is selected.
+  inverting mode (1–3) is selected. Mid-side treats the single channel as pure mid (gain 10^(mid/20)).
 
 ## Shared module gate declarations
 - **Latency:** 0 samples. **Tail:** 0 (memoryless). **State:** V2 value/mix records only, with no DSP history,
   so reset is trivially exact.
 - **Silence and finite values:** silence in gives silence out. Output magnitude is bounded by √2 · |input|
-  (pan endpoint). Non-finite input or events are rejected atomically.
+  (pan endpoint), or 10^(18/20)·|input| for mid-side. Non-finite input or events are rejected atomically.
 - **Rates and blocks:** valid at any supported rate. Tests use 44.1, 48, 88.2, 96 and 192 kHz with uneven
   blocks (61/257) and sample-offset automation across block boundaries.
 - **Performance budget:** at most 4 multiplies and 2 adds per stereo frame, with no allocation, locks or I/O.
@@ -49,5 +53,8 @@ selectors switch immediately. The `mix` ramp provides click-free transitions whe
   atomic rejection). The AUv2 goldens are included but deferred with macOS per `BC09-PLATFORM-GATE.md`.
 
 ## Not yet covered
-- DSP-051 Mid-side processing needs two independent controls (mid and side). Its registry, export and UI
-  support for a second non-EQ parameter is the next slice.
+- The `mid_side` state uses the existing extended (EQ) state format because it has a `gain` control. Its
+  exported audio goldens and mutants pass in CLAP, VST3 and standalone, but a mid_side-specific extended-state
+  round-trip test is still to be added (the V2-only state checks deliberately exclude it).
+- The desktop UI exposes `value` and `mix`. A side-level control in the layout designer is generic `gain` binding
+  and still needs a designer QA scenario.

@@ -90,7 +90,7 @@ function diagnostics(dest,componentDir){
  console.log('PASS AUv2 native class-info V1 migration and V2 fresh-instance audio round-trip');
  assert.equal(m.eq.ids.length,4);const eqOld=await within(m.eq.eqold),eqNew=await within(m.eq.eqnew);
  for(const mode of ['save-v2','migrate','roundtrip']){const result=run(host,[mode==='save-v2'?eqOld:eqNew,m.eq.subtype,'--eq',mode,stateRoot,...m.eq.ids.map(String)]);assert.equal(result.status,0,'AU EQ state '+mode);assert.match(result.stdout,new RegExp('PASS AUv2 EQ '+mode+' independent response and state'));}
- const {kinds,advancedKinds,distortionKinds,modulationKinds,utilityKinds}=require('./bc09-batch1-vectors.cjs');assert.equal(m.batch.length,68);
+ const {kinds,advancedKinds,distortionKinds,modulationKinds,utilityKinds}=require('./bc09-batch1-vectors.cjs');assert.equal(m.batch.length,70);
  const vectorsRoot=await fs.realpath(path.join(root,'../au-goldens'));
  for(const kind of [...kinds,...advancedKinds,...distortionKinds,...modulationKinds,...utilityKinds]){
   const entries=m.batch.filter(x=>x.kind===kind);assert.equal(entries.length,2);assert.equal(entries.filter(x=>x.defect).length,1);
@@ -101,6 +101,6 @@ function diagnostics(dest,componentDir){
   }
  }
  assert.equal(m.probes.length,4);for(const c of m.probes){if(c.probe==='v4state'){const dir=await fs.realpath(c.fixtureRoot);assert(dir.startsWith(vectorsRoot+path.sep));for(const v of c.versions)for(const mode of ['migrate','roundtrip']){const result=run(host,[await within(c.bundle),c.subtype,'--v4-state',path.join(dir,'state-v'+v+'.txt'),mode]);assert.equal(result.status,0);assert.match(result.stdout,new RegExp('PASS V4 '+mode+' V'+v));}continue;}assert(['latency','capacity'].includes(c.probe));const result=run(host,[await within(c.bundle),c.subtype,'--'+c.probe]);assert.equal(result.status,0);assert.match(result.stdout,/PASS AUv2 (96 DSP parameters|reported latency)/);}
- console.log('PASS 34 AUv2 batch module goldens and 34 exported audio mutants');
+ console.log('PASS 35 AUv2 batch module goldens and 35 exported audio mutants');
  console.log('PASS 36/36 AUv2 golden cases, 12/12 auval validations, 0.2 dB defect detected on '+process.arch);
 })().catch(e=>{console.error(e);process.exitCode=1;});

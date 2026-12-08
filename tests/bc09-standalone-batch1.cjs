@@ -15,7 +15,7 @@ function state(params,row){const b=Buffer.alloc(8+params.length*12);b.writeUInt3
    for(let j=row.kind==='de_esser'||batch.distortionKinds.includes(row.kind)||batch.modulationKinds.includes(row.kind)?0:Math.floor(row.rate*.4);j<(b.length-44)/8;j++){const e=batch.expected(row,j);for(let ch=0;ch<2;ch++){const actual=out.readFloatLE(44+j*8+ch*4);if(!Number.isFinite(actual)||Math.abs(actual-e[ch])>2e-6){if(!c.defect)throw Error('GOLDEN_AUDIO_MISMATCH '+c.batch+' '+JSON.stringify(row)+' frame '+j);mismatch=true;break;}}if(mismatch)break;}
    await Promise.all([input,output,st].map(x=>fs.rm(x)));if(mismatch)break;passed++;
   }
-  if(!c.defect&&(batch.distortionKinds.includes(c.batch)||batch.modulationKinds.includes(c.batch)||batch.utilityKinds.includes(c.batch))){
+  if(!c.defect&&(batch.distortionKinds.includes(c.batch)||batch.modulationKinds.includes(c.batch)||(batch.utilityKinds.includes(c.batch)&&c.batch!=='mid_side'))){ // mid_side has a gain (side) control and uses the extended EQ state format, covered by the EQ state suites
    // BC09-03: fresh-process V2 state rejection must be atomic (no output written, non-zero exit).
    const row=batch.cases(c.batch)[1],input=path.join(src,'reject.wav'),good=state(p.params,row);await fs.writeFile(input,wav(row));
    const bad=[good.subarray(0,good.length-1),Buffer.from(good),Buffer.from(good)];bad[1].writeDoubleLE(p.params[0].max+1,12);bad[2].writeDoubleLE(NaN,24);

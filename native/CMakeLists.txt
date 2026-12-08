@@ -315,10 +315,10 @@ foreach(kind vibrato flanger phaser ring_modulator auto_filter harmonic_tremolo 
   COMMAND "${CMAKE_COMMAND}" "-DHOST=$<TARGET_FILE:chipdip-bc09-batch4-${kind}-mutant>" "-DKIND=${kind}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_batch1_defect.cmake")
 endforeach()
 
-# Master Plan V4 catalog utilities DSP-044 pan, DSP-046 mono, DSP-047 polarity: independent oracle + per-kind defect.
+# Master Plan V4 catalog utilities DSP-044 pan, DSP-046 mono, DSP-047 polarity, DSP-051 mid-side: independent oracle + per-kind defect.
 add_executable(chipdip-catalog-utilities tests/catalog_utilities.cpp)
 target_include_directories(chipdip-catalog-utilities PRIVATE src)
-foreach(kind pan mono polarity_invert)
+foreach(kind pan mono polarity_invert mid_side)
  add_test(NAME catalog_utility_golden_${kind} COMMAND chipdip-catalog-utilities ${kind})
  set(mutant_dir "${CMAKE_CURRENT_BINARY_DIR}/catalog-utility-${kind}-mutant")
  file(MAKE_DIRECTORY "${mutant_dir}")
@@ -327,6 +327,8 @@ foreach(kind pan mono polarity_invert)
   bc09_mutate(utility_block "wl=l*std::numbers::sqrt2*std::cos(theta);wr=r*std::numbers::sqrt2*std::sin(theta);" "wl=l*std::numbers::sqrt2*std::cos(theta);wr=r*std::numbers::sqrt2*.98*std::sin(theta);")
  elseif(kind STREQUAL "mono")
   bc09_mutate(utility_block "wl=wr=mode==1?l:mode==2?r:(l+r)*.5;" "wl=wr=mode==1?l:mode==2?r:(l+r)*.49;")
+ elseif(kind STREQUAL "mid_side")
+  bc09_mutate(utility_block "wl=Mg*mid+Sg*side;wr=Mg*mid-Sg*side;" "wl=Mg*mid+Sg*side;wr=Mg*mid-Sg*.98*side;")
  elseif(kind STREQUAL "polarity_invert")
   bc09_mutate(utility_block "wl=(mode==1||mode==3)?-l:l;wr=(mode==2||mode==3)?-r:r;" "wl=(mode==1||mode==3)?-l:l;wr=(mode==3)?-r:r;")
  endif()
