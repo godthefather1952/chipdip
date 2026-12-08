@@ -17,7 +17,7 @@ struct Parameter{uint32_t id;double min,max;std::string key;};
 struct Row{
  double rate,value,mix,gain,q,hz;bool deesser=false,distortion=false;std::string kind;std::vector<std::array<double,2>> oracle;std::array<double,8> matrix{};
  // BC09-03 independent distortion oracle (exp-based tanh, atan2, floor rounding, index-based hold).
- bool modulation=false;
+ bool modulation=false;bool utility=false; // utility: Master Plan V4 DSP-044/046/047 stereo matrices
  static bool isModulation(const std::string& k){return k=="vibrato"||k=="flanger"||k=="phaser"||k=="ring_modulator"||k=="auto_filter"||k=="harmonic_tremolo"||k=="auto_pan"||k=="stereo_tremolo";}
  // BC09-04 independent whole-array modulation oracle (closed-form LFO phase, absolute-index interpolation).
  // Segment boundaries use exact integer frame arithmetic: t/.03 in floating point is compiler-dependent exactly on
@@ -80,7 +80,7 @@ struct Fixture{
  std::string kind;std::vector<Parameter> params;std::vector<Row> rows;
  explicit Fixture(const std::filesystem::path& path){std::ifstream in(path);size_t n=0,m=0;if(!(in>>kind>>n>>m)||n<2||n>6||m<1||m>256)throw std::runtime_error("invalid vector header");
   params.resize(n);rows.resize(m);for(auto& p:params)if(!(in>>p.id>>p.min>>p.max>>p.key)||!(p.min<p.max))throw std::runtime_error("invalid vector metadata");
-  for(auto& r:rows){if(!(in>>r.rate>>r.value>>r.mix>>r.gain>>r.q>>r.hz))throw std::runtime_error("invalid vector row");for(auto& x:r.matrix)if(!(in>>x)||!std::isfinite(x))throw std::runtime_error("invalid matrix");r.deesser=kind=="de_esser";r.kind=kind;r.distortion=Row::isDistortion(kind);r.modulation=Row::isModulation(kind);r.prepare();}
+  for(auto& r:rows){if(!(in>>r.rate>>r.value>>r.mix>>r.gain>>r.q>>r.hz))throw std::runtime_error("invalid vector row");for(auto& x:r.matrix)if(!(in>>x)||!std::isfinite(x))throw std::runtime_error("invalid matrix");r.deesser=kind=="de_esser";r.kind=kind;r.distortion=Row::isDistortion(kind);r.modulation=Row::isModulation(kind);r.utility=kind=="pan"||kind=="mono"||kind=="polarity_invert";r.prepare();}
   std::string trailing;if(in>>trailing)throw std::runtime_error("trailing fixture data");
  }
  // BC09-03 state fixture: non-default value (rows[0] carries the default) and partial wet mix.

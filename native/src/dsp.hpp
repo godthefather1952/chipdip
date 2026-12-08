@@ -12,7 +12,7 @@ namespace chipdip {
 inline double db(double x){return 20.0*std::log10(std::max(x,1e-12));}
 inline double linear(double x){return std::pow(10.0,x/20.0);}
 struct Stage{
- enum class Kind{gain,lowpass,saturation,highpass,compressor,limiter,gate,delay,tremolo,chorus,ambience,dc_blocker,stereo_width,stereo_balance,low_shelf,high_shelf,parametric_bell,notch,bandpass,allpass,resonant_lowpass,resonant_highpass,tilt_eq,lowpass_24,highpass_24,soft_clipper,hard_clipper,overdrive,tube_saturation,tape_saturation,waveshaper,bitcrusher,sample_rate_reducer,vibrato,flanger,phaser,ring_modulator,auto_filter,harmonic_tremolo,auto_pan,stereo_tremolo};
+ enum class Kind{gain,lowpass,saturation,highpass,compressor,limiter,gate,delay,tremolo,chorus,ambience,dc_blocker,stereo_width,stereo_balance,low_shelf,high_shelf,parametric_bell,notch,bandpass,allpass,resonant_lowpass,resonant_highpass,tilt_eq,lowpass_24,highpass_24,soft_clipper,hard_clipper,overdrive,tube_saturation,tape_saturation,waveshaper,bitcrusher,sample_rate_reducer,vibrato,flanger,phaser,ring_modulator,auto_filter,harmonic_tremolo,auto_pan,stereo_tremolo,pan,mono,polarity_invert};
  Kind kind; double value,state=0,coefficient=0,envelope=0,phase=0,rate=0,attack=0,release=0;
  // New filters: normalized bilinear-transform coefficients, transposed direct form II.
  double b0=1,b1=0,b2=0,a1=0,a2=0,z1=0,z2=0;
@@ -137,6 +137,10 @@ struct Stage{
   else if(name=="ambience"&&v>=0&&v<=.75){kind=Kind::ambience;buffer.assign(historySamples(name,sr),0);}
   else if(name=="stereo_width"&&v>=0&&v<=2)kind=Kind::stereo_width;
   else if(name=="stereo_balance"&&v>=-1&&v<=1)kind=Kind::stereo_balance;
+  // Master Plan V4 catalog utilities (DSP-044/046/047): stereo matrices processed by BlockChain.
+  else if(name=="pan"&&v>=-1&&v<=1)kind=Kind::pan;
+  else if(name=="mono"&&v>=0&&v<=2)kind=Kind::mono;
+  else if(name=="polarity_invert"&&v>=0&&v<=3)kind=Kind::polarity_invert;
  else if(isDistortion(name)){kind=distortionKind(name);if(!setDistortion(v))throw std::invalid_argument("invalid distortion value");}
  else if(isModulation(name)&&modulationRange(modulationKind(name),v)){kind=modulationKind(name);coefficient=2*std::numbers::pi*v/sr;if(kind==Kind::vibrato||kind==Kind::flanger)buffer.assign(historySamples(name,sr),0);}
   else if(isFrequency(name)&&name!="lowpass"&&name!="highpass"){
@@ -159,7 +163,9 @@ struct Stage{
    case Kind::tremolo:case Kind::chorus:if(v<.1||v>10)return false;coefficient=2*std::numbers::pi*v/rate;break;
    case Kind::ambience:if(v<0||v>.75)return false;break;
    case Kind::stereo_width:if(v<0||v>2)return false;break;
-   case Kind::stereo_balance:if(v<-1||v>1)return false;break;
+   case Kind::stereo_balance:case Kind::pan:if(v<-1||v>1)return false;break;
+   case Kind::mono:if(v<0||v>2)return false;break;
+   case Kind::polarity_invert:if(v<0||v>3)return false;break;
    case Kind::dc_blocker:case Kind::low_shelf:case Kind::high_shelf:case Kind::parametric_bell:case Kind::notch:case Kind::bandpass:case Kind::allpass:case Kind::resonant_lowpass:case Kind::resonant_highpass:case Kind::tilt_eq:case Kind::lowpass_24:case Kind::highpass_24:if(!filter(v))return false;break;
    case Kind::soft_clipper:case Kind::hard_clipper:case Kind::overdrive:case Kind::tube_saturation:case Kind::tape_saturation:case Kind::waveshaper:case Kind::bitcrusher:case Kind::sample_rate_reducer:return setDistortion(v);
    case Kind::vibrato:case Kind::flanger:case Kind::phaser:case Kind::ring_modulator:case Kind::auto_filter:case Kind::harmonic_tremolo:case Kind::auto_pan:case Kind::stereo_tremolo:if(!modulationRange(kind,v))return false;coefficient=2*std::numbers::pi*v/rate;break;
@@ -217,7 +223,8 @@ struct Stage{
    case Kind::auto_pan:{const double theta=std::numbers::pi/4*(1+std::sin(advancePhase()));if(!stereo)return x;return x*std::numbers::sqrt2*(channel?std::sin(theta):std::cos(theta));}
    case Kind::stereo_tremolo:{const double s=std::sin(advancePhase());return x*(channel?.75-.25*s:.75+.25*s);}
    // Scalar mono interpretation: stereo-only stages are identity.
-   case Kind::stereo_width:case Kind::stereo_balance:return x;
+   case Kind::stereo_width:case Kind::stereo_balance:case Kind::pan:case Kind::mono:return x;
+   case Kind::polarity_invert:{const long mode=std::lround(value);return mode==0?x:-x;} // mono: any inverting mode inverts the single channel
   }
   return 0;
  }

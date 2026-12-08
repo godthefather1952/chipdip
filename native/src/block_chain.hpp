@@ -121,14 +121,22 @@ public:
      m.dyn->set({value,m.ratio.next(),m.attack.next(),m.release.next(),m.makeup.next(),m.range.next(),mix,m.frequency.next()});
      const auto y=m.dyn->processFrame({audio[0][i],count==2?audio[1][i]:0.});for(size_t c=0;c<count;++c)audio[c][i]=y[c];continue;
     }
-    if(m.spec.kind=="stereo_width"||m.spec.kind=="stereo_balance"){
+    if(m.spec.kind=="stereo_width"||m.spec.kind=="stereo_balance"||m.spec.kind=="pan"||m.spec.kind=="mono"||m.spec.kind=="polarity_invert"){
+     if(count==1&&m.spec.kind=="polarity_invert"){const double x=audio[0][i];if(std::lround(value)!=0&&mix!=0)audio[0][i]=mix==1?-x:x-2*x*mix;}
      if(count==2){
       const double l=audio[0][i],r=audio[1][i];
       double wl=l,wr=r;
       if(m.spec.kind=="stereo_width"){const double mid=(l+r)*.5,side=(l-r)*.5;wl=mid+value*side;wr=mid-value*side;}
-      else{wl=l*(1-std::max(0.,value));wr=r*(1+std::min(0.,value));}
+      else if(m.spec.kind=="stereo_balance"){wl=l*(1-std::max(0.,value));wr=r*(1+std::min(0.,value));}
+      // DSP-044 pan: constant-power law, unity at centre, +3.01 dB on the favoured side at the endpoints.
+      else if(m.spec.kind=="pan"){const double theta=std::numbers::pi/4*(value+1);wl=l*std::numbers::sqrt2*std::cos(theta);wr=r*std::numbers::sqrt2*std::sin(theta);}
+      // DSP-046 mono: 0 = (L+R)/2 to both, 1 = left to both, 2 = right to both (selector rounded to nearest).
+      else if(m.spec.kind=="mono"){const long mode=std::lround(value);wl=wr=mode==1?l:mode==2?r:(l+r)*.5;}
+      // DSP-047 polarity: 0 none, 1 left, 2 right, 3 both; exact sign inversion.
+      else{const long mode=std::lround(value);wl=(mode==1||mode==3)?-l:l;wr=(mode==2||mode==3)?-r:r;}
       // Preserve exact identity at neutral and dry settings.
-      if(mix!=0&&!(m.spec.kind=="stereo_width"?value==1:value==0)){audio[0][i]=mix==1?wl:l+(wl-l)*mix;audio[1][i]=mix==1?wr:r+(wr-r)*mix;}
+      const bool neutral=m.spec.kind=="stereo_width"?value==1:m.spec.kind=="mono"?false:m.spec.kind=="polarity_invert"?std::lround(value)==0:value==0;
+      if(mix!=0&&!neutral){audio[0][i]=mix==1?wl:l+(wl-l)*mix;audio[1][i]=mix==1?wr:r+(wr-r)*mix;}
      }
      continue;
     }

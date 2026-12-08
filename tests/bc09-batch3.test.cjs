@@ -11,7 +11,7 @@ const expected={
 };
 test('BC09-03 registers eight value/mix distortion modules as kinds 31-38',()=>{
  const names=Object.keys(registry);
- assert.equal(names.length,46);assert.deepEqual(names.slice(30,38),distortionKinds);assert.deepEqual(Object.keys(expected),distortionKinds);
+ assert.equal(names.length,49);assert.deepEqual(names.slice(30,38),distortionKinds);assert.deepEqual(Object.keys(expected),distortionKinds);
  assert.equal(Object.keys(kinds).length,11,'legacy V1 schema stays frozen');
  assert(names.includes('saturation'),'legacy saturation retained');assert.equal(registry.saturation.parameters.value.max,8);
  for(const kind of distortionKinds){
@@ -23,7 +23,7 @@ test('BC09-03 registers eight value/mix distortion modules as kinds 31-38',()=>{
 });
 test('BC09-03 native registry header matches the JSON descriptors',()=>{
  const header=fs.readFileSync(path.join(__dirname,'../native/src/module_registry.hpp'),'utf8');
- assert.match(header,/std::array<ModuleSpec,46> registry/);
+ assert.match(header,/std::array<ModuleSpec,49> registry/);
  for(const kind of distortionKinds){const [min,max,def]=expected[kind];assert(header.includes(`{"${kind}",{${min},${max},${def},5},{0,1,1,5}}`),kind+' header entry');}
 });
 test('BC09-03 export contracts, stable IDs, V1 rejection and bounds',()=>{

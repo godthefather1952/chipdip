@@ -1,0 +1,53 @@
+# Catalog utilities — DSP-044 Pan, DSP-046 Mono conversion, DSP-047 Polarity inversion
+
+Source of scope: Master Plan V4 `DSP_LIBRARY.md` (permanent 60-module catalog) and its Shared module gate.
+These are CHIPDIP's own original implementations: exact, memoryless 2×2 stereo matrices processed in
+`native/src/block_chain.hpp` (the same shared path used for preview and every export format).
+
+## Parameter schema
+Every module has the V2 `value` + `mix` controls. `mix` is the wet mix, range 0–1, default 1, with 5 ms linear smoothing.
+
+| Catalog ID | Kind | `value` meaning | Unit | Range | Default | Step | Smoothing |
+|---|---|---|---|---|---|---|---|
+| DSP-044 | `pan` | pan position, −1 = left, +1 = right | position | −1 … 1 | 0 | 0.01 | 5 ms linear |
+| DSP-046 | `mono` | downmix source: 0 = (L+R)/2, 1 = left, 2 = right | selector | 0 … 2 | 0 | 1 | none (discrete) |
+| DSP-047 | `polarity_invert` | 0 = none, 1 = left, 2 = right, 3 = both | selector | 0 … 3 | 3 | 1 | none (discrete) |
+
+Selector values are rounded to the nearest integer, so a fractional host value is deterministic. Discrete
+selectors switch immediately. The `mix` ramp provides click-free transitions when a host automates them.
+
+## Algorithms (L, R input; L', R' wet output; output = dry + (wet − dry) · mix)
+- **Pan (declared pan law):** constant power with unity at centre. θ = π/4 · (value + 1),
+  L' = √2·cos θ · L and R' = √2·sin θ · R. Centre is bit-exact identity. At the endpoints the favoured
+  channel gets +3.01 dB and the other is fully attenuated (endpoint routing). This is distinct from the linear
+  `stereo_balance` supplementary module.
+- **Mono conversion (documented downmix/routing):** mode 0 is L' = R' = (L + R)/2 (−6.02 dB per channel,
+  so a centred mono source stays at unity). Mode 1 is L' = R' = L. Mode 2 is L' = R' = R.
+- **Polarity inversion:** exact sign inversion of the selected channels. Mode 0 and the inverted samples are
+  bit-exact.
+- **Mono (single-channel) instances:** pan and mono are identity. Polarity inverts the single channel when any
+  inverting mode (1–3) is selected.
+
+## Shared module gate declarations
+- **Latency:** 0 samples. **Tail:** 0 (memoryless). **State:** V2 value/mix records only, with no DSP history,
+  so reset is trivially exact.
+- **Silence and finite values:** silence in gives silence out. Output magnitude is bounded by √2 · |input|
+  (pan endpoint). Non-finite input or events are rejected atomically.
+- **Rates and blocks:** valid at any supported rate. Tests use 44.1, 48, 88.2, 96 and 192 kHz with uneven
+  blocks (61/257) and sample-offset automation across block boundaries.
+- **Performance budget:** at most 4 multiplies and 2 adds per stereo frame, with no allocation, locks or I/O.
+
+## Evidence (tests)
+- `native/tests/catalog_utilities.cpp`, which the CMake targets `catalog_utility_golden_<kind>` run. It is an
+  independent closed-form oracle (not production code) covering all rates, mono/stereo, mix 1/0.65/0,
+  immediate automation, bit-exact identities, reset, invalid configuration/event/NaN rejection, silence and
+  full-scale bounds.
+- `catalog_utility_defect_<kind>`: a per-kind production mutant must fail with exit 42 and
+  `GOLDEN_AUDIO_MISMATCH <kind>`.
+- Exported goldens: `tests/bc09-batch1-vectors.cjs` (`utilityKinds`) drives the CLAP, VST3 and standalone
+  exported-binary goldens plus mutants and the V2 state round trip (fresh-instance restore, re-save,
+  atomic rejection). The AUv2 goldens are included but deferred with macOS per `BC09-PLATFORM-GATE.md`.
+
+## Not yet covered
+- DSP-051 Mid-side processing needs two independent controls (mid and side). Its registry, export and UI
+  support for a second non-EQ parameter is the next slice.
