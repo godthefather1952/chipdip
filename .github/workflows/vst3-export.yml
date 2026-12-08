@@ -80,6 +80,21 @@ jobs:
           mkdir -p vst3-evidence
           ctest --test-dir "$RUNNER_TEMP/vst3-build" -C Release --no-tests=error --verbose --output-on-failure | tee vst3-evidence/validation-and-audio.log
           cp "$RUNNER_TEMP/vst3-project/manifest.json" vst3-evidence/
+      - name: Prove exported gain plugin processes offline in isolated network namespace
+        if: runner.os == 'Linux' && matrix.fixture == 'gain'
+        run: |
+          set -euo pipefail
+          # Compilation and SDK acquisition are already complete. Only the trusted host runs here.
+          # Drop root privileges inside the newly isolated namespace; no application or AI service is launched.
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups --no-new-privs env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" bash -euo pipefail -c '
+            test "$(id -u)" -ne 0
+            test "$(ls /sys/class/net | wc -l)" -eq 1
+            test -d /sys/class/net/lo
+            test -z "$(ip route show)"
+            test -z "$(ip -6 route show)"
+            cd "$1"
+            ctest -C Release -R "^native_generated_vst3_audio$" --no-tests=error --verbose --output-on-failure
+          ' offline "$RUNNER_TEMP/vst3-build" | tee vst3-evidence/offline-host.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

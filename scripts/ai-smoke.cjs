@@ -9,15 +9,17 @@ async function main(){
  const type=process.argv[2];
  const adapter=type==='ollama'?makeOllamaAdapter():type==='opencode'?makeOpenCodeAdapter({baseUrl:'http://127.0.0.1:4096',password:process.env.CHIPDIP_OPENCODE_PASSWORD}):null;
  if(!adapter)throw Error('Select ollama or opencode');
- const engine=createEngine(adapter,{repairAttempts:type==='opencode'?1:0,promptStyle:type==='opencode'?'compact':'example',onAttempt:e=>console.log('AI draft attempt',e.attempt,e.phase,e.reason||'',e.bytes??'')});
  const cases=[
   {label:'single-stage',prompt:'Create a project named Reference gain. Use a 1000 Hz tone at -18 dBFS peak and exactly one gain module with value -6 dB. No other modules.',values:[-6]},
   {label:'multi-stage',prompt:'Create a project named Reference two-stage gain. Use a 1000 Hz tone at -18 dBFS peak and exactly two gain modules with distinct IDs. First gain value +3 dB, second gain value -9 dB, in that order. Do not combine the modules or add any others.',values:[3,-9]}
  ];
  for(const fixture of cases){
- const project=await engine.generateProject(fixture.prompt);
+ const mismatch=project=>{
  const checks=[['toneHz',project.toneHz===1000],['inputDb',project.inputDb===-18],['module count',project.modules.length===fixture.values.length],...fixture.values.flatMap((value,i)=>[['module '+i+' kind',project.modules[i]?.kind==='gain'],['module '+i+' value',project.modules[i]?.value===value]])];
- const failed=checks.filter(c=>!c[1]).map(c=>c[0]);if(failed.length){console.error('Synthetic intent mismatch fields:',failed.join(', '));const e=new Error('Generated project did not match synthetic request');e.code='AI_INTENT_MISMATCH';e.phase='intent';throw e;}
+ return checks.filter(c=>!c[1]).map(c=>c[0]);};
+ const engine=createEngine(adapter,{repairAttempts:type==='opencode'?1:0,promptStyle:type==='opencode'?'compact':'example',intentRepair:type==='opencode',verifyIntent:p=>{const failed=mismatch(p);if(failed.length)console.error('Synthetic intent mismatch fields:',failed.join(', '));return failed.length===0;},onAttempt:e=>console.log('AI draft attempt',e.attempt,e.phase,e.reason||'',e.bytes??'')});
+ const project=await engine.generateProject(fixture.prompt);
+ assert.deepEqual(mismatch(project),[]);
  console.log(fixture.label+' synthetic intent verified; rendering native audio.');
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'chipdip-ai-'));
  try{

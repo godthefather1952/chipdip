@@ -44,3 +44,22 @@ test('compact prompt keeps ranges and avoids conflicting example values; validat
  assert.ok(!JSON.stringify(events).includes('PRIVATE BAD JSON'));
  await assert.rejects(createEngine({generateText:async()=>'{broken'}).generateProject('test'),{code:'AI_PROPOSAL_INVALID',phase:'validation',reason:'JSON_SYNTAX'});
 });
+
+test('trusted semantic check repairs valid but wrong inputDb without changing model output',async()=>{
+ const {schema,project}=proposalContract(),prompts=[],events=[];
+ const correct={...project,inputDb:-18},wrong={...project,inputDb:-12};
+ const drafts=['PRIVATE INVALID',JSON.stringify({schema,project:wrong}),JSON.stringify({schema,project:correct})];
+ const engine=createEngine({generateText:async p=>{prompts.push(p);return drafts.shift();}},{promptStyle:'compact',repairAttempts:1,intentRepair:true,verifyIntent:p=>p.inputDb===-18,onAttempt:e=>events.push(e)});
+ assert.deepEqual(await engine.generateProject('Use inputDb -18'),correct);
+ assert.equal(prompts.length,3);assert.match(prompts[2],/inputDb is the input tone peak/);
+ assert(!prompts.join(' ').includes('PRIVATE INVALID'));
+ assert.deepEqual(events.filter(e=>e.phase==='rejected').map(e=>e.reason),['JSON_SYNTAX','INTENT']);
+});
+test('semantic correction is bounded and never silently patches a valid but wrong project',async()=>{
+ const {schema,project}=proposalContract();let n=0;
+ const adapter={generateText:async()=>{n++;return JSON.stringify({schema,project:{...project,inputDb:-12}});}};
+ await assert.rejects(createEngine(adapter,{verifyIntent:p=>p.inputDb===-18,intentRepair:true,repairAttempts:1}).generateProject('Use -18'),{code:'AI_INTENT_MISMATCH',phase:'intent'});
+ assert.equal(n,2);
+ n=0;await assert.rejects(createEngine(adapter,{verifyIntent:p=>p.inputDb===-18}).generateProject('Use -18'),{code:'AI_INTENT_MISMATCH'});assert.equal(n,1);
+ assert.throws(()=>createEngine(adapter,{intentRepair:true}),/Invalid generation options/);
+});

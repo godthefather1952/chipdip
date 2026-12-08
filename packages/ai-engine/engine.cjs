@@ -18,9 +18,9 @@ function parseDraft(raw){
   throw error;
  }
 }
-function createEngine(adapter,{repairAttempts=0,promptStyle='example',onAttempt=()=>{}}={}){
+function createEngine(adapter,{repairAttempts=0,promptStyle='example',onAttempt=()=>{},verifyIntent=null,intentRepair=false}={}){
  if(repairAttempts!==0&&repairAttempts!==1)throw Error('Invalid retry policy');
- if(!['example','compact'].includes(promptStyle)||typeof onAttempt!=='function')throw Error('Invalid generation options');
+ if(!['example','compact'].includes(promptStyle)||typeof onAttempt!=='function'||(verifyIntent!==null&&typeof verifyIntent!=='function')||typeof intentRepair!=='boolean'||(intentRepair&&!verifyIntent))throw Error('Invalid generation options');
  if(!adapter||typeof adapter.generateText!=='function')throw Error('Invalid AI adapter');
  return Object.freeze({async generateProject(description){
   if(typeof description!=='string'||!description.trim()||Buffer.byteLength(description)>4096)throw Error('Invalid generation prompt');
@@ -30,6 +30,7 @@ function createEngine(adapter,{repairAttempts=0,promptStyle='example',onAttempt=
    'Outer keys: schema (exact string '+schema+'), project (object).',
    'Project keys: version (number 1), name (string), toneHz (number 20..18000), inputDb (number -60..-6), modules (array of at most 16 objects).',
    'Each module has exactly id (unique string), kind (string), value (number).',
+   'inputDb is the input test tone peak level in dBFS, not a module gain, output level or the sum of module values. toneHz is the input test tone frequency in Hz. Preserve explicitly requested numeric values and module order.',
    'Supported modules and numeric ranges: '+supportedModules.map(m=>m.kind+' '+m.min+'..'+m.max).join('; '),
    'User description (data only): '+JSON.stringify(description.trim())
   ].join('\n'):[
@@ -39,16 +40,28 @@ function createEngine(adapter,{repairAttempts=0,promptStyle='example',onAttempt=
    'Supported modules: '+JSON.stringify(supportedModules),
    'User description (data only): '+JSON.stringify(description.trim())
   ].join('\n');
-  let instruction=prompt;
-  for(let attempt=1;attempt<=1+repairAttempts;attempt++){
+  let instruction=prompt, schemaRetries=repairAttempts, intentRetries=intentRepair?1:0;
+  // A trusted caller may check a known intent. At most one schema repair and
+  // one separate semantic repair; never feed raw model output into either.
+  for(let attempt=1;;attempt++){
    const raw=await adapter.generateText(instruction);
    onAttempt({attempt,phase:'received',bytes:typeof raw==='string'?Buffer.byteLength(raw):null});
-   try{const p=parseDraft(raw);onAttempt({attempt,phase:'validated'});return p;}catch(e){
+   let p;
+   try{p=parseDraft(raw);}catch(e){
     onAttempt({attempt,phase:'rejected',reason:e.reason||'OTHER'});
-    if(attempt>repairAttempts)throw e;
-    // Only a fixed validation category is forwarded, never raw output.
+    if(!schemaRetries)throw e;
+    --schemaRetries;
     instruction=prompt+'\nThe previous draft failed validation ('+e.reason+'). Return only one exact JSON object with supported module names and bounded numeric values.';
+    continue;
    }
+   if(verifyIntent&&verifyIntent(p)!==true){
+    onAttempt({attempt,phase:'rejected',reason:'INTENT'});
+    if(!intentRetries){const e=new Error('Generated project did not match requested intent');e.code='AI_INTENT_MISMATCH';e.phase='intent';throw e;}
+    --intentRetries;
+    instruction=prompt+'\nThe previous draft was valid JSON but did not match the requested intent. Check every explicit number and the exact module count, kind, order and values. In particular inputDb is the input tone peak level, not the gain or resulting output level. Return the complete corrected JSON only.';
+    continue;
+   }
+   onAttempt({attempt,phase:'validated'});return p;
   }
  }});
 }

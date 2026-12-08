@@ -38,8 +38,8 @@ Pushes to main also use the Windows/Linux-first matrix. Before any future releas
 
 | Batch | macOS status | Promotion SHA |
 | --- | --- | --- |
-| BC09-02 | macOS/AUv2 verification deferred | Pending Linux/Windows gate |
-| BC09-03 | macOS/AUv2 verification deferred | Pending Linux/Windows gate |
-| BC09-04 | macOS/AUv2 verification deferred | Pending Linux/Windows gate |
+| BC09-02 | macOS/AUv2 verification deferred | 87d430dc7ffc2a12eb04409391281ed4b031f503 |
+| BC09-03 | macOS/AUv2 verification deferred | 4a68ac38a8910108b2aae5f4fd14227c34bc8f03 (combined) |
+| BC09-04 | macOS/AUv2 verification deferred | 4a68ac38a8910108b2aae5f4fd14227c34bc8f03 (combined) |
 
 Update the ledger with the actual promoted SHA and later macOS evidence. Do not change a frozen gate commit merely to update its acceptance record; carry the record in the next integration checkpoint or a separately gated follow-up. Develop promotions are fast-forward only. No main, release, signing or force-push changes.
