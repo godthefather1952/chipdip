@@ -52,6 +52,37 @@ double render(std::string_view kind,double sr,size_t channels,double v0,double m
  }
  return peak;
 }
+// Documented 5 ms linear ramps (DSP-SYS-005): a non-immediate event at frame f toward T over N=round(rate*0.005)
+// frames yields v(f+k) = v0 + (k+1)(T-v0)/N for k<N-1 and exactly T from f+N-1 on (closed form, not the accumulator).
+// Selectors (mono/polarity) have no value smoothing: their non-immediate value events apply at the event frame.
+struct Track{double v0,t0=0,T=0;size_t f=std::numeric_limits<size_t>::max(),N=0;double at(size_t i)const{if(i<f)return v0;const size_t k=i-f;if(N==0||k+1>=N)return T;return v0+double(k+1)*(T-v0)/double(N);}};
+std::vector<std::array<double,2>> rampRender(std::string_view kind,double sr,const std::vector<size_t>& blocks,size_t n,const std::vector<Change>& ev,size_t resetAt){
+ const double v0=kind=="pan"?-.8:kind=="mid_side"?-6:kind=="mono"?0:1;const ModuleConfig cfg{std::string(kind),v0,.9,kind=="mid_side"?3.:0.};BlockChain chain(std::span(&cfg,1),2,sr);
+ std::vector<double> L(n),R(n);for(size_t i=0;i<n;++i){L[i]=stim(i,0,sr);R[i]=stim(i,1,sr);}
+ size_t at=0,b=0,next=0;
+ while(at<n){size_t m=std::min(blocks[b++%blocks.size()],n-at);if(resetAt>at&&resetAt<at+m)m=resetAt-at;if(at==resetAt)chain.reset();
+  std::vector<Event> e;while(next<ev.size()&&ev[next].frame<at+m){e.push_back({ev[next].frame-at,0,ev[next].p,ev[next].target,false});++next;}
+  std::array<double*,2> p{L.data()+at,R.data()+at};require(chain.process(std::span(p),m,e),"ramp process");at+=m;}
+ std::vector<std::array<double,2>> y(n);for(size_t i=0;i<n;++i)y[i]={L[i],R[i]};return y;
+}
+void rampTest(std::string_view kind,double sr,double& peak){
+ using P=Parameter;const size_t n=static_cast<size_t>(sr*.03),N=static_cast<size_t>(std::round(sr*.005));const bool selector=kind=="mono"||kind=="polarity_invert";
+ const double vT=kind=="pan"?.7:kind=="mid_side"?9:kind=="mono"?2:3;
+ std::vector<Change> ev{{300,P::value,vT},{300,P::mix,.4}};if(kind=="mid_side")ev.push_back({700,P::gain,-12});
+ const auto ref=rampRender(kind,sr,{61,257},n,ev,size_t(-1));
+ // Partition invariance: single-sample, odd and maximal blocks must be bit-identical.
+ for(const auto& blocks:std::vector<std::vector<size_t>>{{1},{7,300,13},{8192}}){const auto y=rampRender(kind,sr,blocks,n,ev,size_t(-1));for(size_t i=0;i<n;++i)if(y[i]!=ref[i])fail("ramp partition variance",i,y[i][0],ref[i][0]);}
+ Track value{kind=="pan"?-.8:kind=="mid_side"?-6:kind=="mono"?0.:1.},mix{.9},side{kind=="mid_side"?3.:0.};
+ value.f=300;value.T=vT;value.N=selector?0:N;mix.f=300;mix.T=.4;mix.N=N;if(kind=="mid_side"){side.f=700;side.T=-12;side.N=N;}
+ for(size_t i=0;i<n;++i){const double l=stim(i,0,sr),r=stim(i,1,sr),mx=mix.at(i);const auto M=oracle(kind,value.at(i),side.at(i));
+  const double el=l+(M[0]*l+M[1]*r-l)*mx,er=r+(M[2]*l+M[3]*r-r)*mx;
+  if(std::abs(ref[i][0]-el)>1e-12)fail("ramp left",i,ref[i][0],el);if(std::abs(ref[i][1]-er)>1e-12)fail("ramp right",i,ref[i][1],er);peak=std::max({peak,std::abs(ref[i][0]-el),std::abs(ref[i][1]-er)});}
+ // Reset during an unfinished ramp completes it to the target (state cleared; parameters keep their targets).
+ const size_t mid=300+N/2;const auto y=rampRender(kind,sr,{61,257},n,ev,mid);
+ for(size_t i=mid;i<n;++i){const double l=stim(i,0,sr),r=stim(i,1,sr);const double sideNow=kind!="mid_side"?0.:mid>=700?-12.:side.at(i); // a side ramp already running at the reset completes to its target
+  const auto M=oracle(kind,vT,sideNow);
+  const double el=l+(M[0]*l+M[1]*r-l)*.4,er=r+(M[2]*l+M[3]*r-r)*.4;if(std::abs(y[i][0]-el)>1e-12||std::abs(y[i][1]-er)>1e-12)fail("reset during unfinished ramp",i,y[i][0],el);}
+}
 }
 int main(int argc,char** argv){
  try{
@@ -64,6 +95,7 @@ int main(int argc,char** argv){
   // Sample-offset automation across block boundaries (immediate events: exact oracle).
   using P=Parameter;const std::vector<Change> moves=k=="mid_side"?std::vector<Change>{{100,P::value,-12},{257,P::gain,9},{1000,P::value,4},{1500,P::gain,-18}}:k=="pan"?std::vector<Change>{{100,P::value,-1},{257,P::value,.5},{1000,P::value,1}}:k=="mono"?std::vector<Change>{{100,P::value,1},{257,P::value,2},{1000,P::value,0}}:std::vector<Change>{{100,P::value,1},{257,P::value,2},{1000,P::value,0},{1500,P::value,3}};
   for(double sr:{44100.,96000.})for(size_t ch:{1u,2u})peak=std::max(peak,render(k,sr,ch,values.front(),1,moves,1e-12));
+  for(double sr:{44100.,48000.,96000.,192000.})rampTest(k,sr,peak);
   // Bit-exact identities documented in the schema.
   {const double sr=48000;const size_t n=512;std::vector<double> l(n),r(n);for(size_t i=0;i<n;++i){l[i]=stim(i,0,sr);r[i]=stim(i,1,sr);}
    auto run=[&](double v){const ModuleConfig cfg{std::string(k),v,1};BlockChain chain(std::span(&cfg,1),2,sr);auto L=l,R=r;std::array<double*,2> p{L.data(),R.data()};require(chain.process(std::span(p),n),"identity process");return std::pair{L,R};};
