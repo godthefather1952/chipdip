@@ -265,6 +265,44 @@ async function run(){
    assert.equal(Number(await page.locator('#chain input[data-parameter="q"]').inputValue()),Math.SQRT1_2);
   });
 
+  await check('Validated multi-stage proposal, manual edit and real imported WAV A/B',async()=>{
+   // Synthetic proposal exercises the same review/apply path as a generated draft; live inference is tested separately.
+   const proposal={schema:'chipdip.project-proposal.v1',project:{version:1,name:'MVP two-stage gain',toneHz:1000,inputDb:-18,modules:[{id:'gain-a',kind:'gain',value:3},{id:'gain-b',kind:'gain',value:-9}]}};
+   await el('proposal-json').fill(JSON.stringify(proposal));await el('proposal-apply').click();await waitText('proposal-status','Validated project applied.');
+   const stages=page.locator('#chain .stage');assert.equal(await stages.count(),2);
+   assert.deepEqual(await stages.locator('input').evaluateAll(xs=>xs.map(x=>Number(x.value))),[3,-9]);
+   await el('render').click();await waitText('status','Native render and measurement complete.');
+   const measured=async()=>{const m=/Input RMS (-?[\d.]+) dBFS \| Output RMS (-?[\d.]+) dBFS/.exec(await el('metrics').innerText());assert(m);return Number(m[2])-Number(m[1]);};
+   assert(Math.abs(await measured()+6)<.02);
+   await stages.first().locator('input').fill('0');await el('render').click();await waitText('status','Native render and measurement complete.');assert(Math.abs(await measured()+9)<.02);
+   const rate=48000,frames=rate*4,channels=2,bytes=frames*channels*2;
+   const wav=Buffer.alloc(44+bytes);wav.write('RIFF',0);wav.writeUInt32LE(36+bytes,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(channels,22);wav.writeUInt32LE(rate,24);wav.writeUInt32LE(rate*channels*2,28);wav.writeUInt16LE(channels*2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(bytes,40);
+   for(let i=0;i<frames;i++)for(let ch=0;ch<channels;ch++)wav.writeInt16LE(Math.round((ch?5000:9000)*Math.sin(2*Math.PI*(ch?330:220)*i/rate)),44+(i*channels+ch)*2);
+   const file=path.join(work,'mvp-ab.wav');await fs.writeFile(file,wav);
+   await app.evaluate(({dialog},file)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]});},file);
+   try{
+    await el('wav-process').click();await waitText('wav-status','Processed locally.');await el('wav-preview').waitFor({state:'visible'});
+    const text=await el('wav-metrics').innerText(),m=/dry (-?[\d.]+) dBFS RMS · wet (-?[\d.]+) dBFS RMS/.exec(text);assert(m,text);assert(Math.abs(Number(m[2])-Number(m[1])+9)<.02);assert.match(text,/48000 Hz · 2 channels/);assert.match(text,/clipped samples 0/);
+    // Both media elements must load real audio, not just display a status string.
+    await page.waitForFunction(()=>['wav-dry','wav-wet'].every(id=>{const a=document.getElementById(id);return a.readyState>=1&&Math.abs(a.duration-4)<.001&&a.src.startsWith('blob:');}),null,{timeout:15000});
+    // Independently verify PCM from the same real main-process IPC path; no native renderer or file I/O is substituted.
+    const result=await page.evaluate(async({proposal,bytes})=>{
+     const p=JSON.parse(JSON.stringify(proposal.project));p.modules[0].value=0;
+     const r=await window.chipdip.processFile(p),dry=new DataView(Uint8Array.from(r.dry).buffer),wet=new DataView(Uint8Array.from(r.wet).buffer);
+     if(dry.byteLength!==44+bytes||wet.byteLength!==44+bytes)throw Error('Unexpected WAV length');
+     let maxError=0;const gain=Math.pow(10,-9/20);
+     for(let i=44;i<dry.byteLength;i+=2)maxError=Math.max(maxError,Math.abs(wet.getInt16(i,true)-dry.getInt16(i,true)*gain));
+     return {maxError,metrics:r.metrics};
+    },{proposal,bytes});
+    assert.equal(result.metrics.frames,frames);assert.equal(result.metrics.sampleRate,rate);assert.equal(result.metrics.channels,channels);assert.equal(result.metrics.clippedSamples,0);assert(result.maxError<=.501,'Independent PCM error '+result.maxError);
+    await el('wav-dry').evaluate(a=>{a.currentTime=.5;});await page.waitForFunction(()=>!document.getElementById('wav-dry').seeking);
+    await el('wav-ab').click();await page.waitForFunction(()=>{const d=document.getElementById('wav-dry'),w=document.getElementById('wav-wet');return d.paused&&!w.paused&&w.currentTime>=.5&&w.currentTime<4;},null,{timeout:10000});
+    await el('wav-ab').click();await page.waitForFunction(()=>{const d=document.getElementById('wav-dry'),w=document.getElementById('wav-wet');return w.paused&&!d.paused&&d.currentTime>=.5&&d.currentTime<4;},null,{timeout:10000});
+    await el('wav-stop').click();await page.waitForFunction(()=>['wav-dry','wav-wet'].every(id=>{const a=document.getElementById(id);return a.paused&&a.currentTime===0;}));
+    await snap('04-mvp-wav-ab');
+   }finally{await app.evaluate(({dialog},{file,directory})=>{dialog.showOpenDialog=async(_window,options)=>({canceled:false,filePaths:[options?.properties?.includes('openDirectory')?directory:file]});},{file:path.join(work,'layout.chipdip'),directory:work});}
+  });
+
   await check('Variable DSP capacity and desktop overflow error',async()=>{
    const p={version:2,name:'Capacity',toneHz:440,inputDb:-18,modules:Array.from({length:16},(_,i)=>({id:'cap-'+i,kind:'studio_compressor',parameters:{value:-18}}))};
    await fs.writeFile(path.join(work,'layout.chipdip'),JSON.stringify(p));await el('open').click();await waitText('status','Project opened.');await waitText('schema-status','96/96 DSP parameters');
