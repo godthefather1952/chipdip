@@ -22,7 +22,7 @@ void require(bool ok,const std::string& what){if(!ok)throw std::runtime_error(ki
 // 2x2 matrix [L<-L, L<-R, R<-L, R<-R] for a value, per the documented schema.
 std::array<double,4> oracle(std::string_view kind,double value,double gain=0){
  if(kind=="mid_side"){const double a=std::pow(10.,value/20),b=std::pow(10.,gain/20);return {(a+b)/2,(a-b)/2,(a-b)/2,(a+b)/2};}
- if(kind=="pan"){const double t=pi/4*(value+1),s=std::sqrt(2.);return {s*std::cos(t),0,0,s*std::sin(t)};}
+ if(kind=="pan"){const double s=std::sqrt(2.);if(value<=-1)return {s,0,0,0};if(value>=1)return {0,0,0,s};const double t=pi/4*(value+1);return {s*std::cos(t),0,0,s*std::sin(t)};}
  const long mode=std::lround(value);
  if(kind=="mono")return mode==1?std::array<double,4>{1,0,1,0}:mode==2?std::array<double,4>{0,1,0,1}:std::array<double,4>{.5,.5,.5,.5};
  return {(mode==1||mode==3)?-1.:1.,0,0,(mode==2||mode==3)?-1.:1.};
@@ -68,6 +68,7 @@ int main(int argc,char** argv){
   {const double sr=48000;const size_t n=512;std::vector<double> l(n),r(n);for(size_t i=0;i<n;++i){l[i]=stim(i,0,sr);r[i]=stim(i,1,sr);}
    auto run=[&](double v){const ModuleConfig cfg{std::string(k),v,1};BlockChain chain(std::span(&cfg,1),2,sr);auto L=l,R=r;std::array<double*,2> p{L.data(),R.data()};require(chain.process(std::span(p),n),"identity process");return std::pair{L,R};};
    if(k=="pan"||k=="mid_side"){auto [L,R]=run(0);for(size_t i=0;i<n;++i)if(L[i]!=l[i]||R[i]!=r[i])fail("centre identity not bit-exact",i,L[i],l[i]);}
+   if(k=="pan"){auto [Lr,Rr]=run(1);auto [Ll,Rl]=run(-1);for(size_t i=0;i<n;++i){if(Lr[i]!=0)fail("right endpoint: left not exactly zero",i,Lr[i],0);if(Rl[i]!=0)fail("left endpoint: right not exactly zero",i,Rl[i],0);if(Rr[i]!=r[i]*std::sqrt(2.))fail("right endpoint gain",i,Rr[i],r[i]*std::sqrt(2.));if(Ll[i]!=l[i]*std::sqrt(2.))fail("left endpoint gain",i,Ll[i],l[i]*std::sqrt(2.));}}
    if(k=="polarity_invert"){auto [L,R]=run(3);for(size_t i=0;i<n;++i)if(L[i]!=-l[i]||R[i]!=-r[i])fail("sign inversion not bit-exact",i,L[i],-l[i]);
     auto [L0,R0]=run(0);for(size_t i=0;i<n;++i)if(L0[i]!=l[i]||R0[i]!=r[i])fail("mode 0 identity not bit-exact",i,L0[i],l[i]);}
    if(k=="mono"){auto [L,R]=run(0);for(size_t i=0;i<n;++i)if(L[i]!=R[i])fail("mono channels differ",i,L[i],R[i]);}

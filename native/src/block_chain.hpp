@@ -131,7 +131,7 @@ public:
       if(m.spec.kind=="stereo_width"){const double mid=(l+r)*.5,side=(l-r)*.5;wl=mid+value*side;wr=mid-value*side;}
       else if(m.spec.kind=="stereo_balance"){wl=l*(1-std::max(0.,value));wr=r*(1+std::min(0.,value));}
       // DSP-044 pan: constant-power law, unity at centre, +3.01 dB on the favoured side at the endpoints.
-      else if(m.spec.kind=="pan"){const double theta=std::numbers::pi/4*(value+1);wl=l*std::numbers::sqrt2*std::cos(theta);wr=r*std::numbers::sqrt2*std::sin(theta);}
+      else if(m.spec.kind=="pan"){if(value<=-1){wl=l*std::numbers::sqrt2;wr=0;}else if(value>=1){wl=0;wr=r*std::numbers::sqrt2;}else{const double theta=std::numbers::pi/4*(value+1);wl=l*std::numbers::sqrt2*std::cos(theta);wr=r*std::numbers::sqrt2*std::sin(theta);}} // exact endpoints: attenuated side is exactly 0
       // DSP-046 mono: 0 = (L+R)/2 to both, 1 = left to both, 2 = right to both (selector rounded to nearest).
       else if(m.spec.kind=="mono"){const long mode=std::lround(value);wl=wr=mode==1?l:mode==2?r:(l+r)*.5;}
       // DSP-051 mid-side: encode M=(L+R)/2, S=(L-R)/2; independent mid (value) and side (gain) levels in dB; decode L=M'+S', R=M'-S'.

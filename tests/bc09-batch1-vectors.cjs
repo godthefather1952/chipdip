@@ -89,7 +89,7 @@ const mul=(a,b)=>[a[0]*b[0]-a[1]*b[1],a[0]*b[1]+a[1]*b[0]];
 const C=(r,i=0)=>[r,i],add=(a,b)=>C(a[0]+b[0],a[1]+b[1]),scale=(a,x)=>C(a[0]*x,a[1]*x),div=(a,b)=>{const d=b[0]**2+b[1]**2;return C((a[0]*b[0]+a[1]*b[1])/d,(a[1]*b[0]-a[0]*b[1])/d);};
 function utilityMatrix(kind,value,gain=0){
  if(kind==='mid_side'){const a=10**(value/20),b=10**(gain/20);return [(a+b)/2,(a-b)/2,(a-b)/2,(a+b)/2];}
- if(kind==='pan'){const t=Math.PI/4*(value+1);return [Math.SQRT2*Math.cos(t),0,0,Math.SQRT2*Math.sin(t)];}
+ if(kind==='pan'){if(value<=-1)return [Math.SQRT2,0,0,0];if(value>=1)return [0,0,0,Math.SQRT2];const t=Math.PI/4*(value+1);return [Math.SQRT2*Math.cos(t),0,0,Math.SQRT2*Math.sin(t)];}
  if(kind==='mono'){const m=Math.round(value);return m===1?[1,0,1,0]:m===2?[0,1,0,1]:[.5,.5,.5,.5];}
  const m=Math.round(value);return [m===1||m===3?-1:1,0,0,m===2||m===3?-1:1];
 }
