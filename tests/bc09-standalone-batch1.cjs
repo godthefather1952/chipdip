@@ -35,5 +35,8 @@ function state(params,row){const b=Buffer.alloc(8+params.length*12);b.writeUInt3
    await fs.rm(input);console.log('PASS standalone '+c.batch+' own saved V2 state round trip and malformed state rejected atomically');
   }
   if(c.defect){assert(mismatch,'mutant survived '+c.batch);console.log('PASS standalone exported mutant rejected '+c.batch+' GOLDEN_AUDIO_MISMATCH');}else{assert.equal(passed,batch.cases(c.batch).length);console.log('PASS standalone '+c.batch+' '+passed+' independent audio cases');}
- }}finally{await fs.rm(root,{recursive:true,force:true});}
+ }
+  // DSP-051 mid_side extended-state round trip (its gain control uses the extended EQ state format).
+  await require('./catalog-midside-state.cjs').midSideState();
+ }finally{await fs.rm(root,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1;});

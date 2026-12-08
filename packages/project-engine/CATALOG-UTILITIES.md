@@ -48,13 +48,13 @@ selectors switch immediately. The `mix` ramp provides click-free transitions whe
   full-scale bounds.
 - `catalog_utility_defect_<kind>`: a per-kind production mutant must fail with exit 42 and
   `GOLDEN_AUDIO_MISMATCH <kind>`.
+- `tests/catalog-midside-state.cjs`, run by the standalone batch script, covers the `mid_side` extended (EQ)
+  state format: own save, independent edits, byte-identical re-save in a fresh process, strict rejection
+  (truncated, out-of-range side, NaN mid, duplicate) and an independent stereo render from the restored state.
 - Exported goldens: `tests/bc09-batch1-vectors.cjs` (`utilityKinds`) drives the CLAP, VST3 and standalone
   exported-binary goldens plus mutants and the V2 state round trip (fresh-instance restore, re-save,
   atomic rejection). The AUv2 goldens are included but deferred with macOS per `BC09-PLATFORM-GATE.md`.
 
 ## Not yet covered
-- The `mid_side` state uses the existing extended (EQ) state format because it has a `gain` control. Its
-  exported audio goldens and mutants pass in CLAP, VST3 and standalone, but a mid_side-specific extended-state
-  round-trip test is still to be added (the V2-only state checks deliberately exclude it).
 - The desktop UI exposes `value` and `mix`. A side-level control in the layout designer is generic `gain` binding
   and still needs a designer QA scenario.
