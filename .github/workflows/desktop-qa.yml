@@ -61,3 +61,68 @@ jobs:
           path: qa-output/
           if-no-files-found: warn
           retention-days: 14
+
+  ai-desktop-e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON((github.event_name == 'workflow_dispatch') && '["ubuntu-24.04","windows-latest","macos-latest"]' || '["ubuntu-24.04","windows-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - name: Install pinned QA driver (not shipped)
+        run: npm install --no-save --package-lock=false playwright@1.59.1
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      - if: runner.os == 'Linux'
+        name: Install native CLAP build prerequisites
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libx11-xcb-dev libxcb-util-dev libxcb-cursor-dev libxcb-keysyms1-dev libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libcairo2-dev libfreetype6-dev libpango1.0-dev libwayland-dev libwayland-bin wayland-protocols libgtkmm-3.0-dev xvfb xauth
+      - run: npm run native:build
+      - if: runner.os == 'Linux'
+        name: Preflight Electron and virtual display
+        shell: bash
+        run: bash qa/linux-preflight.sh
+      - name: Install Ollama and pull model
+        run: |
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            curl -fsSL https://ollama.com/install.sh | sh
+            ollama serve &
+            sleep 3
+            ollama pull qwen2.5-coder:3b
+          elif [[ "$RUNNER_OS" == "Windows" ]]; then
+            choco install ollama -y
+            Start-Process ollama -ArgumentList "serve" -NoNewWindow
+            Start-Sleep -Seconds 5
+            ollama pull qwen2.5-coder:3b
+          fi
+      - name: Run AI-to-desktop end-to-end test
+        shell: bash
+        env:
+          DEBUG: 'pw:browser*'
+          ELECTRON_ENABLE_LOGGING: '1'
+        run: |
+          set -o pipefail
+          mkdir -p qa-output
+          if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a -s "-screen 0 1600x1200x24" node qa/ai-desktop-e2e.cjs 2>&1 | tee qa-output/ai-desktop.log; else node qa/ai-desktop-e2e.cjs 2>&1 | tee qa-output/ai-desktop.log; fi
+      - name: Remove QA-only AppArmor profile
+        if: always() && runner.os == 'Linux'
+        shell: bash
+        run: |
+          if sudo test -f /etc/apparmor.d/chipdip-electron-qa; then
+            sudo apparmor_parser -R /etc/apparmor.d/chipdip-electron-qa
+            sudo rm -f /etc/apparmor.d/chipdip-electron-qa
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chipdip-ai-desktop-${{ matrix.os }}-evidence
+          path: qa-output/
+          if-no-files-found: warn
+          retention-days: 14
