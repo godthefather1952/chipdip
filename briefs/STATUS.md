@@ -24,6 +24,7 @@ A8 → A1 → A2 → A3 → A6 → A4 → A9 → A11 → A12 → A10 → A7. A5 
 For each: review the diff and contract against `DSP_LIBRARY.md`, reject deviation, merge-only integration on a `*-integration` branch, run the 18/18 + 48/48 gate on the exact SHA, then fast-forward `develop` only when everything is green. After each promotion update `DEVELOPMENT_STATUS.md` (requirement IDs V/I/P/B/N with evidence links) and the 60-catalog mapping (full/partial/missing/supplementary).
 
 ## Open blockers for the integrator
-1. `DSP_LIBRARY.md` (the 60-module catalog DSP-001..060 + "Shared module gate"), `SIMPLIFIED_EXECUTION_PLAN.md` and `ENGINEERING_RULES.md` are **not present** in the repo at ea02814; `MASTER_PLAN.md` in the repo is v3, not v4. The 60-catalog mapping and the catalog rows for A9-A12 cannot be verified without them.
-2. `DEVELOPMENT_STATUS.md` does not exist in the repo yet — the first promotion has to create it.
-3. True parallel subagents are not available in this harness (see the reply that shipped with these briefs), so each brief is meant to be pasted into its own chat/lane by the owner.
+1. RESOLVED 2026-12-08: `DSP_LIBRARY.md` (Master Plan V4, 60 modules + DSP-SYS + GRAPH + Shared module gate) is committed at the repo root on this branch, and `briefs/60-catalog-mapping.md` maps all 60 rows to lanes. Baseline counts: 60 rows, 10 `P`, 50 `N`, 0 `V`.
+2. STILL MISSING: `SIMPLIFIED_EXECUTION_PLAN.md`, `ENGINEERING_RULES.md`; `MASTER_PLAN.md` in the repo is v3, not v4.
+3. `DEVELOPMENT_STATUS.md` does not exist in the repo yet — the first promotion has to create it.
+4. True parallel subagents are not available in this harness, so each brief is meant to be pasted into its own chat/lane by the owner.

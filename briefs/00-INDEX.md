@@ -18,6 +18,7 @@ Owner instruction executed as the fallback branch: **real parallel agent spawnin
 | `agent-11-delays-rotary.md` | A11 DSP-032/033/031 |
 | `agent-12-reverbs.md` | A12 DSP-034/035/036 |
 | `STATUS.md` | integrator status table, merge order, blockers |
+| `60-catalog-mapping.md` | all 60 catalog rows (from `DSP_LIBRARY.md`) mapped to lanes, with baseline status counts |
 
 Grounding: every brief was written against the real repo at accepted develop `ea02814`
 (`packages/project-engine/module-registry.json` = 46 modules, `native/src/{dsp,block_chain,dynamics}.hpp`,

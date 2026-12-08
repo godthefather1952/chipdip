@@ -18,7 +18,9 @@ Verified starting facts (check them, do not trust them blindly):
 6. Respect file ownership. If you must touch another agent's file, keep the diff minimal and list it in your report.
 7. When done, report in your chat: branch, exact SHA, files changed, tests added, CI run links and pass counts, what is implemented vs verified, and open issues. Then stop. The integrator does a merge-only integration and runs the 18/18 + 48/48 gate.
 
-## Shared module gate (applies to every DSP module in A9-A12)
+## Shared module gate (verbatim from `DSP_LIBRARY.md`, applies to every DSP module in A9-A12)
+> Every named module requires a documented original algorithm, precise parameter schema (units/defaults/ranges), finite output, silence behavior, reset, state serialization, automation compatibility, supported sample rates and blocks, latency/tail declaration, quality fixture, and performance budget. Use test rates 44.1/48/96 kHz as baseline, add 88.2/192 and host-supported rates as targets; define acceptance per algorithm. Current prototypes have fixed ratios, times or wet mix as applicable. Do not label a hard clipper as lookahead limiter or single comb as full reverb. Quality thresholds are proposed engineering acceptance criteria to refine with evidence, not measurements already achieved.
+
 - Written contract in `packages/project-engine/CATALOG-<AREA>.md`: catalog ID, original algorithm with equations, parameter schema (units/defaults/ranges/steps/smoothing), latency/tail, state format, realistic performance budget, limitations.
 - Implementation on the shared native path, so preview and every export use the same code.
 - Independent native oracle test (never calling production code) at 44.1/48/88.2/96/192 kHz: mono + stereo, uneven blocks, sample-offset automation, 5 ms ramps, partition invariance, reset, atomic rejection of invalid input, silence, finite/bounded output, catalog acceptance evidence.
