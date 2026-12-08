@@ -5,16 +5,30 @@ const {execFile}=require('node:child_process'),{promisify}=require('node:util'),
 const exec=promisify(execFile);
 async function snapshot(){
  if(process.platform==='win32'){
-  const {stdout}=await exec('powershell.exe',['-NoProfile','-NonInteractive','-Command','Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine | ConvertTo-Json -Compress'],{maxBuffer:8*1024*1024,timeout:15000,windowsHide:true});
-  return [].concat(JSON.parse(stdout)).map(p=>({pid:p.ProcessId,parent:p.ParentProcessId,name:(p.Name||'').toLowerCase(),command:(p.Name||'')+' '+(p.CommandLine||'')}));
+  const {stdout}=await exec('powershell.exe',['-NoProfile','-NonInteractive','-Command','Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine,@{Name="Created";Expression={if ($null -ne $_.CreationDate) { $_.CreationDate.ToUniversalTime().Ticks.ToString() }}} | ConvertTo-Json -Compress'],{maxBuffer:8*1024*1024,timeout:15000,windowsHide:true});
+  return [].concat(JSON.parse(stdout)).map(p=>({pid:p.ProcessId,parent:p.ParentProcessId,created:p.Created,name:(p.Name||'').toLowerCase(),command:(p.Name||'')+' '+(p.CommandLine||'')}));
  }
  const {stdout}=await exec('/bin/ps',['-ax','-o','pid=','-o','ppid=','-o','command='],{maxBuffer:8*1024*1024,timeout:15000});
  return stdout.split('\n').map(l=>/^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter(Boolean).map(m=>({pid:Number(m[1]),parent:Number(m[2]),command:m[3]}));
 }
-function descendants(rows,pid){
- const ids=new Set([pid]);let changed=true;
- while(changed){changed=false;for(const p of rows)if(ids.has(p.parent)&&!ids.has(p.pid)){ids.add(p.pid);changed=true;}}
+// Windows ParentProcessId is historical, not a lifetime-unique identity: an exited
+// parent's PID can be reused by a newer compiler. Compare UTC creation ticks before
+// following an edge and use the same identity to detect surviving tracked processes.
+function creationTicks(p){
+ assert(p&&typeof p.created==='string'&&/^\d+$/.test(p.created),'Missing Windows process creation time for PID '+p?.pid);
+ return BigInt(p.created);
+}
+function descendants(rows,pid,platform=process.platform){
+ const ids=new Set([pid]),byPid=new Map(rows.map(p=>[p.pid,p]));let changed=true;
+ if(platform==='win32')creationTicks(byPid.get(pid));
+ while(changed){changed=false;for(const p of rows)if(ids.has(p.parent)&&!ids.has(p.pid)){
+  if(platform==='win32'&&creationTicks(p)<creationTicks(byPid.get(p.parent)))continue;
+  ids.add(p.pid);changed=true;
+ }}
  return rows.filter(p=>p.pid!==pid&&ids.has(p.pid));
+}
+function sameProcess(a,b,platform=process.platform){
+ return a.pid===b.pid&&(platform==='win32'?creationTicks(a)===creationTicks(b):a.command===b.command);
 }
 async function cancelVst3({app,page,fixture,identity,folder,output}){
  const appPid=app.process().pid;
@@ -49,7 +63,7 @@ async function cancelVst3({app,page,fixture,identity,folder,output}){
   await wait(250);
  }
  assert(tracked.length>0,'Did not observe a real compiler and SDK lock during compile');
- console.log('Observed live build processes: '+JSON.stringify(tracked.map(p=>({pid:p.pid,parent:p.parent,command:p.command.slice(0,300)}))));
+ console.log('Observed live build processes: '+JSON.stringify(tracked.map(p=>({pid:p.pid,parent:p.parent,created:p.created,command:p.command.slice(0,300)}))));
  assert.equal(await page.evaluate(()=>window.chipdip.cancelBuild()),true);
  await page.waitForFunction(()=>globalThis.__bc08CancelQA.done,null,{timeout:60000});
  const state=await page.evaluate(()=>globalThis.__bc08CancelQA);
@@ -57,7 +71,7 @@ async function cancelVst3({app,page,fixture,identity,folder,output}){
  await assert.rejects(fs.stat(dest),{code:'ENOENT'});await assert.rejects(fs.stat(workspace),{code:'ENOENT'});
  assert.deepEqual((await fs.readdir(temp)).filter(n=>n.startsWith('chipdip-vst3-')&&!before.has(n)),[]);
  const end=Date.now()+15000;let survivors=[];
- do{const rows=await snapshot();survivors=rows.filter(p=>tracked.some(t=>t.pid===p.pid&&t.command===p.command));if(!survivors.length)break;await wait(250);}while(Date.now()<end);
+ do{const rows=await snapshot();survivors=rows.filter(p=>tracked.some(t=>sameProcess(t,p)));if(!survivors.length)break;await wait(250);}while(Date.now()<end);
  assert.deepEqual(survivors,[],'Observed build processes survived cancellation');
  // Independent lock acquisition in the actual packaged main process, using the shipped helper.
  await app.evaluate(async ({app})=>{
@@ -68,4 +82,4 @@ async function cancelVst3({app,page,fixture,identity,folder,output}){
  console.log('PASS real packaged VST3 cancellation: observed process tree terminated, workspace and destination removed, SDK lock reacquired');
  // Caller immediately retries the same format and destination through the production IPC.
 }
-module.exports={cancelVst3};
+module.exports={cancelVst3,descendants,sameProcess};
