@@ -338,3 +338,32 @@ foreach(kind studio_compressor lookahead_limiter studio_gate downward_expander)
  add_test(NAME bc09_batch2_defect_${kind}
   COMMAND "${CMAKE_COMMAND}" "-DHOST=$<TARGET_FILE:chipdip-bc09-batch2-${kind}-mutant>" "-DKIND=${kind}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_batch1_defect.cmake")
 endforeach()
+
+# D14 independent scheduler/voice allocator; no public instrument registry yet.
+add_executable(chipdip-catalog-midi-voices tests/catalog_midi_voices.cpp)
+target_include_directories(chipdip-catalog-midi-voices PRIVATE src)
+foreach(kind midi_processor voice_manager)
+ add_test(NAME bc09_catalog_midi_golden_${kind} COMMAND chipdip-catalog-midi-voices ${kind})
+ set(mutant_dir "${CMAKE_CURRENT_BINARY_DIR}/catalog-midi-${kind}-mutant")
+ file(MAKE_DIRECTORY "${mutant_dir}")
+ file(READ "${CMAKE_CURRENT_SOURCE_DIR}/src/catalog_midi_voices.hpp" midi_mutant)
+ if(kind STREQUAL "midi_processor")
+  bc09_mutate(midi_mutant "int(p.data1)+m.transpose" "int(p.data1)-m.transpose")
+ else()
+  bc09_mutate(midi_mutant "return order.front();" "return order.back();")
+ endif()
+ file(WRITE "${mutant_dir}/catalog_midi_voices.hpp" "${midi_mutant}")
+ configure_file(tests/catalog_midi_voices.cpp "${mutant_dir}/catalog_midi_voices.cpp" COPYONLY)
+ add_executable(chipdip-catalog-midi-${kind}-mutant "${mutant_dir}/catalog_midi_voices.cpp")
+ add_test(NAME bc09_catalog_midi_defect_${kind}
+  COMMAND "${CMAKE_COMMAND}" "-DHOST=$<TARGET_FILE:chipdip-catalog-midi-${kind}-mutant>" "-DKIND=${kind}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_batch1_defect.cmake")
+endforeach()
+# New cross-lane target becomes required on combined D13/D14 source tree.
+# Independent D14 branch does not copy or vendor D13.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/catalog_instruments.hpp")
+ add_executable(chipdip-catalog-midi-d13 tests/catalog_midi_d13.cpp)
+ target_include_directories(chipdip-catalog-midi-d13 PRIVATE src)
+ add_test(NAME bc09_catalog_midi_actual_d13 COMMAND chipdip-catalog-midi-d13)
+else()
+ message(STATUS "D14 actual D13 composition target is dependency-blocked; not an end-to-end pass")
+endif()
