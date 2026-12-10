@@ -6,7 +6,11 @@ const advancedKinds=['resonant_lowpass','resonant_highpass','tilt_eq','lowpass_2
 const distortionKinds=['soft_clipper','hard_clipper','overdrive','tube_saturation','tape_saturation','waveshaper','bitcrusher','sample_rate_reducer'];
 const modulationKinds=['vibrato','flanger','phaser','ring_modulator','auto_filter','harmonic_tremolo','auto_pan','stereo_tremolo'];
 const gainKinds=new Set([...kinds.slice(3,6),'tilt_eq']),qKinds=new Set([...kinds.slice(3),'resonant_lowpass','resonant_highpass']),q0=Math.SQRT1_2;
+const delayKinds=['delay','ping_pong_delay','rotary_speaker'];
 const mutations={
+ delay:['dsp.hpp','buffer[cursor]=x+delayFeedback*y;cursor=(cursor+1)%buffer.size();return .75*x+.25*y;','buffer[cursor]=x+.8*delayFeedback*y;cursor=(cursor+1)%buffer.size();return .75*x+.25*y;'],
+ ping_pong_delay:['block_chain.hpp','fb*tap[channels.size()==2?1-c:c]','fb*tap[c]'],
+ rotary_speaker:['dsp.hpp','rate*(.0025+.00075*horn)','rate*(.0025+.0005*horn)'],
  dc_blocker:['dsp.hpp','b0=inv;b1=-inv;','b0=inv;b1=inv;'],
  stereo_width:['block_chain.hpp','wl=mid+value*side;wr=mid-value*side;','wl=mid+value*.98*side;wr=mid-value*.98*side;'],
  stereo_balance:['block_chain.hpp','wl=l*(1-std::max(0.,value));wr=r*(1+std::min(0.,value));','wl=l*(1-std::max(0.,-value));wr=r*(1+std::min(0.,-value));'],
@@ -77,7 +81,7 @@ function distortionTransfer(kind,v,x){
  }
 }
 function project(kind){const spec=registry[kind].parameters;return {version:2,name:'Batch '+kind,toneHz:440,inputDb:-18,modules:[{id:'batch-'+kind,kind,parameters:Object.fromEntries(Object.entries(spec).map(([k,v])=>[k,v.default]))}]};}
-function entries(){return [...kinds,...advancedKinds,...distortionKinds,...modulationKinds].flatMap((kind,i)=>[false,true].map(defect=>({p:project(kind),id:'batch'+i+(defect?'mutant':'good'),subtype:'B'+String(i*2+Number(defect)).padStart(3,'0'),batch:kind,defect})));}
+function entries(){return [...kinds,...advancedKinds,...distortionKinds,...modulationKinds].flatMap((kind,i)=>[false,true].map(defect=>({p:project(kind),id:'batch'+i+(defect?'mutant':'good'),subtype:'B'+String(i*2+Number(defect)).padStart(3,'0'),batch:kind,defect}))).concat(delayKinds.flatMap((kind,i)=>[false,true].map(defect=>({p:project(kind),id:'a11time'+i+(defect?'mutant':'good'),subtype:'T'+String(i*2+Number(defect)).padStart(3,'0'),batch:kind,defect}))));}
 async function mutate(folder,kind){const [name,before,after]=mutations[kind],file=path.join(folder,name),s=await fs.readFile(file,'utf8');assert.equal(s.split(before).length,2,'unique mutation anchor '+kind);await fs.writeFile(file,s.replace(before,after));}
 const mul=(a,b)=>[a[0]*b[0]-a[1]*b[1],a[0]*b[1]+a[1]*b[0]];
 const C=(r,i=0)=>[r,i],add=(a,b)=>C(a[0]+b[0],a[1]+b[1]),scale=(a,x)=>C(a[0]*x,a[1]*x),div=(a,b)=>{const d=b[0]**2+b[1]**2;return C((a[0]*b[0]+a[1]*b[1])/d,(a[1]*b[0]-a[0]*b[1])/d);};
@@ -103,6 +107,9 @@ function matrix(kind,rate,value,mix,gain,q,hz){
  const wet=add(C(1-mix),scale(h,mix));return [wet,C(0),C(0),wet];
 }
 function cases(kind){
+ if(delayKinds.includes(kind))return [44100,48000,88200,96000,192000].flatMap(rate=>{
+ const settings=kind==='rotary_speaker'?[[1.5,1,.25],[4,.5,.25],[4,0,.25],[6,1,.25]]:kind==='delay'?[[75,1,.25],[20,.5,.5],[20,0,.8],[20,1,.8]]:[[250,1,.25],[40,.5,.5],[40,0,.8],[40,1,.8]];
+ return settings.map(([value,mix,feedback])=>({kind,rate,value,mix,feedback,gain:0,q:q0,hz:0,matrix:[feedback,0,0,0,0,0,0,0]}));});
  const base=registry[kind].parameters.value.default;
  if(modulationKinds.includes(kind))return [44100,48000,96000].flatMap(rate=>modulationValues[kind].flatMap(value=>[1,.5,0].map(mix=>({kind,rate,value,mix,gain:0,q:q0,hz:0,matrix:[0,0,0,0,0,0,0,0]}))));
  if(distortionKinds.includes(kind))return [44100,48000,96000].flatMap(rate=>(kind==='sample_rate_reducer'?holdRates[rate]:distortionValues[kind]).flatMap(value=>[1,.5,0].map(mix=>({kind,rate,value,mix,gain:0,q:q0,hz:0,matrix:[0,0,0,0,0,0,0,0]}))));
@@ -123,8 +130,22 @@ async function writeVectors(file,kind,params){const rows=cases(kind);assert(rows
 function distortionStimulus(rate,frame,ch){const t=frame/rate,R=integralRate(rate),q=frame*40,seg=Math.floor(q/R)%5,local=(q%R)/R;let x;
  switch(seg){case 0:x=(ch?-1:1)*1.4*local*Math.sin(2*Math.PI*(ch?331:220)*t);break;case 1:x=ch?-.4:.7;break;case 2:x=0;break;case 3:x=.5*Math.sin(2*Math.PI*220*t+ch)+.4*Math.sin(2*Math.PI*1330*t);break;default:x=(ch?.03:-.02)*Math.sin(2*Math.PI*97*t);}
  return Math.fround(x);}
-function sample(row,frame){if(modulationKinds.includes(row.kind))return [modulationStimulus(row.rate,frame,0),modulationStimulus(row.rate,frame,1)];if(distortionKinds.includes(row.kind))return [distortionStimulus(row.rate,frame,0),distortionStimulus(row.rate,frame,1)];if(row.kind==='de_esser'){const phase=2*Math.PI*frame/row.rate,segment=Math.floor(frame/(row.rate*.1))%4,lo=.035*Math.sin(phase*250),hi=.18*Math.sin(phase*9000);return segment===0?[lo,hi]:segment===1?[hi,lo]:segment===2?[lo,-lo]:[hi,-hi*.7];}const w=2*Math.PI*row.hz*frame/row.rate;return [.08*Math.cos(w),.055*Math.cos(w+.8)];}
-function expected(row,frame){if(modulationKinds.includes(row.kind)){
+function sample(row,frame){if(delayKinds.includes(row.kind)||modulationKinds.includes(row.kind))return [modulationStimulus(row.rate,frame,0),modulationStimulus(row.rate,frame,1)];if(distortionKinds.includes(row.kind))return [distortionStimulus(row.rate,frame,0),distortionStimulus(row.rate,frame,1)];if(row.kind==='de_esser'){const phase=2*Math.PI*frame/row.rate,segment=Math.floor(frame/(row.rate*.1))%4,lo=.035*Math.sin(phase*250),hi=.18*Math.sin(phase*9000);return segment===0?[lo,hi]:segment===1?[hi,lo]:segment===2?[lo,-lo]:[hi,-hi*.7];}const w=2*Math.PI*row.hz*frame/row.rate;return [.08*Math.cos(w),.055*Math.cos(w+.8)];}
+function expected(row,frame){
+ if(delayKinds.includes(row.kind)){
+  if(!row.oracle){const n=Math.floor(row.rate*.4)+2048;row.oracle=new Float64Array(n*2);
+   const w=[new Float64Array(n),new Float64Array(n)],lo=[new Float64Array(n),new Float64Array(n)],low=[0,0],a=Math.exp(-2*Math.PI*800/row.rate),D=Math.round(row.rate*row.value/1000);
+   const at=(s,i)=>i<0?0:s[i],read=(s,p)=>{const i=Math.floor(p),f=p-i;return at(s,i)*(1-f)+at(s,i+1)*f;};
+   for(let i=0;i<n;i++){const x=sample(row,i),wet=[0,0];
+    if(row.kind==='rotary_speaker'){for(let c=0;c<2;c++){const sign=c?-1:1,h=sign*Math.sin(2*Math.PI*row.value*i/row.rate),d=sign*Math.sin(Math.PI*row.value*i/row.rate);
+     low[c]=a*low[c]+(1-a)*x[c];w[c][i]=x[c]-low[c];lo[c][i]=low[c];
+     wet[c]=read(w[c],i-row.rate*(2.5+.75*h)/1000)*(.75+.25*h)+read(lo[c],i-row.rate*(4+1.2*d)/1000)*(.85+.15*d);}}
+    else{const tap=[at(w[0],i-D),at(w[1],i-D)];for(let c=0;c<2;c++){w[c][i]=x[c]+row.feedback*tap[row.kind==='ping_pong_delay'?1-c:c];wet[c]=row.kind==='delay'?.75*x[c]+.25*tap[c]:tap[c];}}
+    for(let c=0;c<2;c++)row.oracle[2*i+c]=x[c]+row.mix*(wet[c]-x[c]);
+   }
+  }return [row.oracle[2*frame],row.oracle[2*frame+1]];
+ }
+ if(modulationKinds.includes(row.kind)){
  if(!row.oracle){const n=Math.floor(row.rate*.4)+2048;row.oracle=new Float64Array(n*2);
   for(let c=0;c<2;c++){const x=new Float64Array(n);for(let i=0;i<n;i++)x[i]=sample(row,i)[c];const y=modulationWet(row.kind,row.value,row.rate,x,c);for(let i=0;i<n;i++)row.oracle[i*2+c]=x[i]+(y[i]-x[i])*row.mix;}}
  return [row.oracle[frame*2],row.oracle[frame*2+1]];}
@@ -134,4 +155,4 @@ function expected(row,frame){if(modulationKinds.includes(row.kind)){
    for(let i=0;i<n;i++){const x=sample(row,i)[c];let y;if(row.kind==='sample_rate_reducer'){if(Math.floor((i+1)*hz/row.rate)>Math.floor(i*hz/row.rate))held=x;y=held;}else y=distortionTransfer(row.kind,row.value,x);row.oracle[i*2+c]=x+(y-x)*row.mix;}}}
  return [row.oracle[frame*2],row.oracle[frame*2+1]];}
  if(row.kind==='de_esser'){if(!row.oracle){const n=Math.floor(row.rate*.4)+2048;row.oracle=new Float64Array(n*2);const a=Math.exp(-2*Math.PI*row.frequency/row.rate),at=Math.exp(-1000/(row.rate*row.attack)),rel=Math.exp(-1000/(row.rate*row.release));let prior=[0,0],hp=[0,0],g=0;for(let i=0;i<n;i++){const x=sample(row,i);for(let c=0;c<2;c++){hp[c]=a*(hp[c]+x[c]-prior[c]);prior[c]=x[c];}const peak=Math.max(Math.abs(hp[0]),Math.abs(hp[1])),target=-Math.min(row.range,Math.max(0,20*Math.log10(Math.max(peak,1e-30))-row.value)*.75),coef=target<g?at:rel;g=coef*g+(1-coef)*target;const gain=1-row.mix+row.mix*10**(g/20);for(let c=0;c<2;c++)row.oracle[i*2+c]=x[c]*gain;}}return [row.oracle[frame*2],row.oracle[frame*2+1]];}const w=2*Math.PI*row.hz*frame/row.rate,v=row.matrix;const term=(i,phase,amp)=>amp*(v[i]*Math.cos(w+phase)-v[i+1]*Math.sin(w+phase));return [term(0,0,.08)+term(2,.8,.055),term(4,0,.08)+term(6,.8,.055)];}
-module.exports={kinds,advancedKinds,distortionKinds,distortionTransfer,modulationKinds,modulationWet,entries,project,mutate,cases,writeVectors,sample,expected};
+module.exports={kinds,advancedKinds,delayKinds,distortionKinds,distortionTransfer,modulationKinds,modulationWet,entries,project,mutate,cases,writeVectors,sample,expected};

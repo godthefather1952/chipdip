@@ -20,25 +20,29 @@ inline void stateWriteLE(std::ostream& out,uint32_t v,int n){for(int i=0;i<n;++i
 // project JSON remains supported by re-export; no prior standalone disk preset ABI.
 inline Values readState(const std::filesystem::path& file){
  std::ifstream in(file,std::ios::binary);if(!in)throw std::runtime_error("cannot open state");
- const auto magic=stateReadLE(in,4),count=stateReadLE(in,4);const bool legacy=magic==0x31534443,oldV2=magic==0x32534443,extended=magic==0x33534443,dynamics=magic==0x34534443;
+ const auto magic=stateReadLE(in,4),count=stateReadLE(in,4);const bool legacy=magic==0x31534443,oldV2=magic==0x32534443,extended=magic==0x33534443,feedbackState=magic==0x35534443,dynamics=magic==0x34534443||(feedbackState&&generated::hasDynamics);
  constexpr size_t N=generated::params.size();
- if((dynamics?!generated::hasDynamics:(!legacy&&(!generated::schemaV2||(!oldV2&&!(extended&&(generated::extendedState||generated::hasDynamics))))))||count>1024)throw std::runtime_error("invalid state header");
+ if((feedbackState?!generated::hasFeedback:(dynamics?!generated::hasDynamics:(!legacy&&(!generated::schemaV2||(!oldV2&&!(extended&&(generated::extendedState||generated::hasDynamics)))))))||count>1024)throw std::runtime_error("invalid state header");
  auto v=standalone::defaults();std::array<bool,N> seen{};std::array<uint32_t,1024> ids{};
  for(size_t i=0;i<N;++i)v[i]=generated::params[i].migrationDefault;
  for(size_t j=0;j<count;++j){
   const auto id=stateReadLE(in,4);uint64_t bits=stateReadLE(in,4);bits|=uint64_t(stateReadLE(in,4))<<32;
   size_t i=0;while(i<N&&generated::params[i].id!=id)++i;
   const auto x=std::bit_cast<double>(bits);if(id==0xffffffffu||!std::isfinite(x)||std::find(ids.begin(),ids.begin()+j,id)!=ids.begin()+j)throw std::runtime_error("invalid or duplicate state record");ids[j]=id;
-  if(i==N)continue;if((!dynamics&&generated::params[i].dynamics)||(legacy&&generated::params[i].key!=0)||(oldV2&&generated::params[i].key>1)||x<generated::params[i].min||x>generated::params[i].max)throw std::runtime_error("invalid state value");
+  if(i==N){if(feedbackState)throw std::runtime_error("unknown state parameter");continue;}if((!feedbackState&&generated::params[i].key==17)||(!dynamics&&generated::params[i].dynamics)||(legacy&&generated::params[i].key!=0)||(oldV2&&generated::params[i].key>1)||x<generated::params[i].min||x>generated::params[i].max)throw std::runtime_error("invalid state value");
   seen[i]=true;v[i]=x;
  }
- for(size_t i=0;i<N;++i)if(!seen[i]&&!(!dynamics&&generated::params[i].dynamics)&&!(legacy&&generated::params[i].key!=0)&&!(oldV2&&generated::params[i].key>1))throw std::runtime_error("missing state parameter");
+ for(size_t i=0;i<N;++i)if(!seen[i]){
+  if(feedbackState){throw std::runtime_error("missing state parameter");}const auto& p=generated::params[i];
+  if(p.key==17){if(std::string_view(p.kind)=="delay")continue;throw std::runtime_error("missing state parameter");}
+  if(!(!dynamics&&p.dynamics)&&!(legacy&&p.key!=0)&&!(oldV2&&p.key>1)){throw std::runtime_error("missing state parameter");}
+ }
  if(in.peek()!=EOF)throw std::runtime_error("trailing state data");return v;
 }
 inline void saveState(const std::filesystem::path& file,const Values& values){
  namespace fs=std::filesystem;if(fs::exists(file)||fs::is_symlink(file))throw std::runtime_error("state already exists");
  std::ofstream out(file,std::ios::binary);if(!out)throw std::runtime_error("cannot create state");
- stateWriteLE(out,generated::hasDynamics?0x34534443:generated::extendedState?0x33534443:generated::schemaV2?0x32534443:0x31534443,4);stateWriteLE(out,static_cast<uint32_t>(values.size()),4);
+ stateWriteLE(out,generated::hasFeedback?0x35534443:generated::hasDynamics?0x34534443:generated::extendedState?0x33534443:generated::schemaV2?0x32534443:0x31534443,4);stateWriteLE(out,static_cast<uint32_t>(values.size()),4);
  for(size_t i=0;i<values.size();++i){stateWriteLE(out,generated::params[i].id,4);const auto bits=std::bit_cast<uint64_t>(values[i]);stateWriteLE(out,uint32_t(bits),4);stateWriteLE(out,uint32_t(bits>>32),4);}
  out.close();if(!out)throw std::runtime_error("state write failed");
 }

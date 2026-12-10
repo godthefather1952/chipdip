@@ -156,6 +156,14 @@
         "label": "Wet mix",
         "step": 0.01,
         "smoothingMs": 5
+      },
+      "feedback": {
+        "min": 0,
+        "max": 0.95,
+        "default": 0.25,
+        "label": "Feedback",
+        "step": 0.01,
+        "smoothingMs": 5
       }
     }
   },
@@ -1138,6 +1146,54 @@
         "max": 1,
         "default": 1,
         "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "rotary_speaker": {
+    "parameters": {
+      "value": {
+        "min": 0.1,
+        "max": 8,
+        "default": 1.5,
+        "label": "Rotary speed (Hz)",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "ping_pong_delay": {
+    "parameters": {
+      "value": {
+        "min": 10,
+        "max": 1000,
+        "default": 250,
+        "label": "Ping-pong delay (ms)",
+        "step": 1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "feedback": {
+        "min": 0,
+        "max": 0.95,
+        "default": 0.25,
+        "label": "Feedback",
         "step": 0.01,
         "smoothingMs": 5
       }

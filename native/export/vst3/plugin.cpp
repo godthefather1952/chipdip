@@ -32,7 +32,7 @@ static_assert(std::atomic<double>::is_always_lock_free);
 using Values=std::array<double,N+1>;
 double plain(size_t i,double v){const auto& q=generated::params[i];return std::clamp(q.min+(q.max-q.min)*v,q.min,q.max);}
 Values defaults(){Values v{};for(size_t i=0;i<N;++i){const auto& q=generated::params[i];v[i]=(q.initial-q.min)/(q.max-q.min);}return v;}
-bool hasTail(){for(const auto& q:generated::params)if(chipdip::Stage::isFrequency(q.kind)||!std::strcmp(q.kind,"delay")||!std::strcmp(q.kind,"chorus")||!std::strcmp(q.kind,"ambience"))return true;return false;}
+bool hasTail(){for(const auto& q:generated::params)if(chipdip::Stage::isFrequency(q.kind)||!std::strcmp(q.kind,"delay")||!std::strcmp(q.kind,"chorus")||!std::strcmp(q.kind,"ambience")||!std::strcmp(q.kind,"rotary_speaker")||!std::strcmp(q.kind,"ping_pong_delay"))return true;return false;}
 double effective(size_t i,double v,double sr){double x=plain(i,v);const auto& q=generated::params[i];if(q.key==0&&chipdip::Stage::isFrequency(q.kind))x=std::min(x,std::nextafter(sr/2.,0.));return x;}
 bool valid(double v){return std::isfinite(v)&&v>=0&&v<=1;}
 size_t index(ParamID id){if(id==bypassId)return N;for(size_t i=0;i<N;++i)if(generated::params[i].id==id)return i;return N+1;}
@@ -43,22 +43,26 @@ void put(State& b,size_t o,uint64_t v,size_t count){for(size_t i=0;i<count;++i)b
 uint64_t take(const State& b,size_t o,size_t count){uint64_t v=0;for(size_t i=0;i<count;++i)v|=uint64_t(b[o+i])<<(8*i);return v;}
 ParamID idAt(size_t i){return i==N?bypassId:generated::params[i].id;}
 bool store(IBStream* stream,const Values& v){
- if(!stream)return false;State b{};put(b,0,generated::hasDynamics?0x34564443:generated::extendedState?0x33564443:generated::schemaV2?0x32564443:0x31564443,4);put(b,4,N+1,4);
+ if(!stream)return false;State b{};put(b,0,generated::hasFeedback?0x35564443:generated::hasDynamics?0x34564443:generated::extendedState?0x33564443:generated::schemaV2?0x32564443:0x31564443,4);put(b,4,N+1,4);
  for(size_t i=0;i<=N;++i){put(b,8+12*i,idAt(i),4);put(b,12+12*i,std::bit_cast<uint64_t>(v[i]),8);}
  size_t at=0;while(at<bytes){int32 n=0;if(stream->write(b.data()+at,static_cast<int32>(bytes-at),&n)!=kResultOk||n<=0||size_t(n)>bytes-at)return false;at+=n;}return true;
 }
 bool restore(IBStream* stream,Values& v){
  if(!stream)return false;State b{};size_t at=0;
  auto read=[&](size_t end){while(at<end){int32 n=0;auto result=stream->read(b.data()+at,static_cast<int32>(end-at),&n);if((result!=kResultOk&&result!=kResultFalse)||n<=0||size_t(n)>end-at)return false;at+=n;}return true;};
- if(!read(8))return false;const auto magic=take(b,0,4),count=take(b,4,4);const bool legacy=magic==0x31564443,oldV2=magic==0x32564443,extended=magic==0x33564443,dynamics=magic==0x34564443;
- if((dynamics?!generated::hasDynamics:(!legacy&&(!generated::schemaV2||(!oldV2&&!(extended&&(generated::extendedState||generated::hasDynamics))))))||count>maxStateRecords||!read(8+count*12))return false;
+ if(!read(8))return false;const auto magic=take(b,0,4),count=take(b,4,4);const bool legacy=magic==0x31564443,oldV2=magic==0x32564443,extended=magic==0x33564443,feedbackState=magic==0x35564443,dynamics=magic==0x34564443||(feedbackState&&generated::hasDynamics);
+ if((feedbackState?!generated::hasFeedback:(dynamics?!generated::hasDynamics:(!legacy&&(!generated::schemaV2||(!oldV2&&!(extended&&(generated::extendedState||generated::hasDynamics)))))))||count>maxStateRecords||!read(8+count*12))return false;
  Values next=defaults();std::array<bool,N+1> seen{};std::array<ParamID,maxStateRecords> ids{};
  for(size_t i=0;i<N;++i){const auto& p=generated::params[i];next[i]=(p.migrationDefault-p.min)/(p.max-p.min);}
  for(size_t j=0;j<count;++j){const auto id=static_cast<ParamID>(take(b,8+12*j,4));const double x=std::bit_cast<double>(take(b,12+12*j,8));
   if(id>=0x80000000u||!valid(x)||std::find(ids.begin(),ids.begin()+j,id)!=ids.begin()+j)return false;ids[j]=id;
-  const auto i=index(id);if(i>N)continue;if(dynamics&&i==N&&x!=0&&x!=1)return false;if(i<N&&((!dynamics&&generated::params[i].dynamics)||(legacy&&generated::params[i].key!=0)||(oldV2&&generated::params[i].key>1)))return false;seen[i]=true;next[i]=x;
+  const auto i=index(id);if(i>N){if(feedbackState)return false;continue;}if((dynamics||feedbackState)&&i==N&&x!=0&&x!=1)return false;if(i<N&&((!feedbackState&&generated::params[i].key==17)||(!dynamics&&generated::params[i].dynamics)||(legacy&&generated::params[i].key!=0)||(oldV2&&generated::params[i].key>1)))return false;seen[i]=true;next[i]=x;
  }
- for(size_t i=0;i<=N;++i)if(!seen[i]&&(i==N||(!(!dynamics&&generated::params[i].dynamics)&&!(legacy&&generated::params[i].key!=0)&&!(oldV2&&generated::params[i].key>1))))return false;
+ for(size_t i=0;i<=N;++i)if(!seen[i]){
+  if(i==N||feedbackState)return false;const auto& p=generated::params[i];
+  if(p.key==17){if(std::strcmp(p.kind,"delay")==0)continue;return false;}
+  if(!(!dynamics&&p.dynamics)&&!(legacy&&p.key!=0)&&!(oldV2&&p.key>1))return false;
+ }
 v=next;return true;
 }
 
