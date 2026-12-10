@@ -338,3 +338,17 @@ foreach(kind studio_compressor lookahead_limiter studio_gate downward_expander)
  add_test(NAME bc09_batch2_defect_${kind}
   COMMAND "${CMAKE_COMMAND}" "-DHOST=$<TARGET_FILE:chipdip-bc09-batch2-${kind}-mutant>" "-DKIND=${kind}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_batch1_defect.cmake")
 endforeach()
+
+# D10 independent convolution kernel: no public registry or asset ABI yet.
+add_executable(chipdip-catalog-convolution tests/catalog_convolution.cpp)
+target_include_directories(chipdip-catalog-convolution PRIVATE src)
+add_test(NAME bc09_catalog_convolution_golden COMMAND chipdip-catalog-convolution convolution_reverb)
+set(convolution_mutant_dir "${CMAKE_CURRENT_BINARY_DIR}/catalog-convolution-mutant")
+file(MAKE_DIRECTORY "${convolution_mutant_dir}")
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/src/catalog_convolution.hpp" convolution_mutant)
+bc09_mutate(convolution_mutant "c.sum[j]+=x[j]*h[j];" "c.sum[j]+=.9*x[j]*h[j];")
+file(WRITE "${convolution_mutant_dir}/catalog_convolution.hpp" "${convolution_mutant}")
+configure_file(tests/catalog_convolution.cpp "${convolution_mutant_dir}/catalog_convolution.cpp" COPYONLY)
+add_executable(chipdip-catalog-convolution-mutant "${convolution_mutant_dir}/catalog_convolution.cpp")
+add_test(NAME bc09_catalog_convolution_defect
+ COMMAND "${CMAKE_COMMAND}" "-DHOST=$<TARGET_FILE:chipdip-catalog-convolution-mutant>" "-DKIND=convolution_reverb" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_batch1_defect.cmake")
