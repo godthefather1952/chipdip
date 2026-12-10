@@ -12,11 +12,14 @@ namespace chipdip::dynamics {
 enum class Kind {compressor,limiter,gate,expander,deesser};
 struct Settings {
  double threshold=-18,ratio=4,attackMs=10,releaseMs=100,makeupDb=0,rangeDb=80,mix=1,frequency=6000;
+ // D02 opt-in native settings; public registry/state allocation is a separate gate.
+ double kneeDb=0,hysteresisDb=3,holdMs=0;
+ bool splitBand=false;
 };
 inline bool bounded(double x,double lo,double hi)noexcept{return std::isfinite(x)&&x>=lo&&x<=hi;}
 inline bool valid(Kind k,const Settings& s)noexcept{
  const double lo=k==Kind::limiter?-24:((k==Kind::compressor||k==Kind::deesser)?-60:-80);
- return bounded(s.threshold,lo,0)&&bounded(s.ratio,1,k==Kind::expander?8:20)&&bounded(s.attackMs,.1,100)&&bounded(s.releaseMs,5,1000)&&bounded(s.makeupDb,-12,24)&&bounded(s.rangeDb,0,80)&&bounded(s.mix,0,1)&&bounded(s.frequency,2000,12000);
+ return bounded(s.threshold,lo,0)&&bounded(s.ratio,1,k==Kind::expander?8:20)&&bounded(s.attackMs,.1,100)&&bounded(s.releaseMs,5,1000)&&bounded(s.makeupDb,-12,24)&&bounded(s.rangeDb,0,80)&&bounded(s.mix,0,1)&&bounded(s.frequency,2000,12000)&&bounded(s.kneeDb,0,24)&&bounded(s.hysteresisDb,0,24)&&bounded(s.holdMs,0,2000);
 }
 inline double amplitude(double db)noexcept{return std::pow(10.,db/20.);}
 inline size_t latency(Kind kind,double rate){
@@ -30,12 +33,12 @@ class Processor {
  Kind kind;double rate;size_t channels,delay;
  Settings settings;
  double attack=0,release=0,reductionDb=0,limitGain=1,ceiling=1,makeup=1;
- bool open=false;std::array<double,2> detectorLow{};double detectorPole=0;
+ bool open=false;std::array<double,2> detectorLow{};double detectorPole=0,belowFrames=0,holdFrames=0;
  std::vector<std::array<double,2>> history;
  std::vector<Peak> queue;size_t write=0,head=0,used=0;uint64_t frame=0;
  void coefficients()noexcept{
   attack=std::exp(-1000./(rate*settings.attackMs));release=std::exp(-1000./(rate*settings.releaseMs));
-  ceiling=amplitude(settings.threshold);makeup=amplitude(settings.makeupDb);detectorPole=std::exp(-2*3.14159265358979323846*settings.frequency/rate);
+  ceiling=amplitude(settings.threshold);makeup=amplitude(settings.makeupDb);detectorPole=std::exp(-2*3.14159265358979323846*settings.frequency/rate);holdFrames=std::ceil(rate*(settings.holdMs*.001));
  }
  double windowPeak(double peak)noexcept{
   const auto capacity=queue.size();
@@ -50,8 +53,8 @@ public:
   if(delay){history.resize(delay);queue.resize(delay+2);}coefficients();reset();
  }
  size_t latencyFrames()const noexcept{return delay;}
- bool set(Settings next)noexcept{if(!valid(kind,next))return false;const bool update=next.attackMs!=settings.attackMs||next.releaseMs!=settings.releaseMs||next.threshold!=settings.threshold||next.makeupDb!=settings.makeupDb||next.frequency!=settings.frequency;settings=next;if(update)coefficients();return true;}
- void reset()noexcept{reductionDb=0;limitGain=1;open=false;detectorLow={};write=head=used=0;frame=0;std::fill(history.begin(),history.end(),std::array<double,2>{});}
+ bool set(Settings next)noexcept{if(!valid(kind,next))return false;const bool update=next.attackMs!=settings.attackMs||next.releaseMs!=settings.releaseMs||next.threshold!=settings.threshold||next.makeupDb!=settings.makeupDb||next.frequency!=settings.frequency||next.holdMs!=settings.holdMs;settings=next;if(update)coefficients();return true;}
+ void reset()noexcept{reductionDb=0;limitGain=1;open=false;belowFrames=0;detectorLow={};write=head=used=0;frame=0;std::fill(history.begin(),history.end(),std::array<double,2>{});}
  // Validate the entire block before processing any samples. This is the native
  // slice entry point until the shared BlockChain automation adapter is wired.
  bool process(std::span<double*> audio,size_t frames)noexcept{
@@ -75,12 +78,21 @@ public:
    gain=limitGain;
   }else{
    const double level=20*std::log10(std::max(peak,1e-30));double target=0;
-   if(kind==Kind::compressor)target=-std::max(0.,level-settings.threshold)*(1-1/settings.ratio);
+   if(kind==Kind::compressor){
+    const double slope=(1-1/settings.ratio),delta=level-settings.threshold,k=settings.kneeDb;
+    if(k==0||delta>=k*.5)target=-std::max(0.,delta)*slope;
+    else if(delta> -k*.5){const double t=delta+k*.5;target=-slope*t*t/(2*k);}
+   }
    else if(kind==Kind::deesser)target=-std::min(settings.rangeDb,std::max(0.,level-settings.threshold)*.75);
    else if(kind==Kind::expander)target=-std::min(settings.rangeDb,std::max(0.,settings.threshold-level)*(settings.ratio-1));
    else{
-    if(level>=settings.threshold)open=true;
-    else if(level<settings.threshold-3)open=false;
+    if(level>=settings.threshold){open=true;belowFrames=0;}
+    else if(settings.hysteresisDb==3&&settings.holdMs==0){
+     if(level<settings.threshold-3)open=false;belowFrames=0;
+    }else if(level<settings.threshold-settings.hysteresisDb){
+     // Keep open for the first N consecutive frames below the closing threshold.
+     if(open){if(belowFrames>=holdFrames)open=false;else ++belowFrames;}
+    }else belowFrames=0;
     target=open?0:-settings.rangeDb;
    }
    const bool attacking=(kind==Kind::compressor||kind==Kind::deesser)?target<reductionDb:target>reductionDb;
@@ -88,7 +100,12 @@ public:
    gain=amplitude(reductionDb)*(kind==Kind::compressor?makeup:1.);
   }
   const double mix=settings.mix;std::array<double,2> out{};
-  for(size_t ch=0;ch<channels;++ch)out[ch]=mix==0?dry[ch]:mix==1?dry[ch]*gain:dry[ch]+(dry[ch]*gain-dry[ch])*mix;
+  for(size_t ch=0;ch<channels;++ch){
+   if(kind==Kind::deesser&&settings.splitBand){
+    const double wet=gain==1?dry[ch]:detectorLow[ch]+(dry[ch]-detectorLow[ch])*gain;
+    out[ch]=mix==0?dry[ch]:mix==1?wet:dry[ch]+(wet-dry[ch])*mix;
+   }else out[ch]=mix==0?dry[ch]:mix==1?dry[ch]*gain:dry[ch]+(dry[ch]*gain-dry[ch])*mix;
+  }
   return out;
  }
 };
