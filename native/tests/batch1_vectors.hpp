@@ -18,7 +18,7 @@ struct Row{
  double rate,value,mix,gain,q,hz;bool deesser=false,distortion=false;std::string kind;std::vector<std::array<double,2>> oracle;std::array<double,8> matrix{};
  // BC09-03 independent distortion oracle (exp-based tanh, atan2, floor rounding, index-based hold).
  bool modulation=false;
- static bool isModulation(const std::string& k){return k=="vibrato"||k=="flanger"||k=="phaser"||k=="ring_modulator"||k=="auto_filter"||k=="harmonic_tremolo"||k=="auto_pan"||k=="stereo_tremolo";}
+ static bool isModulation(const std::string& k){return k=="chorus"||k=="tremolo"||k=="vibrato"||k=="flanger"||k=="phaser"||k=="ring_modulator"||k=="auto_filter"||k=="harmonic_tremolo"||k=="auto_pan"||k=="stereo_tremolo";}
  // BC09-04 independent whole-array modulation oracle (closed-form LFO phase, absolute-index interpolation).
  // Segment boundaries use exact integer frame arithmetic: t/.03 in floating point is compiler-dependent exactly on
  // a boundary (MSVC and GCC disagreed at 48 kHz), which fed the plugin and the oracle different segments.
@@ -31,7 +31,9 @@ struct Row{
   auto lfo=[&](size_t i){return std::sin(std::fmod(2*pi*f*double(i)/sr,2*pi));};
   auto at=[](const std::vector<double>& s,long long i){return i<0?0.:s[static_cast<size_t>(i)];};
   auto interp=[&](const std::vector<double>& s,double p){const double i0=std::floor(p),fr=p-i0;return at(s,static_cast<long long>(i0))*(1-fr)+at(s,static_cast<long long>(i0)+1)*fr;};
-  if(kind=="vibrato"){for(size_t i=0;i<n;++i)y[i]=interp(x,double(i)-sr*(.005+.003*lfo(i)));}
+  if(kind=="chorus"){for(size_t i=0;i<n;++i)y[i]=.65*x[i]+.35*interp(x,double(i)-sr*(.015+.005*lfo(i)));}
+  else if(kind=="tremolo"){for(size_t i=0;i<n;++i)y[i]=x[i]*(3+lfo(i))/4;}
+  else if(kind=="vibrato"){for(size_t i=0;i<n;++i)y[i]=interp(x,double(i)-sr*(.005+.003*lfo(i)));}
   else if(kind=="flanger"){std::vector<double> w(n);for(size_t i=0;i<n;++i){const double d=interp(w,double(i)-sr*(.00275+.00225*lfo(i)));w[i]=x[i]+d/2;y[i]=(x[i]+d)/2;}}
   else if(kind=="phaser"){std::array<double,4> px{},py{};for(size_t i=0;i<n;++i){const double t=std::tan(pi*1000*std::pow(2.,1.5*lfo(i))/sr),a=(t-1)/(t+1);double u=x[i];for(size_t s=0;s<4;++s){const double v=a*(u-py[s])+px[s];px[s]=u;py[s]=v;u=v;}y[i]=(x[i]+u)/2;}}
   else if(kind=="ring_modulator"){for(size_t i=0;i<n;++i)y[i]=x[i]*lfo(i);}

@@ -48,6 +48,15 @@ struct Stage{
  // Stereo-aware stages: channel index and layout are set by the owning BlockChain module.
  size_t channel=0;bool stereo=false;
  std::array<double,4> apX{},apY{};double lowState=0;
+ // D07 opt-in local settings; no public IDs or history allocation changes.
+ double modDepth=-1,modFeedback=.5;
+ bool setModulationControls(double depth,double feedback=.5)noexcept{
+  if(!std::isfinite(depth)||!std::isfinite(feedback))return false;
+  double limit=0;
+  switch(kind){case Kind::chorus:limit=9;break;case Kind::vibrato:limit=4;break;case Kind::flanger:limit=2.25;break;case Kind::phaser:limit=2;break;case Kind::tremolo:limit=1;break;default:return false;}
+  if(depth<0||depth>limit||feedback<0||feedback>.8||(kind!=Kind::flanger&&feedback!=.5))return false;
+  modDepth=depth;modFeedback=feedback;return true;
+ }
  double readDelay(double samples) const noexcept {
   const double index=static_cast<double>(cursor)+static_cast<double>(buffer.size())-samples;
   const size_t whole=static_cast<size_t>(index),a=whole%buffer.size(),b=(a+1)%buffer.size();const double fraction=index-static_cast<double>(whole);
@@ -181,9 +190,12 @@ struct Stage{
    case Kind::limiter:return std::clamp(x,-coefficient,coefficient);
    case Kind::gate:return follow(x)>=coefficient?x:0;
    case Kind::delay:{const auto tap=(cursor+buffer.size()-delaySamples)%buffer.size();const double y=buffer[tap];buffer[cursor]=x+.25*y;cursor=(cursor+1)%buffer.size();return .75*x+.25*y;}
-   case Kind::tremolo:return x*(.75+.25*std::sin(advancePhase()));
+   case Kind::tremolo:{
+    if(modDepth<0||modDepth==.5)return x*(.75+.25*std::sin(advancePhase()));
+    const double wave=std::sin(advancePhase());return x*(1-modDepth*.5*(1-wave));
+   }
    case Kind::chorus:{
-    const double samples=rate*(.015+.005*std::sin(advancePhase()));
+    const double samples=(modDepth<0||modDepth==5)?rate*(.015+.005*std::sin(advancePhase())):rate*(.015+modDepth*.001*std::sin(advancePhase()));
     const double index=static_cast<double>(cursor)+buffer.size()-samples;
     const size_t whole=static_cast<size_t>(index),a=whole%buffer.size(),b=(a+1)%buffer.size();
     const double fraction=index-whole,y=buffer[a]*(1-fraction)+buffer[b]*fraction;
@@ -205,10 +217,10 @@ struct Stage{
    case Kind::waveshaper:return (1+coefficient)*x/(1+coefficient*std::abs(x));
    case Kind::bitcrusher:return std::round(x/coefficient)*coefficient;
    case Kind::sample_rate_reducer:phase+=coefficient;if(phase>=rate){phase-=rate;state=x;}return state;
-   case Kind::vibrato:{const double d=rate*(.005+.003*std::sin(advancePhase()));const double y=readDelay(d);buffer[cursor]=x;cursor=(cursor+1)%buffer.size();return y;}
-   case Kind::flanger:{const double d=rate*(.00275+.00225*std::sin(advancePhase()));const double y=readDelay(d);buffer[cursor]=x+.5*y;cursor=(cursor+1)%buffer.size();return .5*x+.5*y;}
+   case Kind::vibrato:{const double d=(modDepth<0||modDepth==3)?rate*(.005+.003*std::sin(advancePhase())):rate*(.005+modDepth*.001*std::sin(advancePhase()));const double y=readDelay(d);buffer[cursor]=x;cursor=(cursor+1)%buffer.size();return y;}
+   case Kind::flanger:{const double d=(modDepth<0||modDepth==2.25)?rate*(.00275+.00225*std::sin(advancePhase())):rate*(.00275+modDepth*.001*std::sin(advancePhase()));const double y=readDelay(d);if(modFeedback==.5)buffer[cursor]=x+.5*y;else buffer[cursor]=x+modFeedback*y;cursor=(cursor+1)%buffer.size();return .5*x+.5*y;}
    case Kind::phaser:{
-    const double fc=1000*std::exp2(1.5*std::sin(advancePhase())),t=std::tan(std::numbers::pi*fc/rate),a=(t-1)/(t+1);double u=x;
+    const double fc=(modDepth<0||modDepth==1.5)?1000*std::exp2(1.5*std::sin(advancePhase())):1000*std::exp2(modDepth*std::sin(advancePhase())),t=std::tan(std::numbers::pi*fc/rate),a=(t-1)/(t+1);double u=x;
     for(size_t k=0;k<4;++k){const double y=a*u+apX[k]-a*apY[k];apX[k]=u;apY[k]=y;u=y;}return .5*x+.5*u;
    }
    case Kind::ring_modulator:return x*std::sin(advancePhase());
