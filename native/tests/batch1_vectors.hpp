@@ -42,10 +42,11 @@ struct Row{
   else throw std::runtime_error("unknown modulation fixture");
   return y;
  }
- static bool isDistortion(const std::string& k){return k=="soft_clipper"||k=="hard_clipper"||k=="overdrive"||k=="tube_saturation"||k=="tape_saturation"||k=="waveshaper"||k=="bitcrusher"||k=="sample_rate_reducer";}
+ static bool isDistortion(const std::string& k){return k=="saturation"||k=="soft_clipper"||k=="hard_clipper"||k=="overdrive"||k=="tube_saturation"||k=="tape_saturation"||k=="waveshaper"||k=="bitcrusher"||k=="sample_rate_reducer";}
  static double th(double y){if(y>20)return 1;if(y<-20)return -1;const double e=std::exp(2*y);return (e-1)/(e+1);}
  double transfer(double x)const{
   const double g=std::pow(10.,value/20),u=g*x;
+  if(kind=="saturation")return th(value*x)/th(value);
   if(kind=="soft_clipper")return g*th(x/g);
   if(kind=="hard_clipper")return x>g?g:(x<-g?-g:x);
   if(kind=="overdrive")return u<0?th(1.5*u)*(2./3.):th(u);
