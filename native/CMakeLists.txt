@@ -338,3 +338,27 @@ foreach(kind studio_compressor lookahead_limiter studio_gate downward_expander)
  add_test(NAME bc09_batch2_defect_${kind}
   COMMAND "${CMAKE_COMMAND}" "-DHOST=$<TARGET_FILE:chipdip-bc09-batch2-${kind}-mutant>" "-DKIND=${kind}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_batch1_defect.cmake")
 endforeach()
+
+# D12: independent spectral-envelope kernel and routing fixture.
+# catalog_vocal_pitch.cpp uses D11's exact unmerged header and is intentionally
+# a separate cross-lane test until V5 approves the pitch ABI.
+add_executable(chipdip-catalog-vocal tests/catalog_vocal.cpp)
+target_include_directories(chipdip-catalog-vocal PRIVATE src)
+foreach(kind harmonizer formant_shifting vocal_doubler)
+ add_test(NAME bc09_catalog_vocal_golden_${kind} COMMAND chipdip-catalog-vocal ${kind})
+ set(mutant_dir "${CMAKE_CURRENT_BINARY_DIR}/catalog-vocal-${kind}-mutant")
+ file(MAKE_DIRECTORY "${mutant_dir}")
+ file(READ "${CMAKE_CURRENT_SOURCE_DIR}/src/catalog_vocal.hpp" vocal_mutant)
+ if(kind STREQUAL "harmonizer")
+  bc09_mutate(vocal_mutant "s.levelA*va[c]" ".8*s.levelA*va[c]")
+ elseif(kind STREQUAL "formant_shifting")
+  bc09_mutate(vocal_mutant "double(k)/ratio" "double(k)/1.")
+ else()
+  bc09_mutate(vocal_mutant "side=.5*s.width*(u-v)" "side=0.*s.width*(u-v)")
+ endif()
+ file(WRITE "${mutant_dir}/catalog_vocal.hpp" "${vocal_mutant}")
+ configure_file(tests/catalog_vocal.cpp "${mutant_dir}/catalog_vocal.cpp" COPYONLY)
+ add_executable(chipdip-catalog-vocal-${kind}-mutant "${mutant_dir}/catalog_vocal.cpp")
+ add_test(NAME bc09_catalog_vocal_defect_${kind}
+  COMMAND "${CMAKE_COMMAND}" "-DHOST=$<TARGET_FILE:chipdip-catalog-vocal-${kind}-mutant>" "-DKIND=${kind}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_batch1_defect.cmake")
+endforeach()
