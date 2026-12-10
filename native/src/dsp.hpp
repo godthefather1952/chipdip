@@ -220,7 +220,9 @@ struct Stage{
    case Kind::vibrato:{const double d=(modDepth<0||modDepth==3)?rate*(.005+.003*std::sin(advancePhase())):rate*(.005+modDepth*.001*std::sin(advancePhase()));const double y=readDelay(d);buffer[cursor]=x;cursor=(cursor+1)%buffer.size();return y;}
    case Kind::flanger:{const double d=(modDepth<0||modDepth==2.25)?rate*(.00275+.00225*std::sin(advancePhase())):rate*(.00275+modDepth*.001*std::sin(advancePhase()));const double y=readDelay(d);if(modFeedback==.5)buffer[cursor]=x+.5*y;else buffer[cursor]=x+modFeedback*y;cursor=(cursor+1)%buffer.size();return .5*x+.5*y;}
    case Kind::phaser:{
-    const double fc=(modDepth<0||modDepth==1.5)?1000*std::exp2(1.5*std::sin(advancePhase())):1000*std::exp2(modDepth*std::sin(advancePhase())),t=std::tan(std::numbers::pi*fc/rate),a=(t-1)/(t+1);double u=x;
+    double fc;
+    if(modDepth<0||modDepth==1.5)fc=1000*std::exp2(1.5*std::sin(advancePhase()));else fc=1000*std::exp2(modDepth*std::sin(advancePhase()));
+    const double t=std::tan(std::numbers::pi*fc/rate),a=(t-1)/(t+1);double u=x;
     for(size_t k=0;k<4;++k){const double y=a*u+apX[k]-a*apY[k];apX[k]=u;apY[k]=y;u=y;}return .5*x+.5*u;
    }
    case Kind::ring_modulator:return x*std::sin(advancePhase());
