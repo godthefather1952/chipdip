@@ -1,0 +1,43 @@
+# D04 — Graph-dependent audio routing and dynamics
+
+Base ea028141e93bc029cce458f35bc4dababdf4f3f0. All five V4 IDs were missing from the accepted serial registry. Independent native kernels only. No graph schema/compiler, registry entries, global parameter allocation, public state ABI, UI or export adapter is changed. A7 owns GRAPH-002/003/007; integration blocked until approved typed port, scheduling, buffer, latency and external sidechain contracts. D02 owns compressor enhancements, D01 channel routing. The internal arrays and events below are a proposed adapter boundary, not a competing graph schema.
+
+| ID | Kind | Exact catalog criterion | Kernel slice |
+|---|---|---|---|
+| DSP-006 | multiband_compressor | Crossover recombination and independent band envelopes | 3 linked compressors using existing dynamics::Processor, shared complementary splitter, independent parameters |
+| DSP-009 | ducker | Sidechain onset/release and attenuation | Distinct main and control input; linked detector, threshold/range/time/mix |
+| DSP-048 | mixer | Gain-weighted sum, channel count and headroom | 2–8 equal-channel aligned input ports, configurable linear weights and trim, no implicit clipping |
+| DSP-049 | splitter | Bit-equivalent fanout or specified routing | 2–8 exact fanout outputs |
+| DSP-050 | crossover | Band splitting and recombination | 3 complementary outputs, frequency controls, flat sum |
+
+## Proposed controls (local indexes only)
+
+All continuous settings ramp linearly for round(Fs * .005) samples, starting on the event sample. Full validated target snapshots, sorted sample offsets, same-offset last target wins, retarget from actual current value. Reset completes the ramp to the last target and clears history. No serialization of filter/envelope history; public parameter/state IDs and adapter are gated. Parameters() exposes the target snapshot for future state save; not a state round trip or migration test.
+
+- Crossover: low cutoff 40–2000 Hz default 250, high cutoff 400–12000 Hz default 2500, both step 1 Hz. High >= 2*low and <= .45*Fs, convex constraints remain valid under ramps.
+- Multiband: same cutoffs; wet mix 0–1 default 1 step .01; per-band threshold −60…0 dB default −18 step .1; ratio 1…20 default 1 step .1; attack .1…100 ms default 10 step .1; release 5…1000 ms default 100 step 1. Fifteen parameters, no global IDs. Ratio 1 per band gives exact neutral output. No makeup, knee or solo controls in this slice. D02 optional soft knee/state allocation not assumed.
+- Ducker: threshold −80…0 dB default −24 step .1; attenuation 0…36 dB default 12 step .1; attack .1…100 ms default 10 step .1; release 5…1000 ms default 100 step 1; mix 0…1 default 1 step .01.
+- Mixer: prepared input count 2–8; active linear weights 0–2 default 1 step .01; master trim 0–1 default 1/N step .01 (default may lie between UI steps). Inactive weight slots fixed zero. No dry/wet or implicit channel conversion.
+- Splitter: prepared output count 2–8; no automatable controls. Counts and channels require reprepare, not real-time allocation. No artificial wet/dry or bypass for multiport transforms.
+
+## Original equations and limitations
+
+Crossover: a=1-exp(-2*pi*f/Fs). For each active channel, L += a1*(x-L); r=x-L; M += a2*(r-M); H=r-M. Outputs L,M,H; L+M+H=x within floating precision at every frame, including automation. First-order complementary cascade, gentle overlapping bands, not a steep Linkwitz-Riley or linear-phase filter. No standalone latency correction required. Filter output can ring down after silence, reset silence exact. Pole tail is asymptotic; numerical tail declaration proposed <=0.1 s to decay below -120 dB of bounded initial filter state at minimum cutoff, assuming stationary controls, no input. Further tail validation required on graph integration.
+
+Multiband: use the same splitter; three separate instances of accepted compressor with per-band linked peak across channels. Existing compressor target dB = -max(0,20log10(max(peak,1e-30))-T)*(1-1/R). Existing attack/release dB smoothing; zero makeup, unity per-band mix. Recombine y=x+mix*sum(compressedBand-originalBand) for bit-exact neutral and dry endpoints. Each band has independent envelope history. No duplicate compressor algorithm. Delay 0; with compression filter residual can persist after input stops, use same proposed numerical crossover tail bound (gain attenuation bounded by unity). D02 future public schema changes must preserve legacy hard-knee settings.
+
+Ducker: detector peak=max(abs(sidechain active channels)); never read main signal to drive detector. If peak>=10^(T/20) target attenuation A else 0. d[n]=target+(d[n-1]-target)*exp(-1000/(Fs*tau)), attack for increasing attenuation, release for decreasing, tiny d < 1e-15 snapped to zero. y=main*(1+mix*(10^(-d/20)-1)); linked stereo gain, no key audio leakage. No lookahead; key port must be supplied explicitly. Disconnected sidechain semantics must be graph policy, not silent substitution. Zero latency/audio tail; gain envelope continues on silence. Current key and main channel counts match; distinct mono key to stereo main awaits typed-port policy.
+
+Mixer: y[c]=trim*sum(weights[k]*input[k][c]) in stable input-port order. Default 1/N headroom keeps coherent unit inputs within unity, non-default settings may exceed unity intentionally. With |input|<=16, N<=8, weight<=2 and trim<=1, |output|<=256; no saturation. Prepare rejects inconsistent declared arrival latencies; A7 must align actual samples using preallocated branch delays before calling this kernel. Metadata check is NOT proof of real graph alignment. No sample delay inside mixer; latency zero relative to aligned arrivals, no tail. Splitter copies each active input sample to every active output exactly, including signed zero; no summation or gain. Zero latency/tail. Inactive ports and mono right lanes zero-filled.
+
+## Temporary kernel boundary and resources
+
+Frame arrays carry up to 2 channels, contiguous frame-indexed spans (not the final planar port ABI); explicit separate DuckerInput main and sidechain, Bands[3], Ports[8]. Input/output storage must be disjoint; process validates whole block, active inputs and events before mutating output or state. 8–768 kHz finite rate, mono/stereo, maximum 8192 frames and 128 events, active input abs<=16. Unused lanes ignored; caller must ensure bounded finite active input and allocate output. Intermediate graph gain may exceed input cap, so graph owner must approve numeric policy before adapter. Output bounds conservative: crossover bands <=64, multiband <=128, ducker/splitter <=16, mixer <=256 for admitted inputs. No callback allocation/locks/I/O; fixed arrays and existing no-lookahead compressor instances (empty history vectors). No latency scheduler, graph edges, port IDs or registry slots are allocated.
+
+## Tests and evidence
+
+Independent native fixtures and mutants for all five kinds use catalog_graph_kernels.cpp, exact CMake defect convention exit 42 plus GOLDEN_AUDIO_MISMATCH kind. Seven rates 44.1/48/88.2/96/192/384/768 kHz, mono/stereo, sample offset 17, 5 ms settings ramp, uneven block partitions, reset versus fresh, invalid input/event atomicity, exact fanout signed zero, main-only no duck and control-only no leakage, crossover recombination <=2e-10 absolute, band tone ratios low >.9 mid >.65 high >.45, low-only compression >6 dB on 60 Hz and <1 dB on 9 kHz, ducker timed one-tau attack/release (analytic), weighted mixer and deliberate +6 sample headroom, mismatched arrival rejection. Independent numerical oracles do not call production DSP. Benchmark median five passes of 1024 x 257 frames at 192 kHz includes validation; single-node budgets 1500 ns/frame except multiband 3000 ns/frame, conservative regression limits not full graph or real host CPU claims. Timing results to be recorded from CI; no new fixture is claimed passed until measured.
+
+## Integration gate for A7/V5
+
+Approve typed main/audio/key/band ports and channel mapping, split fanout lifetime, deterministic node/port order and cycle rejection, event-to-node conversion, numeric/resource caps, actual-rate preallocated graph buffers and delay alignment, graph schema/parameter IDs and versioned state, bypass semantics for multi-output nodes. Wire the same kernel through preview and generated native sources (not a serial approximation). Require independently measured branched impulse alignment, external key drives only intended path, mixed graph automation and malformed-state rejection, fresh-instance state round trip, CLAP/VST3/standalone golden and mutant parity; AUv2 consistent, execution deferred. Until those pass all five IDs are B (kernel implemented, graph acceptance blocked), never V.
