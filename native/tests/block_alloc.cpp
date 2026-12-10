@@ -54,11 +54,11 @@ int main(){
  armed=true;p=cAlloc(32);armed=false;std::free(p);if(!hits)return 2;std::cout<<"PASS C malloc positive control\n";
 #endif
  for(size_t start=0;start<registry.size();start+=BlockChain::maxModules){
- std::vector<ModuleConfig> cfg;for(size_t i=start;i<std::min(registry.size(),start+BlockChain::maxModules);++i){auto& s=registry[i];cfg.push_back({std::string(s.kind),s.value.initial,1});}
+ std::vector<ModuleConfig> cfg;for(size_t i=start;i<std::min(registry.size(),start+BlockChain::maxModules);++i){auto& s=registry[i];cfg.push_back({std::string(s.kind),s.value.initial,1});if(s.kind=="upward_compressor")cfg.back().range=12;}
  for(double sr:{44100.,48000.,96000.,192000.})for(size_t n:{1u,2u}){
   BlockChain chain(cfg,n,sr);std::array<double,1024> l{},r{};std::array<double*,2> channels{l.data(),r.data()};
   std::array<Event,maxChainParameters> events{};size_t j=0;
-  for(size_t i=0;i<cfg.size();++i){events[j++]={0,i,Parameter::value,registry[start+i].value.min};events[j++]={17,i,Parameter::mix,.5};if(chipdip::Stage::hasEqGain(cfg[i].kind))events[j++]={31,i,Parameter::gain,-12};if(chipdip::Stage::hasEqQ(cfg[i].kind))events[j++]={43,i,Parameter::q,3};if(dynamicsKind(cfg[i].kind))events[j++]={51,i,Parameter::release,20};}
+  for(size_t i=0;i<cfg.size();++i){events[j++]={0,i,Parameter::value,registry[start+i].value.min};events[j++]={17,i,Parameter::mix,.5};if(chipdip::Stage::hasEqGain(cfg[i].kind)||cfg[i].kind=="transient_shaper")events[j++]={31,i,Parameter::gain,-12};if(chipdip::Stage::hasEqQ(cfg[i].kind))events[j++]={43,i,Parameter::q,3};if(dynamicsKind(cfg[i].kind)&&cfg[i].kind!="transient_shaper")events[j++]={51,i,Parameter::release,20};if(cfg[i].kind=="upward_compressor"){events[j++]={59,i,Parameter::ratio,3};events[j++]={61,i,Parameter::attack,3};events[j++]={63,i,Parameter::range,8};}}
   std::sort(events.begin(),events.begin()+j,[](auto a,auto b){return a.offset<b.offset;});
   for(int i=0;i<20;++i){
    l.fill(.1);r.fill(-.1);hits=0;armed=true;

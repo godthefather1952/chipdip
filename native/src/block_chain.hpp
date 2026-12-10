@@ -25,7 +25,11 @@ struct Ramp {
  double next() noexcept {if(left){if(--left)current+=step;else current=target;}return current;}
 };
 inline std::optional<dynamics::Kind> dynamicsKind(std::string_view k)noexcept{
- if(k=="studio_compressor")return dynamics::Kind::compressor;if(k=="lookahead_limiter")return dynamics::Kind::limiter;if(k=="studio_gate")return dynamics::Kind::gate;if(k=="downward_expander")return dynamics::Kind::expander;if(k=="de_esser")return dynamics::Kind::deesser;return {};
+ if(k=="studio_compressor")return dynamics::Kind::compressor;if(k=="lookahead_limiter")return dynamics::Kind::limiter;if(k=="studio_gate")return dynamics::Kind::gate;if(k=="downward_expander")return dynamics::Kind::expander;if(k=="de_esser")return dynamics::Kind::deesser;if(k=="transient_shaper")return dynamics::Kind::transient;if(k=="upward_compressor")return dynamics::Kind::upward;return {};
+}
+// A9 reuses the existing per-module gain slot for sustain dB; no new Parameter enum slots.
+inline dynamics::Settings dynamicsSettings(const ModuleConfig& c)noexcept{
+ return {c.value,c.ratio,c.attack,c.release,c.kind=="transient_shaper"?c.gain:c.makeup,c.range,c.mix,c.frequency};
 }
 inline size_t latencyForKind(std::string_view kind,double rate){if(kind=="lookahead_limiter")return dynamics::latency(dynamics::Kind::limiter,rate);return 0;}
 class BlockChain {
@@ -52,7 +56,7 @@ class BlockChain {
   }
   void endDelay() noexcept {if(fadeLeft&&!--fadeLeft){value.set(fadeTarget,0);for(auto& s:channels)s.setRealtimeValue(fadeTarget);}}
   Module(const ModuleConfig& c,const ModuleSpec& s,size_t n,double rate):spec(s),value(c.value),mix(c.mix),gain(c.gain),q(c.q),ratio(c.ratio),attack(c.attack),release(c.release),makeup(c.makeup),range(c.range),frequency(c.frequency),delayTarget(c.value),fadeTarget(c.value){
-   if(auto k=dynamicsKind(c.kind)){dyn.emplace(*k,rate,n,dynamics::Settings{c.value,c.ratio,c.attack,c.release,c.makeup,c.range,c.mix,c.frequency});return;}
+   if(auto k=dynamicsKind(c.kind)){dyn.emplace(*k,rate,n,dynamicsSettings(c));return;}
    channels.reserve(n);for(size_t i=0;i<n;++i){channels.emplace_back(c.kind,c.value,rate);channels.back().channel=i;channels.back().stereo=n==2;if(Stage::hasEqQ(c.kind)||Stage::hasEqGain(c.kind))applyEq(channels.back(),c.value,c.gain,c.q);}
   }
  };
@@ -63,13 +67,13 @@ class BlockChain {
  }
  static const ParameterSpec* parameterSpec(const ModuleSpec& s,Parameter p) noexcept {
   switch(p){case Parameter::value:return &s.value;case Parameter::mix:return &s.mix;
-   case Parameter::gain:return Stage::hasEqGain(s.kind)?&eqGain:nullptr;
+   case Parameter::gain:return Stage::hasEqGain(s.kind)||s.kind=="transient_shaper"?&eqGain:nullptr;
    case Parameter::q:return Stage::hasEqQ(s.kind)?&eqQ:nullptr;
-   case Parameter::ratio:return s.kind=="studio_compressor"?&dynRatio:s.kind=="downward_expander"?&expRatio:nullptr;
-   case Parameter::attack:return dynamicsKind(s.kind)&&s.kind!="lookahead_limiter"?&dynAttack:nullptr;
-   case Parameter::release:return dynamicsKind(s.kind)?&dynRelease:nullptr;
+   case Parameter::ratio:return s.kind=="studio_compressor"||s.kind=="upward_compressor"?&dynRatio:s.kind=="downward_expander"?&expRatio:nullptr;
+   case Parameter::attack:return dynamicsKind(s.kind)&&s.kind!="lookahead_limiter"&&s.kind!="transient_shaper"?&dynAttack:nullptr;
+   case Parameter::release:return dynamicsKind(s.kind)&&s.kind!="transient_shaper"?&dynRelease:nullptr;
    case Parameter::makeup:return s.kind=="studio_compressor"?&dynMakeup:nullptr;
-   case Parameter::range:return s.kind=="studio_gate"||s.kind=="downward_expander"||s.kind=="de_esser"?&dynRange:nullptr;
+   case Parameter::range:return s.kind=="upward_compressor"?&upwardRange:s.kind=="studio_gate"||s.kind=="downward_expander"||s.kind=="de_esser"?&dynRange:nullptr;
    case Parameter::frequency:return s.kind=="de_esser"?&detectorFrequency:nullptr;
    default:return nullptr;}
  }
@@ -85,15 +89,15 @@ public:
   if(totalLatency>(Stage::maxHistorySamples-history)/count)throw std::invalid_argument("bypass history resource limit");bypassHistory.resize(totalLatency);
   modules.reserve(config.size());
   for(const auto& c:config){auto s=std::find_if(registry.begin(),registry.end(),[&](const auto& x){return x.kind==c.kind;});
-   if(s==registry.end()||!validValue(c.value,*s)||!valid(c.mix,s->mix)||!valid(c.gain,eqGain)||!valid(c.q,eqQ)||(!Stage::hasEqGain(c.kind)&&c.gain!=eqGain.initial)||(!Stage::hasEqQ(c.kind)&&c.q!=eqQ.initial))throw std::invalid_argument("invalid module configuration");
+   if(s==registry.end()||!validValue(c.value,*s)||!valid(c.mix,s->mix)||!valid(c.gain,eqGain)||!valid(c.q,eqQ)||(!Stage::hasEqGain(c.kind)&&c.kind!="transient_shaper"&&c.gain!=eqGain.initial)||(!Stage::hasEqQ(c.kind)&&c.q!=eqQ.initial))throw std::invalid_argument("invalid module configuration");
    for(unsigned k=0;k<static_cast<unsigned>(Parameter::count);++k)if(parameterSpec(*s,static_cast<Parameter>(k)))++parameters;
    if(parameters>maxChainParameters)throw std::invalid_argument("chain exceeds 96 DSP parameters");
-   if(auto kind=dynamicsKind(c.kind)){if(!dynamics::valid(*kind,{c.value,c.ratio,c.attack,c.release,c.makeup,c.range,c.mix,c.frequency}))throw std::invalid_argument("invalid dynamics parameters");}
+   if(auto kind=dynamicsKind(c.kind)){if(!dynamics::valid(*kind,dynamicsSettings(c)))throw std::invalid_argument("invalid dynamics parameters");}
    modules.emplace_back(c,*s,count,rate);
   }
  }
  size_t latencyFrames()const noexcept{return bypassHistory.size();}
- void reset() noexcept {bypassCursor=0;std::fill(bypassHistory.begin(),bypassHistory.end(),std::array<double,2>{});for(auto& m:modules){for(auto& s:m.channels)s.reset();m.value.set(m.spec.kind=="delay"?m.delayTarget:m.value.target,0);m.fadeLeft=0;m.mix.set(m.mix.target,0);m.gain.set(m.gain.target,0);m.q.set(m.q.target,0);for(auto key:{Parameter::ratio,Parameter::attack,Parameter::release,Parameter::makeup,Parameter::range,Parameter::frequency}){auto& r=m.ramp(key);r.set(r.target,0);}if(m.dyn){m.dyn->set({m.value.current,m.ratio.current,m.attack.current,m.release.current,m.makeup.current,m.range.current,m.mix.current,m.frequency.current});m.dyn->reset();}for(auto& s:m.channels){if(Stage::hasEqQ(m.spec.kind)||Stage::hasEqGain(m.spec.kind))m.applyEq(s,m.value.current,m.gain.current,m.q.current);else s.setRealtimeValue(m.value.current);}}}
+ void reset() noexcept {bypassCursor=0;std::fill(bypassHistory.begin(),bypassHistory.end(),std::array<double,2>{});for(auto& m:modules){for(auto& s:m.channels)s.reset();m.value.set(m.spec.kind=="delay"?m.delayTarget:m.value.target,0);m.fadeLeft=0;m.mix.set(m.mix.target,0);m.gain.set(m.gain.target,0);m.q.set(m.q.target,0);for(auto key:{Parameter::ratio,Parameter::attack,Parameter::release,Parameter::makeup,Parameter::range,Parameter::frequency}){auto& r=m.ramp(key);r.set(r.target,0);}if(m.dyn){m.dyn->set({m.value.current,m.ratio.current,m.attack.current,m.release.current,m.spec.kind=="transient_shaper"?m.gain.current:m.makeup.current,m.range.current,m.mix.current,m.frequency.current});m.dyn->reset();}for(auto& s:m.channels){if(Stage::hasEqQ(m.spec.kind)||Stage::hasEqGain(m.spec.kind))m.applyEq(s,m.value.current,m.gain.current,m.q.current);else s.setRealtimeValue(m.value.current);}}}
  bool process(std::span<double*> audio,size_t frames,std::span<const Event> events={},std::span<const bool> bypass={}) noexcept {
   if(audio.size()!=count||frames>maxFrames||events.size()>maxEvents||(!bypass.empty()&&bypass.size()!=frames))return false;
   for(auto* p:audio)if(!p)return false;
@@ -118,7 +122,7 @@ public:
     const bool delay=m.spec.kind=="delay";if(delay)m.beginDelay(rampFrames(m.spec.value));
     const double value=m.value.next(),mix=m.mix.next(),gain=m.gain.next(),q=m.q.next();
     if(m.dyn){
-     m.dyn->set({value,m.ratio.next(),m.attack.next(),m.release.next(),m.makeup.next(),m.range.next(),mix,m.frequency.next()});
+     m.dyn->set({value,m.ratio.next(),m.attack.next(),m.release.next(),m.spec.kind=="transient_shaper"?gain:m.makeup.next(),m.range.next(),mix,m.frequency.next()});
      const auto y=m.dyn->processFrame({audio[0][i],count==2?audio[1][i]:0.});for(size_t c=0;c<count;++c)audio[c][i]=y[c];continue;
     }
     if(m.spec.kind=="stereo_width"||m.spec.kind=="stereo_balance"){
