@@ -5,7 +5,7 @@ const {execFile}=require('node:child_process'),{promisify}=require('node:util'),
 const {validate:validateV1}=require('../../packages/project-engine/project.cjs');
 const {normalize}=require('../../packages/project-engine/module-registry.cjs');
 const validate=p=>p?.version===2?normalize(p):validateV1(p);
-const dspArgs=p=>p.version===2?['--v2-advanced',...p.modules.flatMap(m=>[m.kind,...['value','mix','gain','q','ratio','attack','release','makeup','range','frequency'].map(k=>String(m.parameters[k]??({gain:0,q:Math.SQRT1_2,ratio:4,attack:10,release:100,makeup:0,range:80,frequency:6000})[k]))])]:p.modules.flatMap(m=>[m.kind,String(m.value)]);const exec=promisify(execFile);
+const dspArgs=p=>{if(p.version!==2)return p.modules.flatMap(m=>[m.kind,String(m.value)]);const graphic=p.modules.some(m=>m.kind==='graphic_eq');const keys=[125,250,500,1000,2000,4000,8000].map(f=>'graphic_band_'+f);return [graphic?'--v2-graphic':'--v2-advanced',...p.modules.flatMap(m=>[m.kind,...['value','mix','gain','q','ratio','attack','release','makeup','range','frequency'].map(k=>String(m.parameters[k]??({gain:0,q:Math.SQRT1_2,ratio:4,attack:10,release:100,makeup:0,range:80,frequency:6000})[k])),...(graphic?keys.map(k=>String(m.parameters[k]??0)):[])])];};const exec=promisify(execFile);
 const {inspectPlugin}=require('../../packages/plugin-intelligence/inspect.cjs');
 const {registry}=require('../../packages/plugin-intelligence/registry.cjs');
 const {presetStore}=require('../../packages/preset-engine/presets.cjs');

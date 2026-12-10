@@ -58,7 +58,7 @@ int main(){
  for(double sr:{44100.,48000.,96000.,192000.})for(size_t n:{1u,2u}){
   BlockChain chain(cfg,n,sr);std::array<double,1024> l{},r{};std::array<double*,2> channels{l.data(),r.data()};
   std::array<Event,maxChainParameters> events{};size_t j=0;
-  for(size_t i=0;i<cfg.size();++i){events[j++]={0,i,Parameter::value,registry[start+i].value.min};events[j++]={17,i,Parameter::mix,.5};if(chipdip::Stage::hasEqGain(cfg[i].kind))events[j++]={31,i,Parameter::gain,-12};if(chipdip::Stage::hasEqQ(cfg[i].kind))events[j++]={43,i,Parameter::q,3};if(dynamicsKind(cfg[i].kind))events[j++]={51,i,Parameter::release,20};}
+  for(size_t i=0;i<cfg.size();++i){events[j++]={0,i,Parameter::value,registry[start+i].value.min};events[j++]={17,i,Parameter::mix,.5};if(chipdip::Stage::hasEqGain(cfg[i].kind))events[j++]={31,i,Parameter::gain,-12};if(chipdip::Stage::hasEqQ(cfg[i].kind))events[j++]={43,i,Parameter::q,3};if(dynamicsKind(cfg[i].kind))events[j++]={51,i,Parameter::release,20};if(cfg[i].kind=="graphic_eq")for(unsigned k=0;k<7;++k)events[j++]={55,i,static_cast<Parameter>(static_cast<unsigned>(Parameter::graphic_band_125)+k),k%2?6.:-6.};}
   std::sort(events.begin(),events.begin()+j,[](auto a,auto b){return a.offset<b.offset;});
   for(int i=0;i<20;++i){
    l.fill(.1);r.fill(-.1);hits=0;armed=true;

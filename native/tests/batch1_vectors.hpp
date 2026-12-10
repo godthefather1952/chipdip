@@ -3,6 +3,7 @@
 #include <array>
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -60,17 +61,24 @@ struct Row{
   switch(static_cast<size_t>((q/R)%5)){case 0:x=(ch?-1.:1.)*1.4*local*std::sin(2*pi*(ch?331.:220.)*t);break;case 1:x=ch?-.4:.7;break;case 2:x=0;break;case 3:x=.5*std::sin(2*pi*220*t+double(ch))+.4*std::sin(2*pi*1330*t);break;default:x=(ch?.03:-.02)*std::sin(2*pi*97*t);}
   return static_cast<double>(static_cast<float>(x));
  }
- double plain(const std::string& key)const{if(key=="value")return value;if(key=="mix")return mix;if(key=="gain")return gain;if(key=="q")return q;if(deesser){if(key=="frequency")return gain;if(key=="range")return q;if(key=="attack")return matrix[0];if(key=="release")return matrix[1];}throw std::runtime_error("unknown fixture parameter");}
+ bool graphic()const{return kind=="graphic_eq";}
+ std::array<double,2> graphicH{1,0};
+ double plain(const std::string& key)const{if(graphic()){const std::array<std::string,7> keys{"graphic_band_125","graphic_band_250","graphic_band_500","graphic_band_1000","graphic_band_2000","graphic_band_4000","graphic_band_8000"};for(size_t i=0;i<keys.size();++i)if(key==keys[i])return matrix[i];}if(key=="value")return value;if(key=="mix")return mix;if(key=="gain")return gain;if(key=="q")return q;if(deesser){if(key=="frequency")return gain;if(key=="range")return q;if(key=="attack")return matrix[0];if(key=="release")return matrix[1];}throw std::runtime_error("unknown fixture parameter");}
  size_t settle()const{return static_cast<size_t>(rate*.4);}
  size_t frames()const{return settle()+2048;}
  double phase(size_t i)const{return 2*pi*hz*double(i)/rate;}
  double sample(size_t i,size_t ch)const{if(modulation)return modulationStimulus(i,ch);if(distortion)return stimulus(i,ch);if(deesser){const double phase=2*pi*i/rate,lo=.035*std::sin(phase*250),hi=.18*std::sin(phase*9000);const auto s=static_cast<size_t>(i/(rate*.1))%4;return s==0?(ch?hi:lo):s==1?(ch?lo:hi):s==2?(ch?-lo:lo):(ch?-hi*.7:hi);}return ch?.055*std::cos(phase(i)+.8):.08*std::cos(phase(i));}
  void prepare(){
+  if(graphic()){
+   using C=std::complex<double>;C H=1;const std::array<double,8> centers{62.5,125,250,500,1000,2000,4000,8000};
+   for(size_t k=0;k<centers.size();++k){const C p(0,std::tan(pi*hz/rate)/std::tan(pi*centers[k]/rate));const double A=std::pow(10.,(k?matrix[k-1]:value)/40),Q=std::sqrt(2.);H*=(p*p+A*p/Q+1.)/(p*p+p/(A*Q)+1.);}
+   H=1.+mix*(H-1.);graphicH={H.real(),H.imag()};return;
+  }
   if(modulation){oracle.resize(frames());for(size_t c=0;c<2;++c){std::vector<double> x(frames());for(size_t i=0;i<frames();++i)x[i]=sample(i,c);const auto y=modulationWet(x,c);for(size_t i=0;i<frames();++i)oracle[i][c]=x[i]+(y[i]-x[i])*mix;}return;}
   if(distortion){oracle.resize(frames());for(size_t c=0;c<2;++c){double held=0;const bool hold=kind=="sample_rate_reducer";const uint64_t hz=hold?static_cast<uint64_t>(std::min(rate,std::nearbyint(value))):0,sr=hold?static_cast<uint64_t>(rate):1;
    for(size_t i=0;i<frames();++i){const double x=sample(i,c);double y;if(kind=="sample_rate_reducer"){if((i+1)*hz/sr>i*hz/sr)held=x;y=held;}else y=transfer(x);oracle[i][c]=x+(y-x)*mix;}}return;}
   if(!deesser)return;oracle.resize(frames());const double a=std::exp(-2*pi*gain/rate),at=std::exp(-1000/(rate*matrix[0])),rel=std::exp(-1000/(rate*matrix[1]));std::array<double,2> prior{},hp{};double g=0;for(size_t i=0;i<frames();++i){std::array<double,2>x{sample(i,0),sample(i,1)};for(size_t c=0;c<2;++c){hp[c]=a*(hp[c]+x[c]-prior[c]);prior[c]=x[c];}const double peak=std::max(std::abs(hp[0]),std::abs(hp[1])),target=-std::min(q,std::max(0.,20*std::log10(std::max(peak,1e-30))-value)*.75),coef=target<g?at:rel;g=coef*g+(1-coef)*target;const double wet=1-mix+mix*std::pow(10.,g/20);for(size_t c=0;c<2;++c)oracle[i][c]=x[c]*wet;}}
- double expected(size_t i,size_t ch)const{if(deesser||distortion||modulation)return oracle.at(i)[ch];const auto w=phase(i);const auto k=ch*4;return .08*(matrix[k]*std::cos(w)-matrix[k+1]*std::sin(w))+.055*(matrix[k+2]*std::cos(w+.8)-matrix[k+3]*std::sin(w+.8));}
+ double expected(size_t i,size_t ch)const{if(deesser||distortion||modulation)return oracle.at(i)[ch];const auto w=phase(i);if(graphic()){const double p=w+(ch?.8:0.);return (ch?.055:.08)*(graphicH[0]*std::cos(p)-graphicH[1]*std::sin(p));}const auto k=ch*4;return .08*(matrix[k]*std::cos(w)-matrix[k+1]*std::sin(w))+.055*(matrix[k+2]*std::cos(w+.8)-matrix[k+3]*std::sin(w+.8));}
  void verify(size_t i,size_t ch,double actual,double tolerance)const{
   if(i<settle()&&!deesser&&!distortion&&!modulation)return;const auto e=expected(i,ch);
   if(!std::isfinite(actual)||std::abs(actual-e)>tolerance){std::cerr<<"GOLDEN_AUDIO_MISMATCH batch rate="<<rate<<" value="<<value<<" gain="<<gain<<" Q="<<q<<" mix="<<mix<<" Hz="<<hz<<" frame="<<i<<" channel="<<ch<<" actual="<<actual<<" expected="<<e<<"\n";throw Mismatch("batch audio mismatch");}

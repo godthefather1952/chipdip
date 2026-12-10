@@ -10,7 +10,10 @@ inline constexpr std::size_t maxChainParameters=96;
 inline constexpr ParameterSpec dynRatio{1,20,4,5},expRatio{1,8,2,5},dynAttack{0.1,100,10,5},dynRelease{5,1000,100,5},dynMakeup{-12,24,0,5},dynRange{0,80,80,5};
 inline constexpr ParameterSpec detectorFrequency{2000,12000,6000,5};
 inline constexpr ParameterSpec eqGain{-18,18,0,5},eqQ{0.25,8,0.7071067811865476,5};
-inline constexpr std::array<ModuleSpec,46> registry{{
+inline constexpr ParameterSpec graphicBandGain{-12,12,0,5};
+inline constexpr std::array<double,8> graphicCenters{62.5,125,250,500,1000,2000,4000,8000};
+inline constexpr double graphicQ=1.4142135623730950488;
+inline constexpr std::array<ModuleSpec,47> registry{{
  {"gain",{-36,12,0,5},{0,1,1,5}},
  {"lowpass",{40,18000,1500,5},{0,1,1,5}},
  {"saturation",{1,8,2,5},{0,1,1,5}},
@@ -57,5 +60,6 @@ inline constexpr std::array<ModuleSpec,46> registry{{
  {"harmonic_tremolo",{0.1,10,3,5},{0,1,1,5}},
  {"auto_pan",{0.1,10,1,5},{0,1,1,5}},
  {"stereo_tremolo",{0.1,20,4,5},{0,1,1,5}},
+ {"graphic_eq",{-12,12,0,5},{0,1,1,5}},
 }};
 }
