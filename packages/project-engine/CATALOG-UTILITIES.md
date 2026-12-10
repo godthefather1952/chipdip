@@ -15,31 +15,37 @@ Every module has the V2 `value` + `mix` controls; `mid_side` adds an independent
 | DSP-051 | `mid_side` | `value` = mid level; `gain` = side level (independent) | dB | −18 … 18 each | 0 / 0 | 0.1 | 5 ms linear |
 
 Selector values are rounded to the nearest integer, so a fractional host value is deterministic. Discrete
-selectors switch immediately. The `mix` ramp provides click-free transitions when a host automates them.
+selectors switch immediately and can produce a discontinuity. Smoothing wet mix does not make a selector change inherently click-free.
 
 ## Algorithms (L, R input; L', R' wet output; output = dry + (wet − dry) · mix)
 - **Pan (declared pan law):** constant power with unity at centre. θ = π/4 · (value + 1),
   L' = √2·cos θ · L and R' = √2·sin θ · R. Centre is bit-exact identity. At the endpoints the favoured
-  channel gets +3.01 dB and the other is fully attenuated (endpoint routing). This is distinct from the linear
-  `stereo_balance` supplementary module.
+  channel gets +3.01 dB and the other is fully attenuated (endpoint routing). Coefficient squares sum to 2; arbitrary
+  stereo input power need not be constant. The law acts on existing channels without crossfeed, distinct from linear
+  `stereo_balance` (supplementary).
 - **Mono conversion (documented downmix/routing):** mode 0 is L' = R' = (L + R)/2 (−6.02 dB per channel,
   so a centred mono source stays at unity). Mode 1 is L' = R' = L. Mode 2 is L' = R' = R.
 - **Polarity inversion:** exact sign inversion of the selected channels. Mode 0 and the inverted samples are
   bit-exact.
 - **Mid-side:** encode M = (L + R)/2 and S = (L − R)/2, apply M' = 10^(mid/20)·M and S' = 10^(side/20)·S,
-  decode L' = M' + S' and R' = M' − S'. 0 dB/0 dB is bit-exact identity, and encode/decode alone is an exact round
-  trip.
+  decode L' = M' + S' and R' = M' − S'. The mathematical transform is reversible; finite-precision reconstruction
+  generally rounds. Neutral 0 dB/0 dB and dry mix 0 explicitly bypass arithmetic and are bit-exact identities.
 - **Mono (single-channel) instances:** pan and mono are identity. Polarity inverts the single channel when any
   inverting mode (1–3) is selected. Mid-side treats the single channel as pure mid (gain 10^(mid/20)).
 
 ## Shared module gate declarations
-- **Latency:** 0 samples. **Tail:** 0 (memoryless). **State:** V2 value/mix records only, with no DSP history,
-  so reset is trivially exact.
+- **Latency:** 0 samples. **Tail:** 0 (memoryless). **State:** V2 project schema; pan, mono and polarity use V2
+  exported value/mix records. Mid-side uses extended V3 value/mix/gain records (VST3 additionally stores bypass).
+  No DSP history is serialized; reset completes active ramps to their targets.
 - **Silence and finite values:** silence in gives silence out. Output magnitude is bounded by √2 · |input|
   (pan endpoint), or 10^(18/20)·|input| for mid-side. Non-finite input or events are rejected atomically.
 - **Rates and blocks:** valid at any supported rate. Tests use 44.1, 48, 88.2, 96 and 192 kHz with uneven
   blocks (61/257) and sample-offset automation across block boundaries.
-- **Performance budget:** at most 4 multiplies and 2 adds per stereo frame, with no allocation, locks or I/O.
+- **Performance budget:** O(1) matrix core plus input validation, ramps, kind dispatch and pan trigonometric / mid-side
+  power evaluations. `bc09_catalog_utilities_benchmark` measures median of five timed passes (1,024 stereo blocks of
+  257 frames, including buffer fill and validation), at 48 and 192 kHz. Release CI budget ≤1,000 ns/stereo frame per
+  single module (≤19.2% of one core at 192 kHz). The test prints actual ns/frame and estimated core fraction per
+  module/rate. These are benchmark measurements, not production-host CPU guarantees or a 16-module budget.
 
 ## Evidence (tests)
 - `native/tests/catalog_utilities.cpp`, which the CMake targets `catalog_utility_golden_<kind>` run. It is an
@@ -52,9 +58,11 @@ selectors switch immediately. The `mix` ramp provides click-free transitions whe
   state format: own save, independent edits, byte-identical re-save in a fresh process, strict rejection
   (truncated, out-of-range side, NaN mid, duplicate) and an independent stereo render from the restored state.
 - Exported goldens: `tests/bc09-batch1-vectors.cjs` (`utilityKinds`) drives the CLAP, VST3 and standalone
-  exported-binary goldens plus mutants and the V2 state round trip (fresh-instance restore, re-save,
-  atomic rejection). The AUv2 goldens are included but deferred with macOS per `BC09-PLATFORM-GATE.md`.
+  exported-binary goldens plus mutants and V2 state round trips for pan/mono/polarity; mid-side CLAP/VST3 hosts
+  exercise V3 fresh-instance restore, byte-identical re-save, independent restored audio and atomic rejection of
+  truncated, out-of-range, NaN, duplicate, missing and partially valid records. AUv2 goldens remain deferred with macOS.
 
 ## Not yet covered
-- The desktop UI exposes `value` and `mix`. A side-level control in the layout designer is generic `gain` binding
-  and still needs a designer QA scenario.
+- The designer QA scenario exercises independent mid (`value`) and side (`gain`) bindings, save/reopen and
+  native pure-mid/pure-side stereo WAV preview. Evidence must be verified on the exact commit.
+- Graph-facing separate M/S ports depend on GRAPH-004. AUv2 indexed selector metadata and macOS remain deferred.

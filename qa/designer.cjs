@@ -265,6 +265,40 @@ async function run(){
    assert.equal(Number(await page.locator('#chain input[data-parameter="q"]').inputValue()),Math.SQRT1_2);
   });
 
+  await check('DSP-051 independent mid/side designer controls, stereo WAV preview, save and reopen',async()=>{
+   while(await page.locator('#chain .stage').count())await page.locator('#chain .stage').last().getByRole('button',{name:'×',exact:true}).click();
+   await el('kind').selectOption('mid_side');await el('add').click();await el('layout-new').click();
+   const mid=()=>page.locator('#chain .stage input').first(),side=()=>page.locator('#chain input[data-parameter="gain"]'),mix=()=>page.locator('#chain input[data-parameter="mix"]');
+   const bound=k=>page.locator('#layout-canvas g[data-parameter="'+k+'"]');
+   assert.equal(Number(await mid().inputValue()),0);assert.equal(Number(await side().inputValue()),0);
+   await el('layout-module').selectOption({label:'Mid level (dB)'});await el('layout-add').click();
+   await el('layout-module').selectOption({label:'Mid level (dB) · Side level (dB)'});await el('layout-add').click();
+   assert.equal(await bound('value').count(),1);assert.equal(await bound('gain').count(),1);
+   await bound('gain').click();await el('layout-value').press('End');assert.equal(Number(await side().inputValue()),18);assert.equal(Number(await mid().inputValue()),0);
+   await side().fill('9');assert.equal(Number(await el('layout-value').inputValue()),9);
+   await bound('value').click();await el('layout-value').press('Home');assert.equal(Number(await mid().inputValue()),-18);assert.equal(Number(await side().inputValue()),9);
+   await mid().fill('-6');assert.equal(Number(await el('layout-value').inputValue()),-6);await mix().fill('0.65');
+   await el('save').click();await waitText('status','Project saved.');
+   const saved=JSON.parse(await fs.readFile(path.join(work,'layout.chipdip'),'utf8'));
+   assert.deepEqual(saved.modules[0].parameters,{value:-6,mix:.65,gain:9});assert.deepEqual(saved.layout.controls.map(c=>c.key),['value','gain']);assert(saved.layout.controls.every(c=>c.moduleId===saved.modules[0].id));
+   await close();await launch();await el('open').click();await waitText('status','Project opened.');
+   assert.equal(Number(await mid().inputValue()),-6);assert.equal(Number(await side().inputValue()),9);assert.equal(Number(await mix().inputValue()),.65);
+   for(const [key,value] of [['value',-6],['gain',9]]){await bound(key).click();assert.equal(Number(await el('layout-value').inputValue()),value);}
+   // Pure-mid and pure-side PCM16 stimuli prove distinct controls reach native stereo processing.
+   for(const [name,sign,db] of [['mid',1,-6],['side',-1,9]]){
+    const rate=48000,n=4800,wav=Buffer.alloc(44+4*n);wav.write('RIFF');wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(2,22);wav.writeUInt32LE(rate,24);wav.writeUInt32LE(rate*4,28);wav.writeUInt16LE(4,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(n*4,40);
+    for(let i=0;i<n;i++){const x=Math.round(32768*.08*Math.sin(2*Math.PI*1000*i/rate));wav.writeInt16LE(x,44+4*i);wav.writeInt16LE(sign*x,46+4*i);}
+    const file=path.join(work,'qa-'+name+'.wav');await fs.writeFile(file,wav);
+    await app.evaluate(({dialog},f)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[f]});},file);
+    await el('wav-process').click();await waitText('wav-status','Processed locally.');
+    const text=await el('wav-metrics').innerText(),m=/48000 Hz · 2 channels · dry (-?[\d.]+) dBFS RMS · wet (-?[\d.]+) dBFS RMS · clipped samples 0/.exec(text);assert(m,text);
+    const expected=20*Math.log10(.35+.65*10**(db/20));assert(Math.abs(Number(m[2])-Number(m[1])-expected)<.03,name+' RMS '+text+' expected delta '+expected);
+    assert.match(await el('wav-wet').getAttribute('src'),/^blob:/);
+   }
+   await app.evaluate(({dialog},{file,directory})=>{dialog.showOpenDialog=async(_window,options)=>({canceled:false,filePaths:[options?.properties?.includes('openDirectory')?directory:file]});},{file:path.join(work,'layout.chipdip'),directory:work});
+   await snap('05-mid-side-designer');
+  });
+
   await check('Variable DSP capacity and desktop overflow error',async()=>{
    const p={version:2,name:'Capacity',toneHz:440,inputDb:-18,modules:Array.from({length:16},(_,i)=>({id:'cap-'+i,kind:'studio_compressor',parameters:{value:-18}}))};
    await fs.writeFile(path.join(work,'layout.chipdip'),JSON.stringify(p));await el('open').click();await waitText('status','Project opened.');await waitText('schema-status','96/96 DSP parameters');
