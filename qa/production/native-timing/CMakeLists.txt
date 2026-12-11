@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.20)
+project(chipdip_production_timing_probe LANGUAGES CXX)
+add_executable(chipdip-production-timing timing-probe.cpp)
+set_target_properties(chipdip-production-timing PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+foreach(config Debug Release RelWithDebInfo MinSizeRel)
+ string(TOUPPER "${config}" upper)
+ set_target_properties(chipdip-production-timing PROPERTIES "RUNTIME_OUTPUT_DIRECTORY_${upper}" "${CMAKE_BINARY_DIR}/bin")
+endforeach()
