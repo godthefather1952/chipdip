@@ -2,9 +2,8 @@
 const {app,BrowserWindow,ipcMain,dialog,shell}=require('electron');
 const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
 const {execFile}=require('node:child_process'),{promisify}=require('node:util'),{randomUUID}=require('node:crypto');
-const {validate:validateV1}=require('../../packages/project-engine/project.cjs');
-const {normalize}=require('../../packages/project-engine/module-registry.cjs');
-const validate=p=>p?.version===2?normalize(p):validateV1(p);
+const {createProjectStore,validateProject:validate}=require('../../packages/project-engine/project-store.cjs');
+const projectStore=createProjectStore();
 const dspArgs=p=>p.version===2?['--v2-advanced',...p.modules.flatMap(m=>[m.kind,...['value','mix','gain','q','ratio','attack','release','makeup','range','frequency'].map(k=>String(m.parameters[k]??({gain:0,q:Math.SQRT1_2,ratio:4,attack:10,release:100,makeup:0,range:80,frequency:6000})[k]))])]:p.modules.flatMap(m=>[m.kind,String(m.value)]);const exec=promisify(execFile);
 const {inspectPlugin}=require('../../packages/plugin-intelligence/inspect.cjs');
 const {registry}=require('../../packages/plugin-intelligence/registry.cjs');
@@ -93,8 +92,8 @@ function setup(){
   return result.canceled?null:importPlugin(result.filePaths[0]);
  });
  handle('plugin:drop',importPlugin);
- handle('project:save',async(p)=>{p=validate(p);const r=await dialog.showSaveDialog(window,{defaultPath:'project.chipdip',filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return false;await fs.writeFile(r.filePath,JSON.stringify(p,null,2));return true;});
- handle('project:open',async()=>{const r=await dialog.showOpenDialog(window,{properties:['openFile'],filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return null;const f=r.filePaths[0];if((await fs.stat(f)).size>1e6)throw Error('Project too large');return validate(JSON.parse(await fs.readFile(f,'utf8')));});
+ handle('project:save',async(p)=>{p=validate(p);const r=await dialog.showSaveDialog(window,{defaultPath:'project.chipdip',filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return false;await projectStore.saveProject(r.filePath,p);return true;});
+ handle('project:open',async()=>{const r=await dialog.showOpenDialog(window,{properties:['openFile'],filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return null;return projectStore.readProject(r.filePaths[0]);});
  handle('plugin:exportSource',async(p,format,identity,folderName)=>{
   if(exportBusy||buildJob)throw Error('Export already running');
   p=validate(p);
