@@ -1,0 +1,11 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const {matrix,checks,assess}=require('./daw-evidence.cjs');
+const candidate='ea028141e93bc029cce458f35bc4dababdf4f3f0';
+const sample=(m=matrix[0])=>({targetId:m.id,buildSha:candidate,artifactSha256:'a'.repeat(64),evidenceKind:'actual-daw-attestation',hostVersion:'synthetic-version',osVersion:'synthetic-os',authorizationAttested:true,checks:Object.fromEntries(checks.map(k=>[k,'pass'])),evidenceSha256:'b'.repeat(64)});
+test('23 distinct vendor-supported candidate combinations, no Ableton CLAP or non-Mac AU',()=>{assert.equal(matrix.length,23);assert.equal(new Set(matrix.map(x=>x.id)).size,23);assert(!matrix.some(x=>x.host==='Ableton Live'&&x.format==='CLAP'||x.os!=='darwin'&&x.format==='AUv2'));});
+test('empty actual evidence leaves every target blocked and release denied',()=>{const r=assess(candidate,[]);assert.equal(r.targets.filter(t=>t.status==='B-missing-evidence').length,23);assert.equal(r.verified,0);assert.equal(r.releaseAllowed,false);});
+test('even all 23 structurally complete synthetic attestations cannot verify or authorize release',()=>{const r=assess(candidate,matrix.map(sample));assert.equal(r.attestationComplete,23);assert.equal(r.verified,0);assert.equal(r.releaseAllowed,false);});
+test('reject stale build, fake digest, validator evidence, missing authorization and duplicate/unknown targets',()=>{const r=sample();for(const bad of [{...r,buildSha:'c'.repeat(40)},{...r,artifactSha256:'none'},{...r,evidenceKind:'native-validator'},{...r,authorizationAttested:false},{...r,targetId:'unknown'},{...r,releaseAllowed:true}])assert.throws(()=>assess(candidate,[bad]));assert.throws(()=>assess(candidate,[r,r]));});
+test('failed, blocked or skipped check never counts as complete',()=>{for(const status of ['fail','blocked','not-applicable']){const r=sample();r.checks.audio=status;const a=assess(candidate,[r]);assert.equal(a.attestationComplete,0);assert.equal(a.targets[0].status,'B-unresolved-checks');assert.equal(a.releaseAllowed,false);}});
+test('missing check, invalid status and null fail closed',()=>{const r=sample();delete r.checks.scan;assert.throws(()=>assess(candidate,[r]));const s=sample();s.checks.scan='skipped';assert.throws(()=>assess(candidate,[s]));assert.throws(()=>assess(candidate,[null]));});
