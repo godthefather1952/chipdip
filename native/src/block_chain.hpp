@@ -93,6 +93,17 @@ public:
   }
  }
  size_t latencyFrames()const noexcept{return bypassHistory.size();}
+ // A7 prepared graph preflight: use the existing exact parameter/rate checks.
+ bool acceptsEvent(const Event& e)const noexcept {
+  if(e.module>=modules.size())return false;const auto& m=modules[e.module];
+  if(e.parameter==Parameter::value)return validValue(e.target,m.spec);
+  const auto* p=parameterSpec(m.spec,e.parameter);return p&&valid(e.target,*p);
+ }
+ static size_t parameterCountForKind(std::string_view kind){
+  const auto s=std::find_if(registry.begin(),registry.end(),[&](const auto& x){return x.kind==kind;});
+  if(s==registry.end())throw std::invalid_argument("unknown graph module");
+  size_t n=0;for(unsigned k=0;k<static_cast<unsigned>(Parameter::count);++k)if(parameterSpec(*s,static_cast<Parameter>(k)))++n;return n;
+ }
  void reset() noexcept {bypassCursor=0;std::fill(bypassHistory.begin(),bypassHistory.end(),std::array<double,2>{});for(auto& m:modules){for(auto& s:m.channels)s.reset();m.value.set(m.spec.kind=="delay"?m.delayTarget:m.value.target,0);m.fadeLeft=0;m.mix.set(m.mix.target,0);m.gain.set(m.gain.target,0);m.q.set(m.q.target,0);for(auto key:{Parameter::ratio,Parameter::attack,Parameter::release,Parameter::makeup,Parameter::range,Parameter::frequency}){auto& r=m.ramp(key);r.set(r.target,0);}if(m.dyn){m.dyn->set({m.value.current,m.ratio.current,m.attack.current,m.release.current,m.makeup.current,m.range.current,m.mix.current,m.frequency.current});m.dyn->reset();}for(auto& s:m.channels){if(Stage::hasEqQ(m.spec.kind)||Stage::hasEqGain(m.spec.kind))m.applyEq(s,m.value.current,m.gain.current,m.q.current);else s.setRealtimeValue(m.value.current);}}}
  bool process(std::span<double*> audio,size_t frames,std::span<const Event> events={},std::span<const bool> bypass={}) noexcept {
   if(audio.size()!=count||frames>maxFrames||events.size()>maxEvents||(!bypass.empty()&&bypass.size()!=frames))return false;
