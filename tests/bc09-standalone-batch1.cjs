@@ -31,9 +31,6 @@ function state(params,row){const b=Buffer.alloc(8+params.length*12);b.writeUInt3
    p.params.forEach((q,i)=>{assert.equal(saved.readUInt32LE(8+i*12),q.id,'saved stable ID');assert.equal(saved.readDoubleLE(12+i*12),q.key==='mix'?1:q.key==='feedback'?.25:base.value,'saved default');});
    await assert.rejects(fs.stat(ownOut));await fs.writeFile(input,wav(base));run(bin,['--render-state',own,input,ownOut]);
    const rendered=await fs.readFile(ownOut),expectedLength=44+(Math.floor(base.rate*.4)+2048)*8;assert.equal(rendered.length,expectedLength,'saved-state render length');assert.equal(rendered.toString('ascii',0,4),'RIFF');assert.equal(rendered.toString('ascii',8,12),'WAVE');assert.equal(rendered.readUInt16LE(20),3);assert.equal(rendered.readUInt16LE(22),2);assert.equal(rendered.readUInt32LE(24),base.rate);for(let j=0;j<(rendered.length-44)/8;j++){const e=batch.expected(base,j);for(let ch=0;ch<2;ch++){const x=rendered.readFloatLE(44+j*8+ch*4);if(!(Math.abs(x-e[ch])<=2e-6))throw Error('GOLDEN_AUDIO_MISMATCH saved-state round trip '+c.batch+' frame '+j);}}
-   if(c.batch==='delay'){
-    const old=Buffer.from(saved.subarray(0,saved.length-12));old.writeUInt32LE(0x32534443);old.writeUInt32LE(2,4);const oldFile=path.join(src,'legacy-delay.state'),newFile=path.join(src,'migrated-delay.state'),oldOut=path.join(src,'legacy-delay.wav');await fs.writeFile(oldFile,old);run(bin,['--migrate-state',oldFile,newFile]);assert.deepEqual(await fs.readFile(newFile),saved);run(bin,['--render-state',oldFile,input,oldOut]);assert.deepEqual(await fs.readFile(oldOut),rendered);
-   }
    await Promise.all([own,ownOut].map(x=>fs.rm(x)));
    await fs.rm(input);console.log('PASS standalone '+c.batch+' own saved V2 state round trip and malformed state rejected atomically');
   }

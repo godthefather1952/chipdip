@@ -101,7 +101,7 @@ using FreshVst=std::function<std::pair<IPtr<IComponent>,IPtr<IEditController>>()
 // BC09-03 V2 state lifecycle: non-default value/mix saved, restored into a fresh component/controller,
 // parameters, re-save bytes and oracle audio verified; malformed and partially valid states rejected atomically.
 void distortionState(IComponent* component,IAudioProcessor* processor,const batch1::Fixture& f,const FreshVst& fresh){
- const bool fb=f.kind=="delay"||f.kind=="ping_pong_delay";const size_t n=fb?3:2;check(f.params.size()==n,"batch parameters");const auto& row=f.stateRow();
+ const bool fb=f.kind=="feedback_delay"||f.kind=="ping_pong_delay";const size_t n=fb?3:2;check(f.params.size()==n,"batch parameters");const auto& row=f.stateRow();
  ParameterChanges edits(static_cast<int32>(n));for(const auto& q:f.params)point(edits,q.id,0,(row.plain(q.key)-q.min)/(q.max-q.min));ProcessData edit{};edit.inputParameterChanges=&edits;ok(processor->process(edit),"distortion state edit");
  auto save=[](IComponent* c){MemoryStream s;ok(c->getState(&s),"distortion save");const auto* b=reinterpret_cast<const uint8_t*>(s.getData());return std::vector<uint8_t>(b,b+s.getSize());};
  auto load=[](IComponent* c,IEditController* e,std::vector<uint8_t> b){MemoryStream s(reinterpret_cast<char*>(b.data()),b.size());if(c->setState(&s)!=kResultOk)return false;ok(s.seek(0,IBStream::kIBSeekSet,nullptr),"distortion rewind");ok(e->setComponentState(&s),"distortion controller state");return true;};
@@ -116,7 +116,6 @@ void distortionState(IComponent* component,IAudioProcessor* processor,const batc
  for(const auto& b:{truncated,range,bad,partial})check(!load(c2.get(),e2.get(),b)&&save(c2.get())==bytes,"malformed distortion VST3 state accepted or partially applied");
  if(fb){auto missing=bytes;missing.erase(missing.begin()+8+2*12,missing.begin()+8+3*12);missing[4]=3;
   check(!load(c2.get(),e2.get(),missing)&&save(c2.get())==bytes,"missing V5 feedback rejected");
-  if(f.kind=="delay"){auto old=missing;old[3]=0x32;check(load(c2.get(),e2.get(),old),"delay V2 migration");const auto id=f.params.back().id;check(std::abs(e2->normalizedParamToPlain(id,e2->getParamNormalized(id))-.25)<1e-12,"legacy delay feedback");auto migrated=row;migrated.matrix[0]=.25;migrated.prepare();renderRow(c2.get(),p2.get(),migrated);check(load(c2.get(),e2.get(),bytes),"restore new delay state");}
  }
  renderRow(c2.get(),p2.get(),row);ok(e2->terminate(),"fresh controller terminate");ok(c2->terminate(),"fresh terminate");
  std::cout<<"PASS VST3 "<<f.kind<<(fb?" V5":" V2")<<" state fresh-instance restore, audio and atomic rejection\n";

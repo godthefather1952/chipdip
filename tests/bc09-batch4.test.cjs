@@ -11,7 +11,7 @@ const expected={
 };
 test('BC09-04 registers eight value/mix modulation modules as kinds 39-46',()=>{
  const names=Object.keys(registry);
- assert.equal(names.length,48);assert.deepEqual(names.slice(30,38),distortionKinds);assert.deepEqual(names.slice(38,46),modulationKinds);assert.deepEqual(Object.keys(expected),modulationKinds);
+ assert.equal(names.length,49);assert.deepEqual(names.slice(30,38),distortionKinds);assert.deepEqual(names.slice(38,46),modulationKinds);assert.deepEqual(Object.keys(expected),modulationKinds);
  assert.equal(Object.keys(kinds).length,11,'legacy V1 schema stays frozen');
  assert(names.includes('tremolo')&&names.includes('chorus'),'legacy tremolo/chorus retained');
  for(const kind of modulationKinds){
@@ -22,7 +22,7 @@ test('BC09-04 registers eight value/mix modulation modules as kinds 39-46',()=>{
 });
 test('BC09-04 native registry header matches the JSON descriptors',()=>{
  const header=fs.readFileSync(path.join(__dirname,'../native/src/module_registry.hpp'),'utf8');
- assert.match(header,/std::array<ModuleSpec,48> registry/);
+ assert.match(header,/std::array<ModuleSpec,49> registry/);
  for(const kind of modulationKinds){const [min,max,def]=expected[kind];assert(header.includes(`{"${kind}",{${min},${max},${def},5},{0,1,1,5}}`),kind+' header entry');}
 });
 test('BC09-04 export contracts, stable IDs, V1 rejection and bounds',()=>{

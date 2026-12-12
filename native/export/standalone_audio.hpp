@@ -34,7 +34,7 @@ inline Values readState(const std::filesystem::path& file){
  }
  for(size_t i=0;i<N;++i)if(!seen[i]){
   if(feedbackState){throw std::runtime_error("missing state parameter");}const auto& p=generated::params[i];
-  if(p.key==17){if(std::string_view(p.kind)=="delay")continue;throw std::runtime_error("missing state parameter");}
+  if(p.key==17)throw std::runtime_error("missing state parameter");
   if(!(!dynamics&&p.dynamics)&&!(legacy&&p.key!=0)&&!(oldV2&&p.key>1)){throw std::runtime_error("missing state parameter");}
  }
  if(in.peek()!=EOF)throw std::runtime_error("trailing state data");return v;

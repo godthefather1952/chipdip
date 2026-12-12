@@ -143,7 +143,7 @@ bool CLAP_ABI load(const clap_plugin_t* p,const clap_istream_t* stream){
  }
  for(size_t i=0;i<N;++i)if(!seen[i]){
   if(feedbackState){return false;}const auto& p=generated::params[i];
-  if(p.key==17){if(std::string_view(p.kind)=="delay")continue;return false;}
+  if(p.key==17)return false;
   if(!(!dynamics&&p.dynamics)&&!(legacy&&p.key!=0)&&!(oldV2&&p.key>1)){return false;}
  }
  if(dynamics&&!bypassSeen)return false;

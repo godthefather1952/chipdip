@@ -54,7 +54,9 @@ class BlockChain {
    if(!fadeLeft)return stage.process(x);
    const double y=delayTap(stage);stage.buffer[stage.cursor]=x+stage.delayFeedback*y;stage.cursor=(stage.cursor+1)%stage.buffer.size();return .75*x+.25*y;
   }
-  static bool timed(std::string_view k)noexcept{return k=="delay"||k=="ping_pong_delay";}
+  static bool timed(std::string_view k)noexcept{return k=="delay"||k=="feedback_delay"||k=="ping_pong_delay";}
+  // Legacy `delay` keeps its fixed .25 feedback and V1/V2 parameter list; only the new kinds expose slot 17.
+  static bool feedbackKind(std::string_view k)noexcept{return k=="feedback_delay"||k=="ping_pong_delay";}
   std::array<double,2> pingPong(const std::array<double,2>& x,double fb)noexcept{
    std::array<double,2> tap{};for(size_t c=0;c<channels.size();++c)tap[c]=delayTap(channels[c]);
    for(size_t c=0;c<channels.size();++c){auto& s=channels[c];s.buffer[s.cursor]=x[c]+fb*tap[channels.size()==2?1-c:c];s.cursor=(s.cursor+1)%s.buffer.size();}
@@ -81,7 +83,7 @@ class BlockChain {
    case Parameter::makeup:return s.kind=="studio_compressor"?&dynMakeup:nullptr;
    case Parameter::range:return s.kind=="studio_gate"||s.kind=="downward_expander"||s.kind=="de_esser"?&dynRange:nullptr;
    case Parameter::frequency:return s.kind=="de_esser"?&detectorFrequency:nullptr;
-   case Parameter::feedback:return Module::timed(s.kind)?&delayFeedbackSpec:nullptr;
+   case Parameter::feedback:return Module::feedbackKind(s.kind)?&delayFeedbackSpec:nullptr;
    default:return nullptr;}
  }
  size_t rampFrames(const ParameterSpec& s) const noexcept {const double n=rate*(s.smoothingMs/1000); // finite even at DBL_MAX for the registered ramps
@@ -97,7 +99,7 @@ public:
   modules.reserve(config.size());
   for(const auto& c:config){auto s=std::find_if(registry.begin(),registry.end(),[&](const auto& x){return x.kind==c.kind;});
    if(s==registry.end()||!validValue(c.value,*s)||!valid(c.mix,s->mix)||!valid(c.gain,eqGain)||!valid(c.q,eqQ)||(!Stage::hasEqGain(c.kind)&&c.gain!=eqGain.initial)||(!Stage::hasEqQ(c.kind)&&c.q!=eqQ.initial))throw std::invalid_argument("invalid module configuration");
-   if(!valid(c.feedback,delayFeedbackSpec)||(!Module::timed(c.kind)&&c.feedback!=.25))throw std::invalid_argument("invalid feedback");
+   if(!valid(c.feedback,delayFeedbackSpec)||(!Module::feedbackKind(c.kind)&&c.feedback!=.25))throw std::invalid_argument("invalid feedback");
    for(unsigned k=0;k<static_cast<unsigned>(Parameter::count);++k)if(parameterSpec(*s,static_cast<Parameter>(k)))++parameters;
    if(parameters>maxChainParameters)throw std::invalid_argument("chain exceeds 96 DSP parameters");
    if(auto kind=dynamicsKind(c.kind)){if(!dynamics::valid(*kind,{c.value,c.ratio,c.attack,c.release,c.makeup,c.range,c.mix,c.frequency}))throw std::invalid_argument("invalid dynamics parameters");}

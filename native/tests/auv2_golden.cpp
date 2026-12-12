@@ -148,7 +148,7 @@ void closeBatchUnit(AudioUnit unit){ok(AudioUnitUninitialize(unit),"batch uninit
 // BC09-03 ClassInfo lifecycle: non-default value/mix saved by one instance, restored into a fresh instance,
 // parameters/payload/audio verified; malformed and partially valid processor payloads rejected atomically.
 void distortionState(AudioComponent component,const batch1::Fixture& f){
- const bool fb=f.kind=="delay"||f.kind=="ping_pong_delay";const size_t n=fb?3:2;check(f.params.size()==n,"batch parameters");const auto& row=f.stateRow();
+ const bool fb=f.kind=="feedback_delay"||f.kind=="ping_pong_delay";const size_t n=fb?3:2;check(f.params.size()==n,"batch parameters");const auto& row=f.stateRow();
  auto plist=[](AudioUnit u){CFPropertyListRef state=nullptr;UInt32 n=sizeof(state);ok(AudioUnitGetProperty(u,kAudioUnitProperty_ClassInfo,kAudioUnitScope_Global,0,&state,&n),"distortion class info");check(state&&CFGetTypeID(state)==CFDictionaryGetTypeID(),"distortion dictionary");return state;};
  auto payload=[](CFPropertyListRef state){auto raw=static_cast<CFDataRef>(CFDictionaryGetValue(static_cast<CFDictionaryRef>(state),CFSTR("Processor State")));check(raw&&CFGetTypeID(raw)==CFDataGetTypeID(),"distortion processor payload");return std::vector<uint8_t>(CFDataGetBytePtr(raw),CFDataGetBytePtr(raw)+CFDataGetLength(raw));};
  auto current=[&](AudioUnit u){auto st=plist(u);auto b=payload(st);CFRelease(st);return b;};

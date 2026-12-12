@@ -116,7 +116,7 @@ void benchmark(){
  std::sort(t.begin(),t.end());std::cout<<"D08_BENCHMARK "<<kind<<" ns/stereo-frame="<<t[2]<<" budget=2500\n";req(t[2]>0&&t[2]<=2500,"budget");
 }
 }
-int main(int argc,char** argv){try{req(argc==2,"kind");kind=argv[1];req(rotary()||ping()||kind=="delay","known kind");
+int main(int argc,char** argv){try{req(argc==2,"kind");kind=argv[1];req(rotary()||ping()||kind=="feedback_delay","known kind");
  for(double sr:{44100.,48000.,88200.,96000.,192000.,384000.,768000.}){for(size_t ch:{1u,2u}){fixture(sr,ch);if(!rotary())impulse(sr,ch);}if(rotary())rotaryQuality(sr);}
  benchmark();std::cout<<"PASS D08 "<<kind<<" max_oracle_error="<<maxError<<"\n";return 0;
  }catch(const Mismatch&){return 42;}catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}}

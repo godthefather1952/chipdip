@@ -37,7 +37,7 @@ int main(int argc,char** argv){
   std::cout<<std::setprecision(9)<<"{\"sampleRate\":"<<sr<<",\"frames\":"<<frames<<",\"inputRmsDb\":"<<input.rmsDb()<<",\"outputRmsDb\":"<<output.rmsDb()<<",\"outputPeakDb\":"<<output.peakDb()<<",\"previewClippedFrames\":"<<clipped;
   if(!v2mode)writeAnalysis(std::cout,stages,level);
   else{
-   const bool timeVarying=std::any_of(configs.begin(),configs.end(),[](const auto& c){return c.kind=="delay"||c.kind=="ping_pong_delay"||c.kind=="rotary_speaker"||c.kind=="chorus"||c.kind=="tremolo"||c.kind=="ambience";});
+   const bool timeVarying=std::any_of(configs.begin(),configs.end(),[](const auto& c){return c.kind=="delay"||c.kind=="feedback_delay"||c.kind=="ping_pong_delay"||c.kind=="rotary_speaker"||c.kind=="chorus"||c.kind=="tremolo"||c.kind=="ambience";});
    writeAnalysisWith(std::cout,[&](double hz,double db){chipdip::v2::BlockChain probeChain(configs,1,sr);CoherentProbe capture(hz);const double amp=linear(db),w=2*std::numbers::pi*hz/sr;std::array<double,256> buf{};std::array<double*,1> ptr{buf.data()};for(int at=0;at<2*measurementFrames;at+=256){const int n=std::min(256,2*measurementFrames-at);for(int i=0;i<n;++i)buf[i]=amp*std::sin(w*(at+i));if(!probeChain.process(ptr,n))throw std::runtime_error("block probe failed");for(int i=0;i<n;++i)capture.push(buf[i],at+i);}return capture.finish();},level,timeVarying?"builtin-fixed-window-tone-v1":"builtin-steady-tone-v1");
   }
   std::cout<<"}"<<std::endl;

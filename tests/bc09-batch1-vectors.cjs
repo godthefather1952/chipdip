@@ -6,9 +6,9 @@ const advancedKinds=['resonant_lowpass','resonant_highpass','tilt_eq','lowpass_2
 const distortionKinds=['soft_clipper','hard_clipper','overdrive','tube_saturation','tape_saturation','waveshaper','bitcrusher','sample_rate_reducer'];
 const modulationKinds=['vibrato','flanger','phaser','ring_modulator','auto_filter','harmonic_tremolo','auto_pan','stereo_tremolo'];
 const gainKinds=new Set([...kinds.slice(3,6),'tilt_eq']),qKinds=new Set([...kinds.slice(3),'resonant_lowpass','resonant_highpass']),q0=Math.SQRT1_2;
-const delayKinds=['delay','ping_pong_delay','rotary_speaker'];
+const delayKinds=['feedback_delay','ping_pong_delay','rotary_speaker'];
 const mutations={
- delay:['dsp.hpp','buffer[cursor]=x+delayFeedback*y;cursor=(cursor+1)%buffer.size();return .75*x+.25*y;','buffer[cursor]=x+.8*delayFeedback*y;cursor=(cursor+1)%buffer.size();return .75*x+.25*y;'],
+ feedback_delay:['dsp.hpp','buffer[cursor]=x+delayFeedback*y;cursor=(cursor+1)%buffer.size();return .75*x+.25*y;','buffer[cursor]=x+.8*delayFeedback*y;cursor=(cursor+1)%buffer.size();return .75*x+.25*y;'],
  ping_pong_delay:['block_chain.hpp','fb*tap[channels.size()==2?1-c:c]','fb*tap[c]'],
  rotary_speaker:['dsp.hpp','rate*(.0025+.00075*horn)','rate*(.0025+.0005*horn)'],
  dc_blocker:['dsp.hpp','b0=inv;b1=-inv;','b0=inv;b1=inv;'],
@@ -108,7 +108,7 @@ function matrix(kind,rate,value,mix,gain,q,hz){
 }
 function cases(kind){
  if(delayKinds.includes(kind))return [44100,48000,88200,96000,192000].flatMap(rate=>{
- const settings=kind==='rotary_speaker'?[[1.5,1,.25],[4,.5,.25],[4,0,.25],[6,1,.25]]:kind==='delay'?[[75,1,.25],[20,.5,.5],[20,0,.8],[20,1,.8]]:[[250,1,.25],[40,.5,.5],[40,0,.8],[40,1,.8]];
+ const settings=kind==='rotary_speaker'?[[1.5,1,.25],[4,.5,.25],[4,0,.25],[6,1,.25]]:kind==='feedback_delay'?[[75,1,.25],[20,.5,.5],[20,0,.8],[20,1,.8]]:[[250,1,.25],[40,.5,.5],[40,0,.8],[40,1,.8]];
  return settings.map(([value,mix,feedback])=>({kind,rate,value,mix,feedback,gain:0,q:q0,hz:0,matrix:[feedback,0,0,0,0,0,0,0]}));});
  const base=registry[kind].parameters.value.default;
  if(modulationKinds.includes(kind))return [44100,48000,96000].flatMap(rate=>modulationValues[kind].flatMap(value=>[1,.5,0].map(mix=>({kind,rate,value,mix,gain:0,q:q0,hz:0,matrix:[0,0,0,0,0,0,0,0]}))));
@@ -140,7 +140,7 @@ function expected(row,frame){
     if(row.kind==='rotary_speaker'){for(let c=0;c<2;c++){const sign=c?-1:1,h=sign*Math.sin(2*Math.PI*row.value*i/row.rate),d=sign*Math.sin(Math.PI*row.value*i/row.rate);
      low[c]=a*low[c]+(1-a)*x[c];w[c][i]=x[c]-low[c];lo[c][i]=low[c];
      wet[c]=read(w[c],i-row.rate*(2.5+.75*h)/1000)*(.75+.25*h)+read(lo[c],i-row.rate*(4+1.2*d)/1000)*(.85+.15*d);}}
-    else{const tap=[at(w[0],i-D),at(w[1],i-D)];for(let c=0;c<2;c++){w[c][i]=x[c]+row.feedback*tap[row.kind==='ping_pong_delay'?1-c:c];wet[c]=row.kind==='delay'?.75*x[c]+.25*tap[c]:tap[c];}}
+    else{const tap=[at(w[0],i-D),at(w[1],i-D)];for(let c=0;c<2;c++){w[c][i]=x[c]+row.feedback*tap[row.kind==='ping_pong_delay'?1-c:c];wet[c]=row.kind==='feedback_delay'?.75*x[c]+.25*tap[c]:tap[c];}}
     for(let c=0;c<2;c++)row.oracle[2*i+c]=x[c]+row.mix*(wet[c]-x[c]);
    }
   }return [row.oracle[2*frame],row.oracle[2*frame+1]];

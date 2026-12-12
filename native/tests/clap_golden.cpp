@@ -114,7 +114,7 @@ void renderRow(const clap_plugin_t* p,const batch1::Row& row){
 // BC09-03 V2 state lifecycle for value/mix distortion exports: save non-default values, restore into a
 // fresh instance, verify parameters and audio, and require atomic rejection of malformed records.
 void distortionState(const clap_plugin_t* p,const clap_plugin_params_t* params,const batch1::Fixture& f,const std::function<const clap_plugin_t*()>& fresh){
- auto* st=static_cast<const clap_plugin_state_t*>(p->get_extension(p,CLAP_EXT_STATE));const bool fb=f.kind=="delay"||f.kind=="ping_pong_delay";const size_t n=fb?3:2;req(st&&f.params.size()==n,"batch state interfaces");
+ auto* st=static_cast<const clap_plugin_state_t*>(p->get_extension(p,CLAP_EXT_STATE));const bool fb=f.kind=="feedback_delay"||f.kind=="ping_pong_delay";const size_t n=fb?3:2;req(st&&f.params.size()==n,"batch state interfaces");
  const auto& row=f.stateRow();
  for(const auto& q:f.params){Input edit(q.id,row.plain(q.key),0);params->flush(p,&edit.api,nullptr);}
  auto save=[](const clap_plugin_t* x){auto* s=static_cast<const clap_plugin_state_t*>(x->get_extension(x,CLAP_EXT_STATE));Stream b;clap_ostream_t out{&b,writeState};req(s&&s->save(x,&out),"distortion save");return b.bytes;};
@@ -131,7 +131,6 @@ void distortionState(const clap_plugin_t* p,const clap_plugin_params_t* params,c
  auto partial=bytes;const double other=f.rows.front().value;std::memcpy(partial.data()+12,&other,8);std::memcpy(partial.data()+24,&qn,8);req(!load(q,partial)&&save(q)==bytes,"partially valid distortion state applied");
  if(fb){auto missing=bytes;missing.resize(bytes.size()-12);missing[4]=2;
   req(!load(q,missing)&&save(q)==bytes,"missing V5 feedback rejected");auto badFb=bytes;const double invalid=.96;std::memcpy(badFb.data()+badFb.size()-8,&invalid,8);req(!load(q,badFb)&&save(q)==bytes,"bad feedback rejected");
-  if(f.kind=="delay"){auto old=missing;old[3]=0x32;req(load(q,old),"legacy delay V2 migration");double value=0;req(qp->get_value(q,f.params.back().id,&value)&&value==.25,"legacy feedback default");auto migrated=row;migrated.matrix[0]=.25;migrated.prepare();renderRow(q,migrated);req(load(q,bytes),"restore new delay state");}
  }
  renderRow(q,row);q->destroy(q);
  std::cout<<"PASS CLAP "<<f.kind<<(fb?" V5":" V2")<<" state fresh-instance restore, audio and atomic rejection\n";

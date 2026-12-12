@@ -12,7 +12,7 @@ namespace chipdip {
 inline double db(double x){return 20.0*std::log10(std::max(x,1e-12));}
 inline double linear(double x){return std::pow(10.0,x/20.0);}
 struct Stage{
- enum class Kind{gain,lowpass,saturation,highpass,compressor,limiter,gate,delay,tremolo,chorus,ambience,dc_blocker,stereo_width,stereo_balance,low_shelf,high_shelf,parametric_bell,notch,bandpass,allpass,resonant_lowpass,resonant_highpass,tilt_eq,lowpass_24,highpass_24,soft_clipper,hard_clipper,overdrive,tube_saturation,tape_saturation,waveshaper,bitcrusher,sample_rate_reducer,vibrato,flanger,phaser,ring_modulator,auto_filter,harmonic_tremolo,auto_pan,stereo_tremolo,rotary_speaker,ping_pong_delay};
+ enum class Kind{gain,lowpass,saturation,highpass,compressor,limiter,gate,delay,tremolo,chorus,ambience,dc_blocker,stereo_width,stereo_balance,low_shelf,high_shelf,parametric_bell,notch,bandpass,allpass,resonant_lowpass,resonant_highpass,tilt_eq,lowpass_24,highpass_24,soft_clipper,hard_clipper,overdrive,tube_saturation,tape_saturation,waveshaper,bitcrusher,sample_rate_reducer,vibrato,flanger,phaser,ring_modulator,auto_filter,harmonic_tremolo,auto_pan,stereo_tremolo,rotary_speaker,ping_pong_delay,feedback_delay};
  Kind kind; double value,state=0,coefficient=0,envelope=0,phase=0,rate=0,attack=0,release=0;
  // New filters: normalized bilinear-transform coefficients, transposed direct form II.
  double b0=1,b1=0,b2=0,a1=0,a2=0,z1=0,z2=0;
@@ -123,7 +123,7 @@ struct Stage{
  static constexpr size_t maxHistorySamples=8u*1024u*1024u;
  static size_t historySamples(const std::string& name,double sr){
   if(!std::isfinite(sr)||sr<=0)throw std::invalid_argument("invalid sample rate");
-  double n=0;if(name=="delay")n=std::ceil(sr*.1)+1;else if(name=="ping_pong_delay")n=std::ceil(sr)+1;else if(name=="rotary_speaker")n=2*(std::ceil(sr*.006)+2);else if(name=="chorus")n=std::ceil(sr*.025)+2;else if(name=="ambience")n=std::max(1.,std::round(sr*.037));else if(name=="vibrato")n=std::ceil(sr*.009)+2;else if(name=="flanger")n=std::ceil(sr*.006)+2;
+  double n=0;if(name=="delay"||name=="feedback_delay")n=std::ceil(sr*.1)+1;else if(name=="ping_pong_delay")n=std::ceil(sr)+1;else if(name=="rotary_speaker")n=2*(std::ceil(sr*.006)+2);else if(name=="chorus")n=std::ceil(sr*.025)+2;else if(name=="ambience")n=std::max(1.,std::round(sr*.037));else if(name=="vibrato")n=std::ceil(sr*.009)+2;else if(name=="flanger")n=std::ceil(sr*.006)+2;
   if(!std::isfinite(n)||n>maxHistorySamples)throw std::invalid_argument("DSP history resource limit");return static_cast<size_t>(n);
  }
  Stage(const std::string& name,double v,double sr):value(v),rate(sr){
@@ -134,6 +134,7 @@ struct Stage{
   else if((name=="compressor"||name=="gate")&&v>=-60&&v<=0){kind=name=="compressor"?Kind::compressor:Kind::gate;coefficient=linear(v);attack=std::exp(-1/(.005*sr));release=std::exp(-1/(.05*sr));}
   else if(name=="limiter"&&v>=-24&&v<=0){kind=Kind::limiter;coefficient=linear(v);}
   else if(name=="delay"&&v>=1&&v<=100){kind=Kind::delay;buffer.assign(historySamples(name,sr),0);delaySamples=std::max<size_t>(1,std::lround(sr*v/1000));}
+  else if(name=="feedback_delay"&&v>=1&&v<=100){kind=Kind::feedback_delay;buffer.assign(historySamples(name,sr),0);delaySamples=std::max<size_t>(1,std::lround(sr*v/1000));}
   else if(name=="ping_pong_delay"&&v>=10&&v<=1000&&sr<=768000){kind=Kind::ping_pong_delay;buffer.assign(historySamples(name,sr),0);delaySamples=std::max<size_t>(1,std::lround(sr*v/1000));}
   else if(name=="rotary_speaker"&&v>=.1&&v<=8&&sr<=768000){kind=Kind::rotary_speaker;buffer.assign(historySamples(name,sr)/2,0);rotaryDrum.assign(buffer.size(),0);coefficient=2*std::numbers::pi*v/sr;rotarySplit=-std::expm1(-2*std::numbers::pi*800/sr);}
   else if((name=="tremolo"||name=="chorus")&&v>=.1&&v<=10){kind=name=="tremolo"?Kind::tremolo:Kind::chorus;coefficient=2*std::numbers::pi*v/sr;if(kind==Kind::chorus)buffer.assign(historySamples(name,sr),0);}
@@ -158,7 +159,7 @@ struct Stage{
    case Kind::saturation:if(v<1||v>8)return false;coefficient=1/std::tanh(v);break;
    case Kind::compressor:case Kind::gate:if(v<-60||v>0)return false;coefficient=linear(v);break;
    case Kind::limiter:if(v<-24||v>0)return false;coefficient=linear(v);break;
-   case Kind::delay:if(v<1||v>100)return false;delaySamples=std::max<size_t>(1,std::lround(rate*v/1000));break;
+   case Kind::delay:case Kind::feedback_delay:if(v<1||v>100)return false;delaySamples=std::max<size_t>(1,std::lround(rate*v/1000));break;
    case Kind::ping_pong_delay:if(v<10||v>1000)return false;delaySamples=std::max<size_t>(1,std::lround(rate*v/1000));break;
    case Kind::rotary_speaker:if(v<.1||v>8)return false;coefficient=2*std::numbers::pi*v/rate;break;
    case Kind::tremolo:case Kind::chorus:if(v<.1||v>10)return false;coefficient=2*std::numbers::pi*v/rate;break;
@@ -185,7 +186,8 @@ struct Stage{
    case Kind::compressor:{const double e=follow(x);return x*(e>coefficient?std::pow(coefficient/e,.75):1);}
    case Kind::limiter:return std::clamp(x,-coefficient,coefficient);
    case Kind::gate:return follow(x)>=coefficient?x:0;
-   case Kind::delay:{const auto tap=(cursor+buffer.size()-delaySamples)%buffer.size();const double y=buffer[tap];buffer[cursor]=x+delayFeedback*y;cursor=(cursor+1)%buffer.size();return .75*x+.25*y;}
+   case Kind::delay:{const auto tap=(cursor+buffer.size()-delaySamples)%buffer.size();const double y=buffer[tap];buffer[cursor]=x+.25*y;cursor=(cursor+1)%buffer.size();return .75*x+.25*y;}
+   case Kind::feedback_delay:{const auto tap=(cursor+buffer.size()-delaySamples)%buffer.size();const double y=buffer[tap];buffer[cursor]=x+delayFeedback*y;cursor=(cursor+1)%buffer.size();return .75*x+.25*y;}
    case Kind::ping_pong_delay:{const double y=buffer[(cursor+buffer.size()-delaySamples)%buffer.size()];buffer[cursor]=x+delayFeedback*y;cursor=(cursor+1)%buffer.size();return y;}
    case Kind::rotary_speaker:{
     const double sign=stereo&&channel==1?-1.:1.,horn=sign*std::sin(advancePhase()),drum=sign*std::sin(drumPhase);
