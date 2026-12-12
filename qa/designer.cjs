@@ -282,6 +282,8 @@ async function run(){
   await check('Designer tools: smart-guide drag, marquee, align, distribute, duplicate, nudge, undo, save and reopen',async()=>{
    const p={version:2,name:'Designer tools',toneHz:440,inputDb:-18,modules:[{id:'g1',kind:'gain',parameters:{value:-6}},{id:'lp1',kind:'lowpass',parameters:{value:3000}},{id:'hp1',kind:'highpass',parameters:{value:80}}],
     layout:{version:2,width:720,height:400,background:'#202024',accent:'#dcef48',controls:[{moduleId:'g1',key:'value',type:'knob',label:'Gain',x:0,y:0},{moduleId:'lp1',key:'value',type:'knob',label:'Tone',x:300,y:44},{moduleId:'hp1',key:'value',type:'slider',label:'Cut',x:560,y:200}]}};
+   // The capacity check leaves a cancelling chooser stub; restore the project-file selection.
+   await app.evaluate(({dialog},{file,directory})=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:file});dialog.showOpenDialog=async(_w,o)=>({canceled:false,filePaths:[o?.properties?.includes('openDirectory')?directory:file]});},{file:path.join(work,'layout.chipdip'),directory:work});
    await fs.writeFile(path.join(work,'layout.chipdip'),JSON.stringify(p));await page.evaluate(()=>status('Opening designer tools project'));
    await el('open').click();await waitText('status','Project opened.');
    const ctl=(m,k='value')=>page.locator(`#layout-canvas g[data-module="${m}"][data-parameter="${k}"]`);
