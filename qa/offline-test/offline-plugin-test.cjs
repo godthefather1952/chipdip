@@ -61,7 +61,7 @@ function linuxIsolated(command, args) {
   run('sudo', ['-n', 'unshare', '--net', '--', 'setpriv',
     '--reuid=' + process.getuid(), '--regid=' + process.getgid(), '--init-groups',
     'bash', '-euc',
-    'test "$(readlink /proc/self/ns/net)" != "$1"; shift; test "$(ls /sys/class/net | sort)" = lo || test "$(ip -o link show | wc -l)" -eq 1; test -z "$(ip route show)"; test -z "$(ip -6 route show)"; echo "Verified isolated network namespace: $(readlink /proc/self/ns/net)"; exec "$@"',
+    'test "$(readlink /proc/self/ns/net)" != "$1"; shift; test "$(ip -o link show | wc -l)" -eq 1; ip -o link show lo >/dev/null; test -z "$(ip route show)"; test -z "$(ip -6 route show)"; echo "Verified isolated network namespace: $(readlink /proc/self/ns/net)"; exec "$@"',
     'offline', before.stdout.trim(), command, ...args]);
 }
 function windowsIsolated(executables, commands, probe) {
