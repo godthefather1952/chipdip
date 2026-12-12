@@ -8,7 +8,7 @@ const {registry,normalize,parameterIds}=require('../project-engine/module-regist
 const MANIFEST_VERSION=1;
 const CATEGORIES=Object.freeze(['utility','dynamics','eq','saturation','modulation','delay']);
 const EXPORT_TARGETS=Object.freeze(['clap','vst3','standalone','auv2']);
-const LICENSES=Object.freeze(['CHIPDIP-first-party']);
+const LICENSES=Object.freeze(['CC0-1.0']);
 // Fixed, reviewed list. Nothing is discovered from disk or the network.
 const BUILTIN_FILES=Object.freeze(['gain-utility.json','studio-compressor.json','three-band-eq.json']);
 const ROLE=/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;

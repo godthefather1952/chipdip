@@ -25,7 +25,8 @@ const mod=(p,kind)=>p.modules.find(m=>m.kind===kind);
 const fr=(r,hz)=>r.analysis.frequencyResponse.find(x=>x.hz===hz).fundamentalGainDb;
 const lvl=(r,db)=>r.analysis.levelResponse.find(x=>x.inputPeakDb===db).outputRmsDb;
 
-test('three shipped templates, each a valid canonical project with original provenance',()=>{
+test('three shipped templates, each a valid canonical project with original CC0-1.0 provenance',()=>{
+ assert.match(fs.readFileSync(path.join(dir,'..','LICENSE-TEMPLATES.md'),'utf8'),/CC0-1\.0[\s\S]*does not license the CHIPDIP/);
  const all=onDisk();
  assert.deepEqual(all.map(t=>t.id).sort(),['chipdip.gain-utility','chipdip.studio-compressor','chipdip.three-band-eq']);
  assert.deepEqual(templates.list().map(t=>t.id).sort(),all.map(t=>t.id).sort());
@@ -33,6 +34,7 @@ test('three shipped templates, each a valid canonical project with original prov
   assert.equal(templates.validateManifest(structuredClone(t)).id,t.id);
   assert.deepEqual(normalize(t.project),t.project,t.id+' is canonical under the project-engine validator');
   assert.equal(t.provenance.origin,'original');
+  assert.equal(t.provenance.license,'CC0-1.0');
   assert.ok(t.project.layout.controls.length>=2,t.id+' has bound controls');
   for(const target of t.exportTargets)assert.ok(parameterIds(t.project,target).length>0);
  }
@@ -125,6 +127,7 @@ test('rejects unknown versions, unknown kinds, duplicate IDs, invalid bindings a
  bad(E,t=>{t.requires.moduleKinds=['low_shelf','high_shelf','parametric_bell'];},/sorted and unique/);
  bad(G,t=>{t.provenance.origin='extracted';},/provenance/);
  bad(G,t=>{t.provenance.license='GPL-3.0';},/provenance/);
+ for(const l of ['CHIPDIP-first-party','CC0','cc0-1.0','MIT','',null])bad(G,t=>{t.provenance.license=l;},/provenance/);
  bad(G,t=>{t.exportTargets=['clap','aax'];},/exportTargets/);
  bad(G,t=>{t.exportTargets=[];},/exportTargets/);
  bad(G,t=>{t.version='1.0';},/semantic/);
