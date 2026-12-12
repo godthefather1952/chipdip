@@ -6,7 +6,7 @@ const {validateProject:validate}=require('../../packages/project-engine/project-
 const {createRecoveryStore,checkRevisionId}=require('../../packages/project-engine/project-recovery.cjs');
 let projectStore,projectFile=null,projectBusy=false;
 async function exclusive(fn){if(projectBusy)throw Error('Project operation already running');projectBusy=true;try{return await fn();}finally{projectBusy=false;}}
-const dspArgs=p=>p.version===2?['--v2-advanced',...p.modules.flatMap(m=>[m.kind,...['value','mix','gain','q','ratio','attack','release','makeup','range','frequency'].map(k=>String(m.parameters[k]??({gain:0,q:Math.SQRT1_2,ratio:4,attack:10,release:100,makeup:0,range:80,frequency:6000})[k]))])]:p.modules.flatMap(m=>[m.kind,String(m.value)]);const exec=promisify(execFile);
+const dspArgs=p=>p.version===2?['--v2-feedback',...p.modules.flatMap(m=>[m.kind,...['value','mix','gain','q','ratio','attack','release','makeup','range','frequency','feedback'].map(k=>String(m.parameters[k]??({gain:0,q:Math.SQRT1_2,ratio:4,attack:10,release:100,makeup:0,range:80,frequency:6000,feedback:.25})[k]))])]:p.modules.flatMap(m=>[m.kind,String(m.value)]);const exec=promisify(execFile);
 const {inspectPlugin}=require('../../packages/plugin-intelligence/inspect.cjs');
 const {registry}=require('../../packages/plugin-intelligence/registry.cjs');
 const {presetStore}=require('../../packages/preset-engine/presets.cjs');
@@ -15,6 +15,7 @@ const {createEngine}=require('../../packages/ai-engine/engine.cjs');
 const {makeOllamaAdapter}=require('../../packages/ai-engine/ollama.cjs');
 const {plan,exportSource}=require('../../packages/export-engine/clap.cjs');
 const {vstPlan,exportVst3}=require('../../packages/export-engine/vst3.cjs');
+const {layoutPlan}=require('../../packages/export-engine/layout.cjs');
 let window,latest=null,busy=false,pluginStore,pluginBusy=false,presets,aiBusy=false,exportBusy=false;
 const localAI=createEngine(makeOllamaAdapter());
 const {configureResources,nativeExecutable:nativeBin}=require('../../packages/build-engine/resources.cjs');
@@ -107,14 +108,14 @@ function setup(){
   if(format!=='clap'&&format!=='vst3')throw Error('Select CLAP or VST3');
   if(typeof folderName!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/.test(folderName))throw Error('Folder name must use 1–48 letters, numbers, _ or -');
   // Reject invalid identity, unsupported DSP/layout and collisions before opening a dialog.
-  (format==='clap'?plan:vstPlan)(p,identity);
+  const warnings=layoutPlan((format==='clap'?plan:vstPlan)(p,identity)).warnings;
   exportBusy=true;
   try{
    const selected=await dialog.showOpenDialog(window,{title:'Choose a folder for generated plugin source',properties:['openDirectory','createDirectory']});
    if(selected.canceled)return null;
    const destination=path.join(selected.filePaths[0],folderName);
    try{await (format==='clap'?exportSource:exportVst3)(p,identity,destination);}catch(e){if(e.code==='EEXIST')throw Error('That source folder already exists. Choose a new folder name.');throw e;}
-   return {format,folderName,destination};
+   return {format,folderName,destination,warnings};
   }finally{exportBusy=false;}
  });
  handle('audio:render',async(p)=>{

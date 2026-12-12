@@ -101,12 +101,12 @@ using FreshVst=std::function<std::pair<IPtr<IComponent>,IPtr<IEditController>>()
 // BC09-03 V2 state lifecycle: non-default value/mix saved, restored into a fresh component/controller,
 // parameters, re-save bytes and oracle audio verified; malformed and partially valid states rejected atomically.
 void distortionState(IComponent* component,IAudioProcessor* processor,const batch1::Fixture& f,const FreshVst& fresh){
- check(f.params.size()==2,"distortion parameters");const auto& row=f.stateRow();
- ParameterChanges edits(2);for(const auto& q:f.params)point(edits,q.id,0,(row.plain(q.key)-q.min)/(q.max-q.min));ProcessData edit{};edit.inputParameterChanges=&edits;ok(processor->process(edit),"distortion state edit");
+ const bool fb=f.kind=="feedback_delay"||f.kind=="ping_pong_delay";const size_t n=fb?3:2;check(f.params.size()==n,"batch parameters");const auto& row=f.stateRow();
+ ParameterChanges edits(static_cast<int32>(n));for(const auto& q:f.params)point(edits,q.id,0,(row.plain(q.key)-q.min)/(q.max-q.min));ProcessData edit{};edit.inputParameterChanges=&edits;ok(processor->process(edit),"distortion state edit");
  auto save=[](IComponent* c){MemoryStream s;ok(c->getState(&s),"distortion save");const auto* b=reinterpret_cast<const uint8_t*>(s.getData());return std::vector<uint8_t>(b,b+s.getSize());};
  auto load=[](IComponent* c,IEditController* e,std::vector<uint8_t> b){MemoryStream s(reinterpret_cast<char*>(b.data()),b.size());if(c->setState(&s)!=kResultOk)return false;ok(s.seek(0,IBStream::kIBSeekSet,nullptr),"distortion rewind");ok(e->setComponentState(&s),"distortion controller state");return true;};
- const auto bytes=save(component);check(bytes.size()==8+3*12&&bytes[0]==0x43&&bytes[1]==0x44&&bytes[2]==0x56&&bytes[3]==0x32,"distortion VST3 V2 state layout");
- for(size_t i=0;i<2;++i){uint32_t id=0;std::memcpy(&id,bytes.data()+8+i*12,4);check(id==f.params[i].id,"distortion stable VST3 state ID");}
+ const auto bytes=save(component);check(bytes.size()==8+(n+1)*12&&bytes[0]==0x43&&bytes[1]==0x44&&bytes[2]==0x56&&bytes[3]==(fb?0x35:0x32),"distortion VST3 V2 state layout");
+ for(size_t i=0;i<n;++i){uint32_t id=0;std::memcpy(&id,bytes.data()+8+i*12,4);check(id==f.params[i].id,"distortion stable VST3 state ID");}
  auto [c2,e2]=fresh();FUnknownPtr<IAudioProcessor> p2(c2.get());check(p2!=nullptr,"fresh processor");
  check(load(c2.get(),e2.get(),bytes),"distortion fresh restore");
  for(const auto& q:f.params){const double plain=e2->normalizedParamToPlain(q.id,e2->getParamNormalized(q.id));check(std::abs(plain-row.plain(q.key))<=1e-9*std::max(1.,std::abs(q.max)),"distortion restored VST3 value");}
@@ -114,8 +114,11 @@ void distortionState(IComponent* component,IAudioProcessor* processor,const batc
  const double nan=std::numeric_limits<double>::quiet_NaN(),high=1.5,other=0;
  auto truncated=bytes;truncated.pop_back();auto range=bytes;std::memcpy(range.data()+12,&high,8);auto bad=bytes;std::memcpy(bad.data()+24,&nan,8);auto partial=bytes;std::memcpy(partial.data()+12,&other,8);std::memcpy(partial.data()+24,&nan,8);
  for(const auto& b:{truncated,range,bad,partial})check(!load(c2.get(),e2.get(),b)&&save(c2.get())==bytes,"malformed distortion VST3 state accepted or partially applied");
+ if(fb){auto missing=bytes;missing.erase(missing.begin()+8+2*12,missing.begin()+8+3*12);missing[4]=3;
+  check(!load(c2.get(),e2.get(),missing)&&save(c2.get())==bytes,"missing V5 feedback rejected");
+ }
  renderRow(c2.get(),p2.get(),row);ok(e2->terminate(),"fresh controller terminate");ok(c2->terminate(),"fresh terminate");
- std::cout<<"PASS VST3 "<<f.kind<<" V2 state fresh-instance restore, audio and atomic rejection\n";
+ std::cout<<"PASS VST3 "<<f.kind<<(fb?" V5":" V2")<<" state fresh-instance restore, audio and atomic rejection\n";
 }
 void batchTest(IComponent* component,IEditController* controller,IAudioProcessor* processor,const batch1::Fixture& f,const FreshVst& fresh){
  check(controller->getParameterCount()==static_cast<int32>(f.params.size()+1),"batch parameter count");

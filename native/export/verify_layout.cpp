@@ -1,6 +1,7 @@
 // Compile the actual generated layout from each format; no plugin binary is loaded.
 #include "generated_project.hpp"
 #include "generated_layout.hpp"
+#include <array>
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -39,5 +40,18 @@ int main(){try{
  check(s.up(host)&&host.events==std::vector<char>({'b','p','p','e'}),"balanced slider gestures");
  host.events.clear();check(s.step(host,c.controls[1].id,.25)&&host.value==.25&&host.events==std::vector<char>({'b','p','e'}),"keyboard step");
  check(!s.step(host,0xffffffff,.1),"unknown control");
+ // Layout v3 sizes: legacy 96x100 geometry is exact; larger boxes scale it; undrawable sizes are invalid.
+ static_assert(drawableSize(Kind::knob,48,48)&&drawableSize(Kind::knob,400,400)&&!drawableSize(Kind::knob,47,100)&&!drawableSize(Kind::knob,96,401));
+ static_assert(drawableSize(Kind::slider,24,64)&&drawableSize(Kind::slider,400,800)&&!drawableSize(Kind::slider,23,100)&&!drawableSize(Kind::slider,96,63));
+ {const Control big{1u,Kind::knob,"Big","",10,20,192,200,0,1,0},tall{2u,Kind::slider,"Tall","",300,0,48,320,0,1,0};
+  const auto k=knobGeometry(big);check(k.cx==106&&k.cy==92&&k.r==48,"scaled knob geometry");
+  const auto l=knobIndicator(big,.5),legacy=knobIndicator(c.controls[0],.5);
+  check(std::abs((l.end.x-k.cx)-2*(legacy.end.x-c.controls[0].x-48))<1e-9&&std::abs((l.end.y-k.cy)-2*(legacy.end.y-c.controls[0].y-36))<1e-9,"scaled indicator");
+  const auto sg=sliderGeometry(tall);auto near=[](double a,double b){return std::abs(a-b)<1e-9;};check(near(sg.x,324)&&near(sg.top,38.4)&&near(sg.bottom,176)&&near(sg.thumbWidth,10),"scaled slider geometry");
+  check(near(sliderThumbY(tall,0),176)&&std::abs(sliderThumbY(tall,1)-38.4)<1e-9,"scaled slider travel");
+  const std::array<Control,2> controls{big,tall};const Canvas canvas{true,720,400,0,0xffffff,controls};check(valid(canvas),"v3 canvas valid");
+  auto bad=controls;bad[1].height=63;check(!valid(Canvas{true,720,400,0,0xffffff,bad}),"undrawable size rejected");
+  Host h;Surface sv(canvas);check(sv.down(h,{324,188.8})&&near(h.value,0),"scaled slider bottom");check(sv.move(h,{324,188.8-3.2*43})&&std::abs(h.value-1)<1e-9,"scaled slider top");sv.up(h);
+  check(hit(canvas,{201,219})==&controls[0]&&hit(canvas,{202,221})==nullptr,"scaled hit box");}
  std::cout<<"Generated native layout: geometry, stable format binding, normalized conversion, pointer/keyboard gestures and host rejection passed.\n";return 0;
  }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}}

@@ -15,10 +15,12 @@ function editorXml(p){
   const tag='p'+c.paramId,normal=(c.initial-c.min)/(c.max-c.min);
   const origin=(x,y)=>`${x}, ${y}`;
   const knob=c.type==='knob';
+  // Scale the legacy 96x100 geometry; at 96x100 every number equals the v1/v2 output exactly.
+  const sx=c.width/96,sy=c.height/100,ks=Math.round(58*Math.min(sx,sy)),sw=Math.round(20*sx),sh=Math.round(66*sy),top=Math.round(4*sy);
   const control=knob
-   ? `<view class="CKnob" control-tag="${tag}" origin="${origin(c.x+19,c.y+4)}" size="58, 58" default-value="${normal}" circle-drawing="true" corona-drawing="true" corona-color="Accent" handle-color="Accent" handle-line-width="3" corona-inset="5" mouse-enabled="true" wants-focus="true"/>`
-   : `<view class="CSlider" control-tag="${tag}" origin="${origin(c.x+38,c.y+4)}" size="20, 66" default-value="${normal}" orientation="vertical" reverse-orientation="false" draw-frame="true" draw-back="true" draw-value="true" draw-frame-color="Accent" draw-back-color="Track" draw-value-color="Accent" mode="free click" mouse-enabled="true" wants-focus="true"/>`;
-  return `    ${control}\n    <view class="CTextLabel" title="${xmlAttribute(c.label)}" origin="${origin(c.x,c.y+76)}" size="96, 20" font="~ NormalFont" font-color="Foreground" text-alignment="center" transparent="true" mouse-enabled="false"/>`;
+   ? `<view class="CKnob" control-tag="${tag}" origin="${origin(c.x+Math.round((c.width-ks)/2),c.y+top)}" size="${ks}, ${ks}" default-value="${normal}" circle-drawing="true" corona-drawing="true" corona-color="Accent" handle-color="Accent" handle-line-width="3" corona-inset="5" mouse-enabled="true" wants-focus="true"/>`
+   : `<view class="CSlider" control-tag="${tag}" origin="${origin(c.x+Math.round((c.width-sw)/2),c.y+top)}" size="${sw}, ${sh}" default-value="${normal}" orientation="vertical" reverse-orientation="false" draw-frame="true" draw-back="true" draw-value="true" draw-frame-color="Accent" draw-back-color="Track" draw-value-color="Accent" mode="free click" mouse-enabled="true" wants-focus="true"/>`;
+  return `    ${control}\n    <view class="CTextLabel" title="${xmlAttribute(c.label)}" origin="${origin(c.x,c.y+c.height-24)}" size="${c.width}, 20" font="~ NormalFont" font-color="Foreground" text-alignment="center" transparent="true" mouse-enabled="false"/>`;
  });
  return `<?xml version="1.0" encoding="UTF-8"?>\n<vstgui-ui-description version="1">\n  <colors>\n    <color name="Background" rgba="${color(q.background)}"/>\n    <color name="Accent" rgba="${color(q.accent)}"/>\n    <color name="Track" rgba="#44444cff"/>\n    <color name="Foreground" rgba="#f5f5f5ff"/>\n  </colors>\n  <template class="CViewContainer" name="view" origin="0, 0" size="${q.width}, ${q.height}" background-color="Background" background-color-draw-style="filled" transparent="false">\n${views.join('\n')}\n  </template>\n  <control-tags>\n${q.controls.map(c=>`    <control-tag name="p${c.paramId}" tag="${c.paramId}"/>`).join('\n')}\n  </control-tags>\n</vstgui-ui-description>\n`;
 }

@@ -3,7 +3,7 @@
 const {plan,header}=require('./clap.cjs');
 const {createHash}=require('node:crypto'),fs=require('node:fs/promises'),path=require('node:path');
 const ROOT=path.resolve(__dirname,'../..');
-const {layoutHeader}=require('./layout.cjs');
+const {layoutHeader,layoutPlan}=require('./layout.cjs');
 const {editorXml}=require('./vstgui.cjs');
 function uid(identity,role){const b=createHash('sha256').update('chipdip:vst3:'+role+':'+identity).digest();return [0,4,8,12].map(i=>b.readUInt32BE(i));}
 function vstPlan(project,identity){
@@ -26,7 +26,7 @@ async function exportVst3(project,identity,out){
   await fs.writeFile(path.join(folder,'generated_layout.hpp'),layoutHeader(p),{flag:'wx'});
   const editor=editorXml(p);
   if(editor)await fs.writeFile(path.join(folder,'editor.uidesc'),editor,{flag:'wx'});
-  await fs.writeFile(path.join(folder,'manifest.json'),JSON.stringify({...p,format:'vst3',schema:p.project.version,sdkCommit:'9fad9770f2ae8542ab1a548a68c1ad1ac690abe0',limitations:['built-in trusted stages','filter cutoff clamped below Nyquist at low sample rates','gain-only accepts any finite positive sample rate; other stages require at least 8 kHz and bounded history memory; delay time automation crossfades taps',editor?'Linux X11 editor painting and host gesture tested; Windows/macOS window interaction pending':'no native editor without a saved layout','unsigned development build','no DAW validation yet']},null,2),{flag:'wx'});
+  await fs.writeFile(path.join(folder,'manifest.json'),JSON.stringify({...p,format:'vst3',...(w=>w.length?{preflightWarnings:w}:{})(layoutPlan(p).warnings),schema:p.project.version,sdkCommit:'9fad9770f2ae8542ab1a548a68c1ad1ac690abe0',limitations:['built-in trusted stages','filter cutoff clamped below Nyquist at low sample rates','gain-only accepts any finite positive sample rate; other stages require at least 8 kHz and bounded history memory; delay time automation crossfades taps',editor?'Linux X11 editor painting and host gesture tested; Windows/macOS window interaction pending':'no native editor without a saved layout','unsigned development build','no DAW validation yet']},null,2),{flag:'wx'});
   await fs.writeFile(path.join(folder,'README.md'),'# CHIPDIP generated VST3 source\nClone the official VST3 SDK at commit 9fad9770f2ae8542ab1a548a68c1ad1ac690abe0 with recursive submodules. Use CMake 3.25 or newer and a C++20 compiler. Configure with cmake -S . -B build -DCHIPDIP_VST3_SDK=/absolute/sdk/path -DCMAKE_BUILD_TYPE=Release; build with cmake --build build --config Release --target chipdip-generated-vst3; validate using ctest --test-dir build -C Release --output-on-failure. SDK MIT notice must accompany redistribution. No CHIPDIP or AI runtime required. Development source only; do not claim DAW acceptance.\n',{flag:'wx'});
   return p;
  }catch(e){await fs.rm(folder,{recursive:true,force:true});throw e;}

@@ -18,7 +18,8 @@ struct Row{
  double rate,value,mix,gain,q,hz;bool deesser=false,distortion=false;std::string kind;std::vector<std::array<double,2>> oracle;std::array<double,8> matrix{};
  // BC09-03 independent distortion oracle (exp-based tanh, atan2, floor rounding, index-based hold).
  bool modulation=false;
- static bool isModulation(const std::string& k){return k=="vibrato"||k=="flanger"||k=="phaser"||k=="ring_modulator"||k=="auto_filter"||k=="harmonic_tremolo"||k=="auto_pan"||k=="stereo_tremolo";}
+ bool delayFamily()const{return kind=="feedback_delay"||kind=="ping_pong_delay"||kind=="rotary_speaker";}
+ static bool isModulation(const std::string& k){return k=="feedback_delay"||k=="ping_pong_delay"||k=="rotary_speaker"||k=="vibrato"||k=="flanger"||k=="phaser"||k=="ring_modulator"||k=="auto_filter"||k=="harmonic_tremolo"||k=="auto_pan"||k=="stereo_tremolo";}
  // BC09-04 independent whole-array modulation oracle (closed-form LFO phase, absolute-index interpolation).
  // Segment boundaries use exact integer frame arithmetic: t/.03 in floating point is compiler-dependent exactly on
  // a boundary (MSVC and GCC disagreed at 48 kHz), which fed the plugin and the oracle different segments.
@@ -60,12 +61,25 @@ struct Row{
   switch(static_cast<size_t>((q/R)%5)){case 0:x=(ch?-1.:1.)*1.4*local*std::sin(2*pi*(ch?331.:220.)*t);break;case 1:x=ch?-.4:.7;break;case 2:x=0;break;case 3:x=.5*std::sin(2*pi*220*t+double(ch))+.4*std::sin(2*pi*1330*t);break;default:x=(ch?.03:-.02)*std::sin(2*pi*97*t);}
   return static_cast<double>(static_cast<float>(x));
  }
- double plain(const std::string& key)const{if(key=="value")return value;if(key=="mix")return mix;if(key=="gain")return gain;if(key=="q")return q;if(deesser){if(key=="frequency")return gain;if(key=="range")return q;if(key=="attack")return matrix[0];if(key=="release")return matrix[1];}throw std::runtime_error("unknown fixture parameter");}
+ double plain(const std::string& key)const{if(key=="value")return value;if(key=="mix")return mix;if(key=="feedback"&&delayFamily())return matrix[0];if(key=="gain")return gain;if(key=="q")return q;if(deesser){if(key=="frequency")return gain;if(key=="range")return q;if(key=="attack")return matrix[0];if(key=="release")return matrix[1];}throw std::runtime_error("unknown fixture parameter");}
  size_t settle()const{return static_cast<size_t>(rate*.4);}
  size_t frames()const{return settle()+2048;}
  double phase(size_t i)const{return 2*pi*hz*double(i)/rate;}
  double sample(size_t i,size_t ch)const{if(modulation)return modulationStimulus(i,ch);if(distortion)return stimulus(i,ch);if(deesser){const double phase=2*pi*i/rate,lo=.035*std::sin(phase*250),hi=.18*std::sin(phase*9000);const auto s=static_cast<size_t>(i/(rate*.1))%4;return s==0?(ch?hi:lo):s==1?(ch?lo:hi):s==2?(ch?-lo:lo):(ch?-hi*.7:hi);}return ch?.055*std::cos(phase(i)+.8):.08*std::cos(phase(i));}
  void prepare(){
+  if(delayFamily()){
+   const size_t n=frames(),D=static_cast<size_t>(std::round(rate*value/1000));oracle.resize(n);
+   std::array<std::vector<double>,2>w{std::vector<double>(n),std::vector<double>(n)},lo=w;std::array<double,2> low{};
+   const double a=std::exp(-2*pi*800/rate);
+   auto at=[](const std::vector<double>& s,long long i){return i<0?0.:s[static_cast<size_t>(i)];};
+   auto read=[&](const std::vector<double>& s,double p){const double i=std::floor(p),f=p-i;return at(s,static_cast<long long>(i))*(1-f)+at(s,static_cast<long long>(i)+1)*f;};
+   for(size_t i=0;i<n;++i){const std::array<double,2>x{sample(i,0),sample(i,1)};std::array<double,2> wet{};
+    if(kind=="rotary_speaker"){for(size_t c=0;c<2;++c){const double sign=c?-1.:1.,h=sign*std::sin(2*pi*value*i/rate),d=sign*std::sin(pi*value*i/rate);
+     low[c]=a*low[c]+(1-a)*x[c];w[c][i]=x[c]-low[c];lo[c][i]=low[c];wet[c]=read(w[c],double(i)-rate*(2.5+.75*h)/1000)*(.75+.25*h)+read(lo[c],double(i)-rate*(4+1.2*d)/1000)*(.85+.15*d);}}
+    else{const std::array<double,2> tap{i<D?0.:w[0][i-D],i<D?0.:w[1][i-D]};for(size_t c=0;c<2;++c){w[c][i]=x[c]+matrix[0]*tap[kind=="ping_pong_delay"?1-c:c];wet[c]=kind=="feedback_delay"?.75*x[c]+.25*tap[c]:tap[c];}}
+    for(size_t c=0;c<2;++c)oracle[i][c]=x[c]+mix*(wet[c]-x[c]);
+   }return;
+  }
   if(modulation){oracle.resize(frames());for(size_t c=0;c<2;++c){std::vector<double> x(frames());for(size_t i=0;i<frames();++i)x[i]=sample(i,c);const auto y=modulationWet(x,c);for(size_t i=0;i<frames();++i)oracle[i][c]=x[i]+(y[i]-x[i])*mix;}return;}
   if(distortion){oracle.resize(frames());for(size_t c=0;c<2;++c){double held=0;const bool hold=kind=="sample_rate_reducer";const uint64_t hz=hold?static_cast<uint64_t>(std::min(rate,std::nearbyint(value))):0,sr=hold?static_cast<uint64_t>(rate):1;
    for(size_t i=0;i<frames();++i){const double x=sample(i,c);double y;if(kind=="sample_rate_reducer"){if((i+1)*hz/sr>i*hz/sr)held=x;y=held;}else y=transfer(x);oracle[i][c]=x+(y-x)*mix;}}return;}

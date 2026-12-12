@@ -1,8 +1,8 @@
 'use strict';
 const $=id=>document.getElementById(id),api=window.chipdip;
-const config={"gain":{"min":-36,"max":12,"label":"Gain (dB)","step":0.1,"value":0},"lowpass":{"min":40,"max":18000,"label":"Low-pass (Hz)","step":1,"value":1500},"saturation":{"min":1,"max":8,"label":"Saturation (drive)","step":0.1,"value":2},"highpass":{"min":40,"max":18000,"label":"High-pass (Hz)","step":1,"value":100},"compressor":{"min":-60,"max":0,"label":"Compressor threshold (dB)","step":0.1,"value":-18},"limiter":{"min":-24,"max":0,"label":"Peak clipper (dB)","step":0.1,"value":-1},"gate":{"min":-60,"max":0,"label":"Gate threshold (dB)","step":0.1,"value":-45},"delay":{"min":1,"max":100,"label":"Delay (ms)","step":1,"value":75},"tremolo":{"min":0.1,"max":10,"label":"Tremolo (Hz)","step":0.1,"value":3},"chorus":{"min":0.1,"max":10,"label":"Chorus (Hz)","step":0.1,"value":0.8},"ambience":{"min":0,"max":0.75,"label":"Comb ambience (feedback)","step":0.01,"value":0.5},"dc_blocker":{"min":5,"max":100,"label":"DC blocker cutoff (Hz)","step":1,"value":20},"stereo_width":{"min":0,"max":2,"label":"Stereo width","step":0.01,"value":1},"stereo_balance":{"min":-1,"max":1,"label":"Stereo balance","step":0.01,"value":0},"low_shelf":{"min":40,"max":18000,"label":"Low shelf (Hz)","step":1,"value":250},"high_shelf":{"min":40,"max":18000,"label":"High shelf (Hz)","step":1,"value":4000},"parametric_bell":{"min":40,"max":18000,"label":"Bell (Hz)","step":1,"value":1000},"notch":{"min":40,"max":18000,"label":"Notch (Hz)","step":1,"value":1000},"bandpass":{"min":40,"max":18000,"label":"Band-pass (Hz)","step":1,"value":1000},"allpass":{"min":40,"max":18000,"label":"All-pass (Hz)","step":1,"value":1000},"studio_compressor":{"min":-60,"max":0,"label":"Studio compressor threshold (dB)","step":0.1,"value":-18},"lookahead_limiter":{"min":-24,"max":0,"label":"Lookahead limiter ceiling (dB)","step":0.1,"value":-1},"studio_gate":{"min":-80,"max":0,"label":"Studio gate threshold (dB)","step":0.1,"value":-45},"downward_expander":{"min":-80,"max":0,"label":"Downward expander threshold (dB)","step":0.1,"value":-35},"resonant_lowpass":{"min":40,"max":18000,"label":"Resonant low-pass (Hz)","step":1,"value":1500},"resonant_highpass":{"min":40,"max":18000,"label":"Resonant high-pass (Hz)","step":1,"value":100},"tilt_eq":{"min":40,"max":18000,"label":"Tilt pivot (Hz)","step":1,"value":1000},"lowpass_24":{"min":40,"max":18000,"label":"24 dB low-pass (Hz)","step":1,"value":1500},"highpass_24":{"min":40,"max":18000,"label":"24 dB high-pass (Hz)","step":1,"value":100},"de_esser":{"min":-60,"max":0,"label":"De-esser threshold (dB)","step":0.1,"value":-30},"soft_clipper":{"min":-24,"max":0,"label":"Soft clip ceiling (dB)","step":0.1,"value":-6},"hard_clipper":{"min":-24,"max":0,"label":"Hard clip ceiling (dB)","step":0.1,"value":-6},"overdrive":{"min":0,"max":36,"label":"Overdrive drive (dB)","step":0.1,"value":12},"tube_saturation":{"min":0,"max":24,"label":"Tube drive (dB)","step":0.1,"value":6},"tape_saturation":{"min":0,"max":24,"label":"Tape drive (dB)","step":0.1,"value":6},"waveshaper":{"min":0,"max":0.95,"label":"Waveshaper amount","step":0.01,"value":0.5},"bitcrusher":{"min":1,"max":16,"label":"Bit depth","step":0.1,"value":8},"sample_rate_reducer":{"min":100,"max":48000,"label":"Hold rate (Hz)","step":1,"value":8000},"vibrato":{"min":0.1,"max":10,"label":"Vibrato rate (Hz)","step":0.01,"value":5},"flanger":{"min":0.05,"max":5,"label":"Flanger rate (Hz)","step":0.01,"value":0.3},"phaser":{"min":0.05,"max":5,"label":"Phaser rate (Hz)","step":0.01,"value":0.5},"ring_modulator":{"min":20,"max":2000,"label":"Ring carrier (Hz)","step":1,"value":440},"auto_filter":{"min":0.05,"max":10,"label":"Auto-filter rate (Hz)","step":0.01,"value":1},"harmonic_tremolo":{"min":0.1,"max":10,"label":"Harmonic tremolo rate (Hz)","step":0.01,"value":3},"auto_pan":{"min":0.1,"max":10,"label":"Auto-pan rate (Hz)","step":0.01,"value":1},"stereo_tremolo":{"min":0.1,"max":20,"label":"Stereo tremolo rate (Hz)","step":0.01,"value":4}};
-const extraConfig={"low_shelf":{"gain":{"min":-18,"max":18,"default":0,"label":"Gain (dB)","step":0.1,"smoothingMs":5},"q":{"min":0.25,"max":8,"default":0.7071067811865476,"label":"Q","step":0.001,"smoothingMs":5}},"high_shelf":{"gain":{"min":-18,"max":18,"default":0,"label":"Gain (dB)","step":0.1,"smoothingMs":5},"q":{"min":0.25,"max":8,"default":0.7071067811865476,"label":"Q","step":0.001,"smoothingMs":5}},"parametric_bell":{"gain":{"min":-18,"max":18,"default":0,"label":"Gain (dB)","step":0.1,"smoothingMs":5},"q":{"min":0.25,"max":8,"default":0.7071067811865476,"label":"Q","step":0.001,"smoothingMs":5}},"notch":{"q":{"min":0.25,"max":8,"default":0.7071067811865476,"label":"Q","step":0.001,"smoothingMs":5}},"bandpass":{"q":{"min":0.25,"max":8,"default":0.7071067811865476,"label":"Q","step":0.001,"smoothingMs":5}},"allpass":{"q":{"min":0.25,"max":8,"default":0.7071067811865476,"label":"Q","step":0.001,"smoothingMs":5}},"studio_compressor":{"ratio":{"min":1,"max":20,"default":4,"label":"Ratio","step":0.1,"smoothingMs":5},"attack":{"min":0.1,"max":100,"default":10,"label":"Attack (ms)","step":0.1,"smoothingMs":5},"release":{"min":5,"max":1000,"default":100,"label":"Release (ms)","step":1,"smoothingMs":5},"makeup":{"min":-12,"max":24,"default":0,"label":"Makeup (dB)","step":0.1,"smoothingMs":5}},"lookahead_limiter":{"release":{"min":5,"max":1000,"default":100,"label":"Release (ms)","step":1,"smoothingMs":5}},"studio_gate":{"attack":{"min":0.1,"max":100,"default":2,"label":"Attack (ms)","step":0.1,"smoothingMs":5},"release":{"min":5,"max":1000,"default":100,"label":"Release (ms)","step":1,"smoothingMs":5},"range":{"min":0,"max":80,"default":80,"label":"Range (dB)","step":0.1,"smoothingMs":5}},"downward_expander":{"ratio":{"min":1,"max":8,"default":2,"label":"Ratio","step":0.1,"smoothingMs":5},"attack":{"min":0.1,"max":100,"default":10,"label":"Attack (ms)","step":0.1,"smoothingMs":5},"release":{"min":5,"max":1000,"default":100,"label":"Release (ms)","step":1,"smoothingMs":5},"range":{"min":0,"max":80,"default":60,"label":"Range (dB)","step":0.1,"smoothingMs":5}},"resonant_lowpass":{"q":{"min":0.25,"max":8,"default":0.7071067811865476,"label":"Q","step":0.001,"smoothingMs":5}},"resonant_highpass":{"q":{"min":0.25,"max":8,"default":0.7071067811865476,"label":"Q","step":0.001,"smoothingMs":5}},"tilt_eq":{"gain":{"min":-18,"max":18,"default":0,"label":"Tilt (dB)","step":0.1,"smoothingMs":5}},"de_esser":{"frequency":{"min":2000,"max":12000,"default":6000,"label":"Detector (Hz)","step":1,"smoothingMs":5},"attack":{"min":0.1,"max":100,"default":2,"label":"Attack (ms)","step":0.1,"smoothingMs":5},"release":{"min":5,"max":1000,"default":60,"label":"Release (ms)","step":1,"smoothingMs":5},"range":{"min":0,"max":80,"default":12,"label":"Range (dB)","step":0.1,"smoothingMs":5}}};
-const v2Only=new Set(["dc_blocker","stereo_width","stereo_balance","low_shelf","high_shelf","parametric_bell","notch","bandpass","allpass","studio_compressor","lookahead_limiter","studio_gate","downward_expander","resonant_lowpass","resonant_highpass","tilt_eq","lowpass_24","highpass_24","de_esser","soft_clipper","hard_clipper","overdrive","tube_saturation","tape_saturation","waveshaper","bitcrusher","sample_rate_reducer","vibrato","flanger","phaser","ring_modulator","auto_filter","harmonic_tremolo","auto_pan","stereo_tremolo"]);
+const config={"gain":{"min":-36,"max":12,"label":"Gain (dB)","step":0.1,"value":0},"lowpass":{"min":40,"max":18000,"label":"Low-pass (Hz)","step":1,"value":1500},"saturation":{"min":1,"max":8,"label":"Saturation (drive)","step":0.1,"value":2},"highpass":{"min":40,"max":18000,"label":"High-pass (Hz)","step":1,"value":100},"compressor":{"min":-60,"max":0,"label":"Compressor threshold (dB)","step":0.1,"value":-18},"limiter":{"min":-24,"max":0,"label":"Peak clipper (dB)","step":0.1,"value":-1},"gate":{"min":-60,"max":0,"label":"Gate threshold (dB)","step":0.1,"value":-45},"delay":{"min":1,"max":100,"label":"Delay (ms)","step":1,"value":75},"tremolo":{"min":0.1,"max":10,"label":"Tremolo (Hz)","step":0.1,"value":3},"chorus":{"min":0.1,"max":10,"label":"Chorus (Hz)","step":0.1,"value":0.8},"ambience":{"min":0,"max":0.75,"label":"Comb ambience (feedback)","step":0.01,"value":0.5},"dc_blocker":{"min":5,"max":100,"label":"DC blocker cutoff (Hz)","step":1,"value":20},"stereo_width":{"min":0,"max":2,"label":"Stereo width","step":0.01,"value":1},"stereo_balance":{"min":-1,"max":1,"label":"Stereo balance","step":0.01,"value":0},"low_shelf":{"min":40,"max":18000,"label":"Low shelf (Hz)","step":1,"value":250},"high_shelf":{"min":40,"max":18000,"label":"High shelf (Hz)","step":1,"value":4000},"parametric_bell":{"min":40,"max":18000,"label":"Bell (Hz)","step":1,"value":1000},"notch":{"min":40,"max":18000,"label":"Notch (Hz)","step":1,"value":1000},"bandpass":{"min":40,"max":18000,"label":"Band-pass (Hz)","step":1,"value":1000},"allpass":{"min":40,"max":18000,"label":"All-pass (Hz)","step":1,"value":1000},"studio_compressor":{"min":-60,"max":0,"label":"Studio compressor threshold (dB)","step":0.1,"value":-18},"lookahead_limiter":{"min":-24,"max":0,"label":"Lookahead limiter ceiling (dB)","step":0.1,"value":-1},"studio_gate":{"min":-80,"max":0,"label":"Studio gate threshold (dB)","step":0.1,"value":-45},"downward_expander":{"min":-80,"max":0,"label":"Downward expander threshold (dB)","step":0.1,"value":-35},"resonant_lowpass":{"min":40,"max":18000,"label":"Resonant low-pass (Hz)","step":1,"value":1500},"resonant_highpass":{"min":40,"max":18000,"label":"Resonant high-pass (Hz)","step":1,"value":100},"tilt_eq":{"min":40,"max":18000,"label":"Tilt pivot (Hz)","step":1,"value":1000},"lowpass_24":{"min":40,"max":18000,"label":"24 dB low-pass (Hz)","step":1,"value":1500},"highpass_24":{"min":40,"max":18000,"label":"24 dB high-pass (Hz)","step":1,"value":100},"de_esser":{"min":-60,"max":0,"label":"De-esser threshold (dB)","step":0.1,"value":-30},"soft_clipper":{"min":-24,"max":0,"label":"Soft clip ceiling (dB)","step":0.1,"value":-6},"hard_clipper":{"min":-24,"max":0,"label":"Hard clip ceiling (dB)","step":0.1,"value":-6},"overdrive":{"min":0,"max":36,"label":"Overdrive drive (dB)","step":0.1,"value":12},"tube_saturation":{"min":0,"max":24,"label":"Tube drive (dB)","step":0.1,"value":6},"tape_saturation":{"min":0,"max":24,"label":"Tape drive (dB)","step":0.1,"value":6},"waveshaper":{"min":0,"max":0.95,"label":"Waveshaper amount","step":0.01,"value":0.5},"bitcrusher":{"min":1,"max":16,"label":"Bit depth","step":0.1,"value":8},"sample_rate_reducer":{"min":100,"max":48000,"label":"Hold rate (Hz)","step":1,"value":8000},"vibrato":{"min":0.1,"max":10,"label":"Vibrato rate (Hz)","step":0.01,"value":5},"flanger":{"min":0.05,"max":5,"label":"Flanger rate (Hz)","step":0.01,"value":0.3},"phaser":{"min":0.05,"max":5,"label":"Phaser rate (Hz)","step":0.01,"value":0.5},"ring_modulator":{"min":20,"max":2000,"label":"Ring carrier (Hz)","step":1,"value":440},"auto_filter":{"min":0.05,"max":10,"label":"Auto-filter rate (Hz)","step":0.01,"value":1},"harmonic_tremolo":{"min":0.1,"max":10,"label":"Harmonic tremolo rate (Hz)","step":0.01,"value":3},"auto_pan":{"min":0.1,"max":10,"label":"Auto-pan rate (Hz)","step":0.01,"value":1},"stereo_tremolo":{"min":0.1,"max":20,"label":"Stereo tremolo rate (Hz)","step":0.01,"value":4},"rotary_speaker":{"min":0.1,"max":8,"label":"Rotary speed (Hz)","step":0.01,"value":1.5},"ping_pong_delay":{"min":10,"max":1000,"label":"Ping-pong delay (ms)","step":1,"value":250},"feedback_delay":{"min":1,"max":100,"label":"Feedback delay (ms)","step":1,"value":75}};
+const extraConfig={"low_shelf":{"gain":{"min":-18,"max":18,"default":0,"label":"Gain (dB)","step":0.1,"smoothingMs":5},"q":{"min":0.25,"max":8,"default":0.7071067811865476,"label":"Q","step":0.001,"smoothingMs":5}},"high_shelf":{"gain":{"min":-18,"max":18,"default":0,"label":"Gain (dB)","step":0.1,"smoothingMs":5},"q":{"min":0.25,"max":8,"default":0.7071067811865476,"label":"Q","step":0.001,"smoothingMs":5}},"parametric_bell":{"gain":{"min":-18,"max":18,"default":0,"label":"Gain (dB)","step":0.1,"smoothingMs":5},"q":{"min":0.25,"max":8,"default":0.7071067811865476,"label":"Q","step":0.001,"smoothingMs":5}},"notch":{"q":{"min":0.25,"max":8,"default":0.7071067811865476,"label":"Q","step":0.001,"smoothingMs":5}},"bandpass":{"q":{"min":0.25,"max":8,"default":0.7071067811865476,"label":"Q","step":0.001,"smoothingMs":5}},"allpass":{"q":{"min":0.25,"max":8,"default":0.7071067811865476,"label":"Q","step":0.001,"smoothingMs":5}},"studio_compressor":{"ratio":{"min":1,"max":20,"default":4,"label":"Ratio","step":0.1,"smoothingMs":5},"attack":{"min":0.1,"max":100,"default":10,"label":"Attack (ms)","step":0.1,"smoothingMs":5},"release":{"min":5,"max":1000,"default":100,"label":"Release (ms)","step":1,"smoothingMs":5},"makeup":{"min":-12,"max":24,"default":0,"label":"Makeup (dB)","step":0.1,"smoothingMs":5}},"lookahead_limiter":{"release":{"min":5,"max":1000,"default":100,"label":"Release (ms)","step":1,"smoothingMs":5}},"studio_gate":{"attack":{"min":0.1,"max":100,"default":2,"label":"Attack (ms)","step":0.1,"smoothingMs":5},"release":{"min":5,"max":1000,"default":100,"label":"Release (ms)","step":1,"smoothingMs":5},"range":{"min":0,"max":80,"default":80,"label":"Range (dB)","step":0.1,"smoothingMs":5}},"downward_expander":{"ratio":{"min":1,"max":8,"default":2,"label":"Ratio","step":0.1,"smoothingMs":5},"attack":{"min":0.1,"max":100,"default":10,"label":"Attack (ms)","step":0.1,"smoothingMs":5},"release":{"min":5,"max":1000,"default":100,"label":"Release (ms)","step":1,"smoothingMs":5},"range":{"min":0,"max":80,"default":60,"label":"Range (dB)","step":0.1,"smoothingMs":5}},"resonant_lowpass":{"q":{"min":0.25,"max":8,"default":0.7071067811865476,"label":"Q","step":0.001,"smoothingMs":5}},"resonant_highpass":{"q":{"min":0.25,"max":8,"default":0.7071067811865476,"label":"Q","step":0.001,"smoothingMs":5}},"tilt_eq":{"gain":{"min":-18,"max":18,"default":0,"label":"Tilt (dB)","step":0.1,"smoothingMs":5}},"de_esser":{"frequency":{"min":2000,"max":12000,"default":6000,"label":"Detector (Hz)","step":1,"smoothingMs":5},"attack":{"min":0.1,"max":100,"default":2,"label":"Attack (ms)","step":0.1,"smoothingMs":5},"release":{"min":5,"max":1000,"default":60,"label":"Release (ms)","step":1,"smoothingMs":5},"range":{"min":0,"max":80,"default":12,"label":"Range (dB)","step":0.1,"smoothingMs":5}},"ping_pong_delay":{"feedback":{"min":0,"max":0.95,"default":0.25,"label":"Feedback","step":0.01,"smoothingMs":5}},"feedback_delay":{"feedback":{"min":0,"max":0.95,"default":0.25,"label":"Feedback","step":0.01,"smoothingMs":5}}};
+const v2Only=new Set(["dc_blocker","stereo_width","stereo_balance","low_shelf","high_shelf","parametric_bell","notch","bandpass","allpass","studio_compressor","lookahead_limiter","studio_gate","downward_expander","resonant_lowpass","resonant_highpass","tilt_eq","lowpass_24","highpass_24","de_esser","soft_clipper","hard_clipper","overdrive","tube_saturation","tape_saturation","waveshaper","bitcrusher","sample_rate_reducer","vibrato","flanger","phaser","ring_modulator","auto_filter","harmonic_tremolo","auto_pan","stereo_tremolo","rotary_speaker","ping_pong_delay","feedback_delay"]);
 const keysFor=m=>schema===2?['value','mix',...Object.keys(extraConfig[m.kind]||{})]:['value'];
 const extrasFor=(kind,parameters={})=>Object.fromEntries(Object.entries(extraConfig[kind]||{}).map(([k,s])=>[k,parameters[k]??s.default]));
 let schema=1;
@@ -10,7 +10,9 @@ const binding=(id,key='value')=>schema===1?id:JSON.stringify([id,key]);
 const controlKey=c=>binding(c.moduleId,c.key||'value');
 const specFor=(m,key)=>key==='mix'?{min:0,max:1,step:.01,label:config[m.kind].label+' · Wet mix'}:key==='value'?config[m.kind]:{...extraConfig[m.kind][key],label:config[m.kind].label+' · '+extraConfig[m.kind][key].label};
 let modules=[{id:'gain-1',kind:'gain',value:0}],url=null,wavUrls=[];
-let layout=null,selectedControl=null,layoutPast=[],layoutFuture=[],drag=null;
+let layout=null,selection=[],clipboard=[],layoutPast=[],layoutFuture=[],drag=null;
+// Editor-only layer view state (hidden/locked bindings) and artboard zoom; never saved in the layout.
+let view={hidden:[],locked:[]},zoom=1,zoomMode='fit',pan=null,spaceHeld=false;
 const maxChainParameters=96;
 const parameterCount=(items=modules)=>items.reduce((n,m)=>n+keysFor(m).length,0);
 function updateCapacity(){ $('schema-status').textContent=schema===2?'Project V2 · '+parameterCount()+'/'+maxChainParameters+' DSP parameters':'Project V1 · legacy values';}
@@ -19,7 +21,7 @@ function project(){const count=parameterCount();if(count>maxChainParameters)thro
 function invalidate(){clearWav();$('remember').disabled=true;$('metrics').textContent='';$('audio').pause();$('audio').removeAttribute('src');$('audio').load();if(url){URL.revokeObjectURL(url);url=null;}}
 function button(label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=fn;return b;}
 function chain(){$('chain').replaceChildren();modules.forEach((m,i)=>{const d=document.createElement('div');d.className='stage';d.draggable=true;d.addEventListener('dragstart',e=>{e.dataTransfer.setData('application/x-chipdip-module',m.id);e.dataTransfer.effectAllowed='move';});d.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('application/x-chipdip-module')){e.preventDefault();e.dataTransfer.dropEffect='move';}});d.addEventListener('drop',e=>{if(!e.dataTransfer.types.includes('application/x-chipdip-module'))return;e.preventDefault();e.stopPropagation();const source=modules.findIndex(x=>x.id===e.dataTransfer.getData('application/x-chipdip-module'));if(source<0||source===i)return;const [item]=modules.splice(source,1);modules.splice(i,0,item);invalidate();chain();});const c=config[m.kind];const title=document.createElement('span');title.textContent=c.label;const input=document.createElement('input');input.type='number';input.min=c.min;input.max=c.max;input.step=c.step;input.value=m.value;input.setAttribute('aria-label',c.label);input.oninput=()=>{m.value=input.valueAsNumber;invalidate();drawDesigner();};const move=delta=>{const j=i+delta;if(j>=0&&j<modules.length){[modules[i],modules[j]]=[modules[j],modules[i]];invalidate();chain();}};d.append(title,input);if(schema===2){const mix=document.createElement('input');mix.type='number';mix.min=0;mix.max=1;mix.step=.01;mix.value=m.mix??1;mix.setAttribute('aria-label',c.label+' wet mix');mix.dataset.parameter='mix';mix.oninput=()=>{m.mix=mix.valueAsNumber;invalidate();drawDesigner();};const label=document.createElement('label');label.textContent='Wet mix';label.append(mix);d.append(label);for(const key of Object.keys(extraConfig[m.kind]||{})){const spec=specFor(m,key),field=document.createElement('input'),label=document.createElement('label');field.type='number';field.min=spec.min;field.max=spec.max;field.step=spec.step;field.value=m[key];field.dataset.parameter=key;field.setAttribute('aria-label',spec.label);field.oninput=()=>{m[key]=field.valueAsNumber;invalidate();drawDesigner();};label.textContent=extraConfig[m.kind][key].label;label.append(field);d.append(label);}}d.append(button('↑',()=>move(-1)),button('↓',()=>move(1)),button('×',()=>{modules.splice(i,1);invalidate();chain();}));$('chain').append(d);});reconcileDesigner();drawDesigner();updateCapacity();}
-function load(p){$('name').value=p.name;$('hz').value=p.toneHz;$('db').value=p.inputDb;schema=p.version;modules=p.modules.map(m=>({id:m.id,kind:m.kind,value:schema===2?m.parameters.value:m.value,mix:schema===2?(m.parameters.mix??1):1,...extrasFor(m.kind,m.parameters)}));layout=p.layout?structuredClone(p.layout):null;if(schema===2&&layout?.version===1){layout.version=2;layout.controls=layout.controls.map(c=>({...c,key:'value'}));}syncSchema();selectedControl=null;layoutPast=[];layoutFuture=[];invalidate();chain();}
+function load(p){$('name').value=p.name;$('hz').value=p.toneHz;$('db').value=p.inputDb;schema=p.version;modules=p.modules.map(m=>({id:m.id,kind:m.kind,value:schema===2?m.parameters.value:m.value,mix:schema===2?(m.parameters.mix??1):1,...extrasFor(m.kind,m.parameters)}));layout=p.layout?structuredClone(p.layout):null;if(schema===2&&layout?.version===1){layout.version=2;layout.controls=layout.controls.map(c=>({...c,key:'value'}));}syncSchema();selection=[];clipboard=[];layoutPast=[];layoutFuture=[];view={hidden:[],locked:[]};zoomMode='fit';invalidate();chain();}
 function showLibrary(rows){$('library').replaceChildren();if(!rows.length){$('library').textContent='No measurements saved.';return;}rows.forEach(r=>{const d=document.createElement('div');d.className='entry';const strong=document.createElement('strong');strong.textContent=r.project.name;const detail=document.createElement('small');detail.textContent=r.project.toneHz+' Hz · '+r.metrics.outputRmsDb.toFixed(1)+' dBFS RMS';d.append(strong,detail,button('Restore recipe',()=>{load(r.project);status('Recipe restored.');}));$('library').append(d);});}
 function showAnalysis(m){
  if(!m.analysis)return;
@@ -48,7 +50,7 @@ $('export-source').onclick=async()=>{
  const b=$('export-source');if(b.disabled)return;let snapshot;try{snapshot=project();}catch(e){$('export-status').textContent=e.message;return;}b.disabled=true;
  $('export-status').textContent='Choose a destination for generated source…';
  try{const r=await api.exportSource(snapshot,$('export-format').value,$('export-identity').value.trim(),$('export-folder').value);
-  $('export-status').textContent=r?'Source exported to '+r.destination+'. Build instructions are inside the folder.':'Export canceled.';
+  $('export-status').textContent=r?'Source exported to '+r.destination+'. Build instructions are inside the folder.'+(r.warnings?.length?' Preflight warnings: '+r.warnings.join(' '):''):'Export canceled.';
  }catch(e){$('export-status').textContent=e.message||'Source export failed.';}finally{$('build-format').disabled=false;b.disabled=false;}
 };
 $('render').onclick=()=>run(async()=>{const p=project();invalidate();$('render').disabled=true;status('Rendering native DSP…');try{const r=await api.render(p);if(JSON.stringify(p)!==JSON.stringify(project())){status('Project changed; render again.');return;}url=URL.createObjectURL(new Blob([r.bytes],{type:'audio/wav'}));$('audio').src=url;const m=r.metrics;$('metrics').textContent='Input RMS '+m.inputRmsDb.toFixed(2)+' dBFS | Output RMS '+m.outputRmsDb.toFixed(2)+' dBFS | Pre-protection peak '+m.outputPeakDb.toFixed(2)+' dBFS | Preview-clipped frames '+m.previewClippedFrames;showAnalysis(m);$('remember').disabled=false;status('Native render and measurement complete.');}finally{$('render').disabled=false;}});
@@ -171,87 +173,237 @@ $('wav-ab').onclick=()=>{if(!abMonitor)return;if(abMonitor.state==='stopped')voi
 $('wav-seek').addEventListener('input',()=>{if(abMonitor)abMonitor.seek($('wav-seek').valueAsNumber);});
 $('wav-stop').onclick=()=>{stopAB();for(const id of ['wav-dry','wav-wet']){$(id).pause();$(id).currentTime=0;}};
 
-const NS='http://www.w3.org/2000/svg',CONTROL_W=96,CONTROL_H=100;
+const NS='http://www.w3.org/2000/svg',CONTROL_W=96,CONTROL_H=100,tools=window.ChipdipDesignerTools,editor=window.ChipdipDesignerEditor,panels=window.ChipdipDesignerPanels;
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
+const sizeOf=c=>({w:c.w??CONTROL_W,h:c.h??CONTROL_H});
+// Layout v3 (project V2 only) adds per-control w/h and saved hidden/locked flags. A v2 layout is
+// upgraded inside the first transaction that needs a v3 field, so that change and the upgrade undo together.
+const canUseV3=()=>schema===2&&!!layout&&(layout.version===2||layout.version===3);
+function ensureV3(){if(layout.version===2){layout.version=3;for(const c of layout.controls){c.w??=CONTROL_W;c.h??=CONTROL_H;}}}
 function svgElement(tag,attrs={},text){const e=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(text!==undefined)e.textContent=text;return e;}
 function syncSchema(){const select=$('kind'),previous=select.value;select.replaceChildren();for(const [kind,spec] of Object.entries(config)){if(schema===1&&v2Only.has(kind))continue;const o=document.createElement('option');o.value=kind;o.textContent=spec.label;select.append(o);}if([...select.options].some(o=>o.value===previous))select.value=previous;$('schema-upgrade').disabled=schema===2;$('schema-status').textContent=schema===2?'Project V2 · module parameters and wet mix':'Project V1 · legacy values';$('layout-height').max=schema===2?1200:800;}
-$('schema-upgrade').onclick=()=>{if(schema===2)return;schema=2;for(const m of modules)m.mix=1;if(layout){layout.version=2;layout.controls=layout.controls.map(c=>({...c,key:'value'}));}layoutPast=[];layoutFuture=[];syncSchema();invalidate();chain();};
+$('schema-upgrade').onclick=()=>{if(schema===2)return;schema=2;for(const m of modules)m.mix=1;if(layout){layout.version=2;layout.controls=layout.controls.map(c=>({...c,key:'value'}));view={hidden:view.hidden.map(id=>binding(id,'value')),locked:view.locked.map(id=>binding(id,'value'))};selection=selection.map(id=>binding(id,'value'));}layoutPast=[];layoutFuture=[];syncSchema();invalidate();chain();};
 function layoutStatus(text){$('layout-status').textContent=text;}
+// Editor-only preferences (never part of the saved layout). Stored locally and validated on read.
+const editorPrefs={grid:8,showGrid:true,snapGrid:true,guides:true};
+try{const p=JSON.parse(localStorage.getItem('chipdip.designer.v1')||'{}');if(p&&typeof p==='object'){editorPrefs.grid=tools.gridSize(p.grid);for(const k of ['showGrid','snapGrid','guides'])if(typeof p[k]==='boolean')editorPrefs[k]=p[k];}}catch{}
+function savePrefs(){try{localStorage.setItem('chipdip.designer.v1',JSON.stringify(editorPrefs));}catch{}}
+const controlLimit=()=>layout?.version===2?96:16;
+function primary(){return selection.length===1?selection[0]:null;}
+function selectedControls(){return layout?layout.controls.filter(c=>selection.includes(controlKey(c))):[];}
 function reconcileDesigner(){
- if(!layout)return;
+ if(!layout){selection=[];return;}
  const ids=new Set(modules.map(m=>m.id)),before=layout.controls.length;
  layout.controls=layout.controls.filter(c=>ids.has(c.moduleId));
  // A DSP deletion is not a layout-only operation; stale bindings cannot be restored by layout undo.
  if(before!==layout.controls.length){layoutPast=[];layoutFuture=[];}
- if(!layout.controls.some(c=>controlKey(c)===selectedControl))selectedControl=null;
+ const keys=layout.controls.map(controlKey),present=new Set(keys);
+ // v3 layouts save hidden/locked on the control; older layouts keep them as editor-only view state.
+ view=layout.version===3?{hidden:layout.controls.filter(c=>c.hidden).map(controlKey),locked:layout.controls.filter(c=>c.locked).map(controlKey)}:editor.normalizeView(view,keys);
+ // Hidden and locked layers cannot be selected, moved, nudged, aligned or deleted on the canvas.
+ selection=selection.filter(k=>present.has(k)&&editor.isEditable(view,k));
 }
-function rememberLayout(){layoutPast.push(layout?structuredClone(layout):null);if(layoutPast.length>50)layoutPast.shift();layoutFuture=[];}
+// One history entry = one transaction: the layout plus the editor-only layer view.
+const editorSnapshot=()=>({layout:layout?structuredClone(layout):null,view:structuredClone(view)});
+function rememberLayout(){layoutPast.push(editorSnapshot());if(layoutPast.length>50)layoutPast.shift();layoutFuture=[];}
 function editLayout(fn){rememberLayout();fn();reconcileDesigner();drawDesigner();invalidate();}
+// View-only transaction (hide/lock): undoable, but the project data and audio preview are unchanged.
+function editView(fn){rememberLayout();fn();reconcileDesigner();drawDesigner();}
 function history(from,to){
- if(!from.length)return;to.push(layout?structuredClone(layout):null);layout=from.pop();selectedControl=null;reconcileDesigner();drawDesigner();invalidate();
+ if(!from.length)return;to.push(editorSnapshot());const entry=from.pop();layout=entry.layout;view=entry.view;selection=[];reconcileDesigner();drawDesigner();invalidate();
 }
-function bound(){return layout?.controls.find(c=>controlKey(c)===selectedControl);}
+function bound(){const k=primary();return k?layout?.controls.find(c=>controlKey(c)===k):undefined;}
+function drawGrid(canvas){
+ if(!editorPrefs.showGrid)return;
+ const g=editorPrefs.grid,defs=svgElement('defs'),pattern=svgElement('pattern',{id:'layout-grid-pattern',width:g,height:g,patternUnits:'userSpaceOnUse'});
+ pattern.append(svgElement('path',{d:'M '+g+' 0 L 0 0 0 '+g,fill:'none',stroke:'#ffffff','stroke-opacity':.08,'stroke-width':.5}));
+ defs.append(pattern);canvas.append(defs,svgElement('rect',{id:'layout-grid',width:layout.width,height:layout.height,fill:'url(#layout-grid-pattern)','pointer-events':'none'}));
+}
 function drawDesigner(){
  $('layout-editor').hidden=!layout;$('layout-undo').disabled=!layoutPast.length;$('layout-redo').disabled=!layoutFuture.length;
  if(!layout)return;
  const canvas=$('layout-canvas');canvas.setAttribute('viewBox','0 0 '+layout.width+' '+layout.height);canvas.replaceChildren();
  $('layout-bg').value=layout.background;$('layout-accent').value=layout.accent;$('layout-width').value=layout.width;$('layout-height').value=layout.height;
- canvas.append(svgElement('rect',{width:layout.width,height:layout.height,fill:layout.background}));
- for(let x=0;x<layout.width;x+=16)for(let y=0;y<layout.height;y+=16)canvas.append(svgElement('circle',{cx:x,cy:y,r:.65,fill:'#ffffff',opacity:.10,'pointer-events':'none'}));
+ canvas.append(svgElement('rect',{width:layout.width,height:layout.height,fill:layout.background,'data-role':'background'}));
+ drawGrid(canvas);
  for(const c of layout.controls){
-  const m=modules.find(x=>x.id===c.moduleId);if(!m)continue;const key=c.key||'value',spec=specFor(m,key),value=m[key],v=Number.isFinite(value)?clamp((value-spec.min)/(spec.max-spec.min),0,1):0;
-  const g=svgElement('g',{transform:'translate('+c.x+' '+c.y+')',tabindex:0,role:'button','aria-label':c.label+' control, select to edit','data-module':c.moduleId,'data-parameter':c.key||'value','data-binding':controlKey(c)});
-  g.append(svgElement('rect',{x:1,y:1,width:94,height:98,rx:8,fill:'#ffffff','fill-opacity':.045,stroke:controlKey(c)===selectedControl?layout.accent:'#85858b','stroke-opacity':controlKey(c)===selectedControl?1:.3}));
+  const m=modules.find(x=>x.id===c.moduleId);if(!m||editor.isHidden(view,controlKey(c)))continue;const locked=editor.isLocked(view,controlKey(c));const key=c.key||'value',spec=specFor(m,key),value=m[key],v=Number.isFinite(value)?clamp((value-spec.min)/(spec.max-spec.min),0,1):0;
+  const picked=selection.includes(controlKey(c));
+  const g=svgElement('g',{transform:'translate('+c.x+' '+c.y+')',tabindex:locked?-1:0,role:'button','aria-label':c.label+(locked?' control, locked':' control, select to edit'),'aria-pressed':picked,'data-module':c.moduleId,'data-parameter':c.key||'value','data-binding':controlKey(c),...(locked?{'data-locked':'true','pointer-events':'none'}:{})});
+  // Same scaling rule as the native painters: legacy 96x100 geometry scaled to the control box.
+  const {w,h}=sizeOf(c),sx=w/96,sy=h/100,ks=Math.min(sx,sy),cx=w/2;
+  g.append(svgElement('rect',{x:1,y:1,width:w-2,height:h-2,rx:8,fill:'#ffffff','fill-opacity':.045,stroke:picked?layout.accent:'#85858b','stroke-opacity':picked?1:.3,'data-role':'box'}));
   if(c.type==='knob'){
-   g.append(svgElement('circle',{cx:48,cy:36,r:24,fill:'#27282d',stroke:'#666971','stroke-width':2}));
-   const ang=(-135+270*v)*Math.PI/180;g.append(svgElement('line',{x1:48+11*Math.sin(ang),y1:36-11*Math.cos(ang),x2:48+21*Math.sin(ang),y2:36-21*Math.cos(ang),stroke:layout.accent,'stroke-width':4,'stroke-linecap':'round'}));
+   const cy=36*sy;g.append(svgElement('circle',{cx,cy,r:24*ks,fill:'#27282d',stroke:'#666971','stroke-width':2}));
+   const ang=(-135+270*v)*Math.PI/180;g.append(svgElement('line',{x1:cx+11*ks*Math.sin(ang),y1:cy-11*ks*Math.cos(ang),x2:cx+21*ks*Math.sin(ang),y2:cy-21*ks*Math.cos(ang),stroke:layout.accent,'stroke-width':4,'stroke-linecap':'round'}));
   }else{
-   g.append(svgElement('rect',{x:44,y:10,width:8,height:50,rx:4,fill:'#151518',stroke:'#696973'}));
-   g.append(svgElement('rect',{x:36,y:55-v*43,width:24,height:8,rx:3,fill:layout.accent}));
+   g.append(svgElement('rect',{x:cx-4,y:10*sy,width:8,height:50*sy,rx:4,fill:'#151518',stroke:'#696973'}));
+   g.append(svgElement('rect',{x:cx-12*sx,y:(55-v*43)*sy,width:24*sx,height:8,rx:3,fill:layout.accent}));
   }
-  g.append(svgElement('text',{x:48,y:75,'text-anchor':'middle',fill:'#ffffff','font-size':11},c.label.length>13?c.label.slice(0,12)+'…':c.label));
-  g.append(svgElement('text',{x:48,y:89,'text-anchor':'middle',fill:layout.accent,'font-size':10},Number.isFinite(value)?Number(value.toFixed(2)):'—'));
+  g.append(svgElement('text',{x:cx,y:h-25,'text-anchor':'middle',fill:'#ffffff','font-size':11},c.label.length>13?c.label.slice(0,12)+'…':c.label));
+  g.append(svgElement('text',{x:cx,y:h-11,'text-anchor':'middle',fill:layout.accent,'font-size':10},Number.isFinite(value)?Number(value.toFixed(2)):'—'));
   g.addEventListener('pointerdown',e=>{
-   if(e.button!==0)return;e.preventDefault();selectedControl=controlKey(c);drawDesigner();
-   const selected=Array.from(canvas.querySelectorAll('g[data-module]')).find(n=>n.getAttribute('data-binding')===controlKey(c));
+   if(e.button!==0)return;e.preventDefault();e.stopPropagation();canvas.focus({preventScroll:true});const k=controlKey(c);
+   if(e.shiftKey||e.ctrlKey||e.metaKey){selection=selection.includes(k)?selection.filter(x=>x!==k):[...selection,k];drawDesigner();return;}
+   const wasGroup=selection.includes(k)&&selection.length>1;if(!selection.includes(k))selection=[k];drawDesigner();
    const point=canvasPoint(e);if(!point)return;
-   drag={id:controlKey(c),pointer:e.pointerId,startX:point.x,startY:point.y,x:c.x,y:c.y,nextX:c.x,nextY:c.y,element:selected};
+   const items=selectedControls(),elements=new Map(Array.from(canvas.querySelectorAll('g[data-binding]')).map(n=>[n.getAttribute('data-binding'),n]));
+   drag={kind:'move',id:k,wasGroup,pointer:e.pointerId,startX:point.x,startY:point.y,items:items.map(i=>({key:controlKey(i),x:i.x,y:i.y,element:elements.get(controlKey(i))})),
+    box:tools.bounds(items.map(tools.rectOf)),others:layout.controls.filter(o=>!selection.includes(controlKey(o))&&!editor.isHidden(view,controlKey(o))).map(tools.rectOf),dx:0,dy:0};
    canvas.setPointerCapture(e.pointerId);
   });
-  g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectedControl=controlKey(c);drawDesigner();$('layout-label').focus();}});
+  g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selection=[controlKey(c)];drawDesigner();$('layout-label').focus();}});
   canvas.append(g);
  }
+ drawHandles(canvas);
+ canvas.append(svgElement('g',{id:'layout-overlay','pointer-events':'none'}));
  const select=$('layout-module'),previous=select.value;select.replaceChildren();
- for(const m of modules)for(const key of keysFor(m)){const id=binding(m.id,key);if(layout.controls.some(c=>controlKey(c)===id))continue;const o=document.createElement('option');o.value=id;o.textContent=specFor(m,key).label;select.append(o);}
+ for(const f of freeBindings()){const o=document.createElement('option');o.value=f.binding;o.textContent=f.label;select.append(o);}
  if(Array.from(select.options).some(o=>o.value===previous))select.value=previous;
  $('layout-add').disabled=!select.options.length;
+ const n=selection.length;
+ for(const id of ['align-left','align-center','align-right','align-top','align-middle','align-bottom'])$('layout-'+id).disabled=n<2;
+ for(const id of ['distribute-h','distribute-v'])$('layout-'+id).disabled=n<3;
+ $('layout-duplicate').disabled=$('layout-copy').disabled=!n;$('layout-paste').disabled=!clipboard.length;
+ $('layout-selection').textContent=n>1?n+' controls selected':'';
  const c=bound();$('layout-inspector').hidden=!c;
  if(c){
   const m=modules.find(m=>m.id===c.moduleId),key=c.key||'value',spec=specFor(m,key);
   $('layout-label').value=c.label;$('layout-type').value=c.type;$('layout-x').value=c.x;$('layout-y').value=c.y;
-  $('layout-x').max=layout.width-CONTROL_W;$('layout-y').max=layout.height-CONTROL_H;
+  const sz=sizeOf(c),lim=editor.SIZE[c.type];$('layout-x').max=layout.width-sz.w;$('layout-y').max=layout.height-sz.h;
+  for(const [id,v,l] of [['layout-w',sz.w,lim.w],['layout-h',sz.h,lim.h]]){const f=$(id);f.readOnly=!canUseV3();f.min=l[0];f.max=l[1];if(document.activeElement!==f)f.value=v;}
+  $('layout-size-note').textContent=canUseV3()?'Knob 48–400 × 48–400 px; slider 24–400 × 64–800 px. Drag a corner handle or enter a size.':'Control size is fixed at 96 × 100 in V1 projects. Enable V2 to resize.';
   const range=$('layout-value');range.min=spec.min;range.max=spec.max;range.step='any';range.value=m[key];
   $('layout-value-label').textContent=spec.label+': '+m[key];
+  const exact=$('layout-value-number');exact.min=spec.min;exact.max=spec.max;if(document.activeElement!==exact)exact.value=m[key];
  }
+ const group=n>1?tools.bounds(selectedControls().map(tools.rectOf)):null;$('layout-group-inspector').hidden=!group;
+ if(group){
+  $('layout-group-size').textContent=n+' controls · '+group.w+' × '+group.h+' px';
+  for(const [id,v,max] of [['layout-group-x',group.x,layout.width-group.w],['layout-group-y',group.y,layout.height-group.h]]){const f=$(id);f.max=max;if(document.activeElement!==f)f.value=v;}
+ }
+ drawLayers();applyZoom();
+ for(const fn of [...changeListeners])try{fn();}catch(e){console.error('Designer panel listener failed: '+e.message);}
+}
+// Unbound parameters in UI order; each parameter may carry at most one control.
+function freeBindings(){
+ const used=new Set(layout?layout.controls.map(controlKey):[]),out=[];
+ for(const m of modules)for(const key of keysFor(m)){const b=binding(m.id,key);if(!used.has(b))out.push({binding:b,moduleId:m.id,key,label:specFor(m,key).label});}
+ return out;
+}
+// Corner handles for the single selected control (V2 projects). One drag = one undoable resize.
+function drawHandles(canvas){
+ const c=bound();if(!c||!canUseV3()||!editor.isEditable(view,controlKey(c)))return;
+ const {w,h}=sizeOf(c),size=Math.max(6,Math.round(10/zoom)),g=svgElement('g',{id:'layout-handles'});
+ for(const corner of tools.CORNERS){
+  const hx=c.x+(corner[1]==='e'?w:0),hy=c.y+(corner[0]==='s'?h:0);
+  const r=svgElement('rect',{x:hx-size/2,y:hy-size/2,width:size,height:size,fill:layout.accent,stroke:'#141416','stroke-width':1,'data-handle':corner,class:'layout-handle',style:'cursor:'+(corner==='nw'||corner==='se'?'nwse':'nesw')+'-resize'});
+  r.addEventListener('pointerdown',e=>{
+   if(e.button!==0||drag)return;e.preventDefault();e.stopPropagation();const p=canvasPoint(e);if(!p)return;
+   drag={kind:'resize',corner,key:controlKey(c),pointer:e.pointerId,startX:p.x,startY:p.y,orig:{x:c.x,y:c.y,w,h},limits:editor.SIZE[c.type],
+    others:layout.controls.filter(o=>o!==c&&!editor.isHidden(view,controlKey(o))).map(tools.rectOf),result:null};
+   canvas.setPointerCapture(e.pointerId);
+  });
+  g.append(r);
+ }
+ canvas.append(g);
+}
+function drawOverlay(guides=[],area=null,preview=null){
+ const o=$('layout-overlay');if(!o)return;o.replaceChildren();
+ for(const g of guides){const a=g.axis==='x'?{x1:g.at,y1:0,x2:g.at,y2:layout.height}:{x1:0,y1:g.at,x2:layout.width,y2:g.at};o.append(svgElement('line',{...a,class:'layout-guide','data-axis':g.axis,stroke:'#ff4fd8','stroke-width':1,'stroke-dasharray':'4 3'}));}
+
+ if(preview)o.append(svgElement('rect',{id:'layout-resize-preview',x:preview.x,y:preview.y,width:preview.w,height:preview.h,fill:'none',stroke:layout.accent,'stroke-width':1.5,'stroke-dasharray':'5 3'}));
+ if(area)o.append(svgElement('rect',{id:'layout-marquee',x:area.x,y:area.y,width:area.w,height:area.h,fill:layout.accent,'fill-opacity':.12,stroke:layout.accent,'stroke-dasharray':'3 2'}));
 }
 function canvasPoint(e){
  const canvas=$('layout-canvas'),matrix=canvas.getScreenCTM();if(!matrix)return null;
  const p=canvas.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(matrix.inverse());
 }
+$('layout-canvas').addEventListener('pointerdown',e=>{
+ if(e.button!==0||!layout||drag)return;e.preventDefault();$('layout-canvas').focus({preventScroll:true});const p=canvasPoint(e);if(!p)return;
+ drag={kind:'marquee',pointer:e.pointerId,start:{x:p.x,y:p.y},end:{x:p.x,y:p.y},additive:e.shiftKey||e.ctrlKey||e.metaKey,base:[...selection]};
+ $('layout-canvas').setPointerCapture(e.pointerId);
+});
 $('layout-canvas').addEventListener('pointermove',e=>{
  if(!drag||drag.pointer!==e.pointerId||!layout)return;const p=canvasPoint(e);if(!p)return;
- drag.nextX=clamp(Math.round((drag.x+p.x-drag.startX)/8)*8,0,layout.width-CONTROL_W);
- drag.nextY=clamp(Math.round((drag.y+p.y-drag.startY)/8)*8,0,layout.height-CONTROL_H);
- drag.element?.setAttribute('transform','translate('+drag.nextX+' '+drag.nextY+')');
+ if(drag.kind==='marquee'){drag.end={x:p.x,y:p.y};drawOverlay([],tools.marquee(drag.start,drag.end));return;}
+ if(drag.kind==='resize'){
+  const r=tools.resizeBox(drag.orig,drag.corner,p.x-drag.startX,p.y-drag.startY,{canvas:layout,limits:drag.limits,others:drag.others,grid:editorPrefs.grid,snapGrid:editorPrefs.snapGrid,guides:editorPrefs.guides,bypass:e.altKey});
+  drag.result=r;drawOverlay(r.guides,null,r);$('layout-selection').textContent=r.w+' × '+r.h;return;
+ }
+ const r=tools.snapBox(drag.box,drag.box.x+p.x-drag.startX,drag.box.y+p.y-drag.startY,{canvas:layout,others:drag.others,grid:editorPrefs.grid,snapGrid:editorPrefs.snapGrid,guides:editorPrefs.guides,bypass:e.altKey});
+ drag.dx=r.x-drag.box.x;drag.dy=r.y-drag.box.y;
+ for(const i of drag.items)i.element?.setAttribute('transform','translate('+(i.x+drag.dx)+' '+(i.y+drag.dy)+')');
+ drawOverlay(r.guides);
 });
 $('layout-canvas').addEventListener('pointerup',e=>{
  if(!drag||drag.pointer!==e.pointerId)return;const d=drag;drag=null;
- if(d.x!==d.nextX||d.y!==d.nextY)editLayout(()=>{const c=layout.controls.find(c=>controlKey(c)===d.id);if(c){c.x=d.nextX;c.y=d.nextY;}});
- else drawDesigner();
+ if(d.kind==='resize'){
+  const r=d.result,c=layout.controls.find(x=>controlKey(x)===d.key);
+  if(r&&c&&(r.x!==d.orig.x||r.y!==d.orig.y||r.w!==d.orig.w||r.h!==d.orig.h)){editLayout(()=>{ensureV3();Object.assign(c,{x:r.x,y:r.y,w:r.w,h:r.h});});layoutStatus('Control resized to '+r.w+' × '+r.h+'.');}
+  else drawDesigner();
+  return;
+ }
+ if(d.kind==='marquee'){
+  const area=tools.marquee(d.start,d.end);
+  if(area.w<2&&area.h<2){if(!d.additive)selection=[];}
+  else{const pickable=layout.controls.filter(c=>editor.isEditable(view,controlKey(c))),hits=tools.hitTest(area,pickable).map(i=>controlKey(pickable[i]));selection=d.additive?[...new Set([...d.base,...hits])]:hits;}
+  drawDesigner();return;
+ }
+ if(d.dx||d.dy)editLayout(()=>{for(const i of d.items){const c=layout.controls.find(c=>controlKey(c)===i.key);if(c){c.x=i.x+d.dx;c.y=i.y+d.dy;}}});
+ else{if(d.wasGroup)selection=[d.id];drawDesigner();}
 });
 $('layout-canvas').addEventListener('pointercancel',()=>{drag=null;drawDesigner();});
+function applyPositions(items,positions,message){
+ if(!items.length)return;
+ if(items.every((c,i)=>c.x===positions[i].x&&c.y===positions[i].y)){layoutStatus(message+' (no change).');return;}
+ editLayout(()=>{items.forEach((c,i)=>{c.x=positions[i].x;c.y=positions[i].y;});});layoutStatus(message+'.');
+}
+for(const mode of tools.ALIGN)$('layout-align-'+mode).onclick=()=>{const items=selectedControls();if(items.length>=2)applyPositions(items,tools.align(items,mode,layout),'Aligned '+items.length+' controls '+mode);};
+for(const [id,axis] of [['h','horizontal'],['v','vertical']])$('layout-distribute-'+id).onclick=()=>{const items=selectedControls();if(items.length>=3)applyPositions(items,tools.distribute(items,axis,layout),'Distributed '+items.length+' controls '+axis+'ly');};
+function snapshot(c){return {binding:controlKey(c),moduleId:c.moduleId,key:c.key||'value',type:c.type,label:c.label,x:c.x,y:c.y,...(c.w!==undefined?{w:c.w,h:c.h}:{})};}
+function insertCopies(sources,verb){
+ if(!layout||!sources.length)return;
+ const plan=tools.planCopies(sources,{free:freeBindings(),used:layout.controls.map(controlKey),canvas:layout,offset:editorPrefs.grid*2,limit:controlLimit(),count:layout.controls.length});
+ const rebound=plan.created.filter(c=>!c.kept).length,blocked=plan.skipped.length;
+ if(plan.created.length)editLayout(()=>{for(const c of plan.created)layout.controls.push({moduleId:c.moduleId,...(layout.version>=2?{key:c.key}:{}),type:c.type,label:c.label,x:c.x,y:c.y,...(layout.version===3?{w:c.w??CONTROL_W,h:c.h??CONTROL_H}:{})});selection=plan.created.map(c=>c.binding);});
+ const parts=[];
+ if(plan.created.length)parts.push(verb+' '+plan.created.length+' control'+(plan.created.length>1?'s':'')+'.');
+ if(rebound)parts.push(rebound+' bound to the next unbound parameter (each parameter can have only one control).');
+ if(blocked)parts.push(blocked+' not '+verb.toLowerCase()+': '+(plan.skipped.some(s=>s.reason==='limit')?'control limit reached.':'no unbound parameters left; add a DSP module first.'));
+ layoutStatus(parts.join(' '));
+}
+function copySelection(){const items=selectedControls();if(!items.length)return;clipboard=items.map(snapshot);drawDesigner();layoutStatus('Copied '+items.length+' control'+(items.length>1?'s':'')+'.');}
+$('layout-duplicate').onclick=()=>insertCopies(selectedControls().map(snapshot),'Duplicated');
+$('layout-copy').onclick=copySelection;
+$('layout-paste').onclick=()=>insertCopies(clipboard,'Pasted');
+function removeSelection(){const items=selectedControls();if(items.length)editLayout(()=>{layout.controls=layout.controls.filter(x=>!items.includes(x));selection=[];});}
+function nudge(dx,dy){const items=selectedControls();if(items.length)applyPositions(items,tools.moveGroup(items,dx,dy,layout),'Moved '+items.length+' control'+(items.length>1?'s':''));}
+$('layout-canvas').addEventListener('keydown',e=>{
+ if(!layout||drag)return;const mod=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();
+ const arrows={arrowleft:[-1,0],arrowright:[1,0],arrowup:[0,-1],arrowdown:[0,1]};
+ if(arrows[k]&&!mod&&!e.altKey){e.preventDefault();const s=e.shiftKey?editorPrefs.grid:1;nudge(arrows[k][0]*s,arrows[k][1]*s);}
+ else if(mod&&!e.altKey&&k==='d'){e.preventDefault();$('layout-duplicate').click();}
+ else if(mod&&!e.altKey&&k==='c'){e.preventDefault();copySelection();}
+ else if(mod&&!e.altKey&&k==='v'){e.preventDefault();$('layout-paste').click();}
+ else if(mod&&!e.altKey&&k==='a'){e.preventDefault();selection=layout.controls.map(controlKey).filter(b=>editor.isEditable(view,b));drawDesigner();}
+ else if(mod&&!e.altKey&&(e.code==='BracketRight'||e.code==='BracketLeft')){e.preventDefault();reorderSelection(e.code==='BracketRight'?(e.shiftKey?'front':'forward'):(e.shiftKey?'back':'backward'));}
+ else if(mod&&e.shiftKey&&!e.altKey&&(k==='h'||k==='l')){e.preventDefault();const keys=[...selection];if(keys.length)setLayerFlag(k==='h'?'hidden':'locked',keys,true);}
+ else if(!mod&&!e.altKey&&(k==='+'||k==='=')){e.preventDefault();setZoom(editor.stepZoom(zoom,1));}
+ else if(!mod&&!e.altKey&&k==='-'){e.preventDefault();setZoom(editor.stepZoom(zoom,-1));}
+ else if(!mod&&!e.altKey&&k==='0'){e.preventDefault();fitCanvas();}
+ else if(!mod&&!e.altKey&&k==='1'){e.preventDefault();setZoom(1);}
+ else if(mod&&!e.altKey&&k==='z'){e.preventDefault();if(e.shiftKey)history(layoutFuture,layoutPast);else history(layoutPast,layoutFuture);}
+ else if(mod&&!e.altKey&&k==='y'){e.preventDefault();history(layoutFuture,layoutPast);}
+ else if((k==='delete'||k==='backspace')&&!mod){e.preventDefault();removeSelection();}
+ else if(k==='escape'){selection=[];drawDesigner();}
+});
+function syncPrefs(){$('layout-grid-size').value=editorPrefs.grid;$('layout-show-grid').checked=editorPrefs.showGrid;$('layout-snap-grid').checked=editorPrefs.snapGrid;$('layout-guides').checked=editorPrefs.guides;}
+$('layout-grid-size').onchange=()=>{const v=$('layout-grid-size').valueAsNumber;if(!Number.isInteger(v)||v<tools.GRID_MIN||v>tools.GRID_MAX){layoutStatus('Grid size must be '+tools.GRID_MIN+'–'+tools.GRID_MAX+' px.');syncPrefs();return;}editorPrefs.grid=v;savePrefs();drawDesigner();};
+for(const [id,key] of [['layout-show-grid','showGrid'],['layout-snap-grid','snapGrid'],['layout-guides','guides']])$(id).onchange=()=>{editorPrefs[key]=$(id).checked;savePrefs();drawDesigner();};
+syncPrefs();
 $('layout-new').onclick=()=>editLayout(()=>{
- layout={version:schema,width:640,height:360,background:'#202024',accent:'#dcef48',controls:[]};selectedControl=null;
+ layout={version:schema,width:640,height:360,background:'#202024',accent:'#dcef48',controls:[]};selection=[];
 });
 $('layout-undo').onclick=()=>history(layoutPast,layoutFuture);
 $('layout-redo').onclick=()=>history(layoutFuture,layoutPast);
@@ -259,25 +411,172 @@ for(const [id,key] of [['layout-bg','background'],['layout-accent','accent']])$(
 $('layout-resize').onclick=()=>{
  const w=$('layout-width').valueAsNumber,h=$('layout-height').valueAsNumber;
  if(!Number.isInteger(w)||w<320||w>1200||!Number.isInteger(h)||h<240||h>(schema===2?1200:800)){layoutStatus('Width 320–1200; height 240–'+(schema===2?1200:800)+'.');return;}
- editLayout(()=>{layout.width=w;layout.height=h;for(const c of layout.controls){c.x=clamp(c.x,0,w-CONTROL_W);c.y=clamp(c.y,0,h-CONTROL_H);}});layoutStatus('Canvas resized.');
+ const big=layout.controls.find(c=>sizeOf(c).w>w||sizeOf(c).h>h);if(big){layoutStatus('"'+big.label+'" is larger than '+w+' × '+h+'; make it smaller first.');return;}
+ editLayout(()=>{layout.width=w;layout.height=h;for(const c of layout.controls){const z=sizeOf(c);c.x=clamp(c.x,0,w-z.w);c.y=clamp(c.y,0,h-z.h);}});layoutStatus('Canvas resized.');
 };
 $('layout-add').onclick=()=>{
  const chosen=$('layout-module').value;let m,key;
  for(const mod of modules)for(const k of keysFor(mod))if(binding(mod.id,k)===chosen){m=mod;key=k;}
  if(!m||layout.controls.some(c=>controlKey(c)===chosen))return;
- editLayout(()=>{const i=layout.controls.length,cols=Math.max(1,Math.floor(layout.width/104));layout.controls.push({moduleId:m.id,...(schema===2?{key}:{}),type:'knob',label:specFor(m,key).label.slice(0,40),x:clamp((i%cols)*104,0,layout.width-CONTROL_W),y:clamp(Math.floor(i/cols)*108,0,layout.height-CONTROL_H)});selectedControl=chosen;});
+ if(layout.controls.length>=controlLimit()){layoutStatus('Control limit reached ('+controlLimit()+').');return;}
+ editLayout(()=>{const i=layout.controls.length,cols=Math.max(1,Math.floor(layout.width/104));layout.controls.push({moduleId:m.id,...(schema===2?{key}:{}),...(layout.version===3?{w:CONTROL_W,h:CONTROL_H}:{}),type:'knob',label:specFor(m,key).label.slice(0,40),x:clamp((i%cols)*104,0,layout.width-CONTROL_W),y:clamp(Math.floor(i/cols)*108,0,layout.height-CONTROL_H)});selection=[chosen];});
 
 };
 $('layout-apply').onclick=()=>{
  const c=bound();if(!c)return;const label=$('layout-label').value.trim(),x=$('layout-x').valueAsNumber,y=$('layout-y').valueAsNumber,type=$('layout-type').value;
- if(!label||label.length>40||/[\x00-\x1f\x7f]/.test(label)||!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>layout.width-CONTROL_W||y>layout.height-CONTROL_H){layoutStatus('Enter a valid label and on-canvas integer coordinates.');return;}
- editLayout(()=>Object.assign(c,{label,x,y,type}));layoutStatus('Control updated.');
+ const old=sizeOf(c),v3=canUseV3(),w=v3?$('layout-w').valueAsNumber:old.w,h=v3?$('layout-h').valueAsNumber:old.h,lim=editor.SIZE[type];
+ if(!Number.isInteger(w)||!Number.isInteger(h)||w<lim.w[0]||w>lim.w[1]||h<lim.h[0]||h>lim.h[1]){layoutStatus('A '+type+' must be '+lim.w.join('–')+' px wide and '+lim.h.join('–')+' px high.');return;}
+ if(!label||label.length>40||/[\x00-\x1f\x7f]/.test(label)||!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>layout.width-w||y>layout.height-h){layoutStatus('Enter a valid label and on-canvas integer coordinates.');return;}
+ const resized=w!==old.w||h!==old.h;
+ editLayout(()=>{if(resized)ensureV3();Object.assign(c,{label,x,y,type},layout.version===3?{w,h}:{});});layoutStatus(resized?'Control resized to '+w+' × '+h+'.':'Control updated.');
 };
+for(const id of ['layout-label','layout-x','layout-y','layout-w','layout-h'])$(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('layout-apply').click();}});
+$('layout-group-apply').onclick=()=>{
+ const items=selectedControls();if(items.length<2)return;const b=tools.bounds(items.map(tools.rectOf));
+ const x=editor.parseInteger($('layout-group-x').value,0,layout.width-b.w,'X'),y=editor.parseInteger($('layout-group-y').value,0,layout.height-b.h,'Y');
+ if(!x.ok||!y.ok){layoutStatus((x.ok?'':x.error+' ')+(y.ok?'':y.error));drawDesigner();return;}
+ applyPositions(items,tools.moveGroup(items,x.value-b.x,y.value-b.y,layout),'Moved '+items.length+' controls');
+};
+for(const id of ['layout-group-x','layout-group-y'])$(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('layout-group-apply').click();}});
+$('layout-value-number').onchange=()=>{
+ const c=bound(),m=c&&modules.find(m=>m.id===c.moduleId);if(!m)return;const key=c.key||'value',spec=specFor(m,key);
+ const r=editor.parseParameter($('layout-value-number').value,spec);
+ if(!r.ok){layoutStatus(r.error);$('layout-value-number').value=m[key];return;}
+ if(r.value===m[key])return;
+ m[key]=r.value;invalidate();chain();layoutStatus(spec.label+' set to '+r.value+'.');
+};
+$('layout-value-number').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('layout-value-number').dispatchEvent(new Event('change'));}});
 $('layout-value').oninput=()=>{
  const c=bound(),m=c&&modules.find(m=>m.id===c.moduleId);if(!m)return;const v=$('layout-value').valueAsNumber;
  if(!Number.isFinite(v))return;const key=c.key||'value',spec=specFor(m,key);m[key]=clamp(v,spec.min,spec.max);invalidate();chain();
 };
-$('layout-remove').onclick=()=>{const c=bound();if(c)editLayout(()=>{layout.controls=layout.controls.filter(x=>x!==c);selectedControl=null;});};
+$('layout-remove').onclick=()=>{const c=bound();if(c)editLayout(()=>{layout.controls=layout.controls.filter(x=>x!==c);selection=[];});};
+// ---- Layer panel: z-order, hide and lock. Each action is exactly one undoable transaction. ----
+function reorderSelection(op){
+ if(!layout||!selection.length)return;
+ const next=editor.reorder(layout.controls,selection,op,controlKey),n=selection.length;
+ const names={front:'brought to front',back:'sent to back',forward:'brought forward',backward:'sent backward'};
+ if(next===layout.controls){layoutStatus('Layer order unchanged.');return;}
+ editLayout(()=>{layout.controls=next;});layoutStatus(n+' layer'+(n>1?'s':'')+' '+names[op]+'.');
+}
+for(const op of editor.REORDER)$('layout-layer-'+op).onclick=()=>reorderSelection(op);
+function setLayerFlag(flag,keys,on){
+ if(!layout||!keys.length)return;
+ const next=editor.setFlag(view,flag,keys,on),value=next[flag].includes(keys[0]);
+ if(keys.every(k=>view[flag].includes(k)===value)){return;}
+ const saved=canUseV3();
+ if(saved)editLayout(()=>{ensureV3();for(const c of layout.controls)if(keys.includes(controlKey(c))){if(value)c[flag]=true;else delete c[flag];}});
+ else editView(()=>{view=next;});
+ layoutStatus(keys.length+' layer'+(keys.length>1?'s':'')+' '+(flag==='hidden'?(value?'hidden':'shown'):(value?'locked':'unlocked'))+(saved?'.':' (editor only in V1 projects).'));
+}
+function layerButton(cls,text,label,pressed,fn){const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=text;b.setAttribute('aria-label',label);if(pressed!==undefined)b.setAttribute('aria-pressed',String(pressed));b.onclick=fn;return b;}
+let layerDrag=null;
+function drawLayers(){
+ const list=$('layout-layers');list.replaceChildren();
+ for(const id of ['front','forward','backward','back'])$('layout-layer-'+id).disabled=!selection.length;
+ if(!layout)return;
+ for(const row of editor.layerRows(layout.controls,controlKey,view)){
+  const li=document.createElement('li');li.dataset.binding=row.key;li.draggable=true;li.setAttribute('aria-selected',String(selection.includes(row.key)));
+  if(row.hidden)li.classList.add('is-hidden');if(row.locked)li.classList.add('is-locked');
+  const name=layerButton('layer-name',row.label,'Select layer '+row.label+(row.hidden?' (hidden)':row.locked?' (locked)':''),undefined,e=>{
+   if(!editor.isEditable(view,row.key)){layoutStatus('Show and unlock "'+row.label+'" to edit it.');return;}
+   selection=e.shiftKey||e.ctrlKey||e.metaKey?(selection.includes(row.key)?selection.filter(k=>k!==row.key):[...selection,row.key]):[row.key];drawDesigner();
+  });
+  name.title=row.label+' · '+row.type;
+  const eye=layerButton('layer-flag layer-hide',row.hidden?'Show':'Hide',(row.hidden?'Show ':'Hide ')+row.label,row.hidden,()=>setLayerFlag('hidden',[row.key],!row.hidden));
+  const lock=layerButton('layer-flag layer-lock',row.locked?'Unlock':'Lock',(row.locked?'Unlock ':'Lock ')+row.label,row.locked,()=>setLayerFlag('locked',[row.key],!row.locked));
+  li.addEventListener('dragstart',e=>{layerDrag=row.key;e.dataTransfer.setData('application/x-chipdip-layer',row.key);e.dataTransfer.effectAllowed='move';});
+  li.addEventListener('dragover',e=>{if(layerDrag&&layerDrag!==row.key){e.preventDefault();e.dataTransfer.dropEffect='move';li.classList.add('drop-target');}});
+  li.addEventListener('dragleave',()=>li.classList.remove('drop-target'));
+  li.addEventListener('dragend',()=>{layerDrag=null;});
+  li.addEventListener('drop',e=>{
+   e.preventDefault();li.classList.remove('drop-target');const key=layerDrag;layerDrag=null;if(!key||!layout)return;
+   const next=editor.moveTo(layout.controls,key,row.index,controlKey);
+   if(next!==layout.controls){editLayout(()=>{layout.controls=next;});layoutStatus('Layer moved.');}
+  });
+  li.append(eye,lock,name);list.append(li);
+ }
+}
+// ---- Artboard zoom and pan. Editor-only: the saved layout keeps canvas pixel coordinates. ----
+function applyZoom(){
+ if(!layout)return;
+ const viewport=$('layout-viewport');
+ if(zoomMode==='fit'&&viewport.clientWidth>0)zoom=editor.fitZoom(layout,{width:viewport.clientWidth,height:viewport.clientHeight});
+ const canvas=$('layout-canvas'),w=Math.round(layout.width*zoom),h=Math.round(layout.height*zoom);
+ if(canvas.getAttribute('width')!==String(w))canvas.setAttribute('width',w);if(canvas.getAttribute('height')!==String(h))canvas.setAttribute('height',h);
+ $('layout-zoom-level').textContent=Math.round(zoom*100)+'%';$('layout-zoom-level').dataset.zoom=String(zoom);
+ $('layout-zoom-in').disabled=zoom>=editor.ZOOM_MAX;$('layout-zoom-out').disabled=zoom<=editor.ZOOM_MIN;
+ $('layout-zoom-fit').setAttribute('aria-pressed',String(zoomMode==='fit'));
+}
+// Zoom keeping the canvas point under `anchor` (client coordinates) fixed; default anchor is the viewport centre.
+function setZoom(next,anchor){
+ if(!layout)return;
+ const viewport=$('layout-viewport'),canvas=$('layout-canvas'),vr=viewport.getBoundingClientRect();
+ const at=anchor||{x:vr.left+vr.width/2,y:vr.top+vr.height/2},before=canvas.getBoundingClientRect(),old=zoom;
+ const cx=(at.x-before.left)/old,cy=(at.y-before.top)/old;
+ zoomMode='manual';zoom=editor.clampZoom(next);applyZoom();
+ const after=canvas.getBoundingClientRect();
+ viewport.scrollLeft+=after.left+cx*zoom-at.x;viewport.scrollTop+=after.top+cy*zoom-at.y;
+}
+function fitCanvas(){zoomMode='fit';applyZoom();const v=$('layout-viewport');v.scrollLeft=0;v.scrollTop=0;}
+$('layout-zoom-in').onclick=()=>setZoom(editor.stepZoom(zoom,1));
+$('layout-zoom-out').onclick=()=>setZoom(editor.stepZoom(zoom,-1));
+$('layout-zoom-fit').onclick=fitCanvas;
+$('layout-zoom-100').onclick=()=>setZoom(1);
+$('layout-viewport').addEventListener('wheel',e=>{
+ if(!layout||!(e.ctrlKey||e.metaKey))return;e.preventDefault();
+ setZoom(zoom*Math.exp(-clamp(e.deltaY,-100,100)*.002),{x:e.clientX,y:e.clientY});
+},{passive:false});
+if(typeof ResizeObserver==='function')new ResizeObserver(()=>{if(zoomMode==='fit')applyZoom();}).observe($('layout-viewport'));
+// Space-drag or middle-drag pans the viewport. Captured before the canvas sees the pointer.
+$('layout-viewport').addEventListener('pointerdown',e=>{
+ if(!layout||drag||!(e.button===1||(e.button===0&&spaceHeld)))return;
+ e.preventDefault();e.stopPropagation();const v=$('layout-viewport');
+ pan={pointer:e.pointerId,x:e.clientX,y:e.clientY,left:v.scrollLeft,top:v.scrollTop};v.setPointerCapture(e.pointerId);v.classList.add('panning');
+},true);
+$('layout-viewport').addEventListener('pointermove',e=>{if(!pan||pan.pointer!==e.pointerId)return;const v=$('layout-viewport');v.scrollLeft=pan.left-(e.clientX-pan.x);v.scrollTop=pan.top-(e.clientY-pan.y);});
+for(const type of ['pointerup','pointercancel'])$('layout-viewport').addEventListener(type,e=>{if(pan&&pan.pointer===e.pointerId){pan=null;$('layout-viewport').classList.remove('panning');}});
+$('layout-viewport').addEventListener('auxclick',e=>{if(e.button===1)e.preventDefault();});
+window.addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&e.target===$('layout-canvas')){spaceHeld=true;e.preventDefault();}});
+window.addEventListener('keyup',e=>{if(e.code==='Space')spaceHeld=false;});
+window.addEventListener('blur',()=>{spaceHeld=false;});
+$('layout-focus').onclick=()=>{
+ const on=!$('layout-workspace').classList.contains('focus');$('layout-workspace').classList.toggle('focus',on);document.body.classList.toggle('designer-focus',on);$('layout-focus').setAttribute('aria-pressed',String(on));
+ $('layout-focus').textContent=on?'Exit focus':'Focus workspace';applyZoom();
+};
+// ---- Left-panel extension point (designer-panels.js). ----
+const changeListeners=new Set();
+function allBindings(){const out=new Set();for(const m of modules)for(const k of keysFor(m))out.add(binding(m.id,k));return out;}
+const panelContext=Object.freeze({
+ getLayout:()=>layout?structuredClone(layout):null,
+ freeBindings:()=>freeBindings().map(f=>({...f})),
+ transact(label,fn){
+  if(!layout)return {ok:false,error:'Create a layout first.'};
+  if(typeof fn!=='function')return {ok:false,error:'Missing edit function.'};
+  const draft=structuredClone(layout);
+  try{fn(draft);}catch(e){return {ok:false,error:String(e?.message||e).slice(0,200)};}
+  const error=draft.version!==layout.version?'Layout version cannot change here':editor.checkLayout(draft,{bindings:allBindings(),keyOf:controlKey,controlW:CONTROL_W,controlH:CONTROL_H,maxControls:controlLimit()});
+  if(error){layoutStatus(error+'.');return {ok:false,error};}
+  editLayout(()=>{layout=draft;});layoutStatus(String(label||'Layout updated').slice(0,80)+'.');return {ok:true};
+ },
+ onChange(fn){if(typeof fn!=='function')throw Error('Listener must be a function');changeListeners.add(fn);return ()=>changeListeners.delete(fn);}
+});
+function selectPanel(id){
+ for(const tab of document.querySelectorAll('#designer-panel-tabs [role=tab]')){
+  const on=tab.dataset.panel===id;tab.setAttribute('aria-selected',String(on));const panel=$(tab.getAttribute('aria-controls'));if(panel)panel.hidden=!on;
+ }
+}
+function setupPanels(){
+ const tabs=$('designer-panel-tabs'),host=$('designer-left'),mounted=new Set();
+ $('designer-tab-layers').onclick=()=>selectPanel('layers');
+ for(const p of panels?panels.list():[]){
+  const tab=document.createElement('button');tab.setAttribute('role','tab');tab.id='designer-tab-'+p.id;tab.dataset.panel=p.id;tab.setAttribute('aria-selected','false');tab.setAttribute('aria-controls','designer-panel-'+p.id);tab.textContent=p.title;
+  const panel=document.createElement('div');panel.id='designer-panel-'+p.id;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',tab.id);panel.hidden=true;
+  tab.onclick=()=>{selectPanel(p.id);if(!mounted.has(p.id)){mounted.add(p.id);try{p.mount(panel,panelContext);}catch(e){panel.textContent='Panel failed to load.';console.error('Designer panel '+p.id+' failed: '+e.message);}}};
+  tabs.append(tab);host.append(panel);
+ }
+}
+setupPanels();
 syncSchema();chain();
 
 const buildStages=['toolchain','source','configure','compile','validate','export'];

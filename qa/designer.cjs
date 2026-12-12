@@ -411,6 +411,171 @@ async function run(){
    }finally{await w05Restore();}
   });
 
+  await check('Designer tools: smart-guide drag, marquee, align, distribute, duplicate, nudge, undo, save and reopen',async()=>{
+   const p={version:2,name:'Designer tools',toneHz:440,inputDb:-18,modules:[{id:'g1',kind:'gain',parameters:{value:-6}},{id:'lp1',kind:'lowpass',parameters:{value:3000}},{id:'hp1',kind:'highpass',parameters:{value:80}}],
+    layout:{version:2,width:720,height:400,background:'#202024',accent:'#dcef48',controls:[{moduleId:'g1',key:'value',type:'knob',label:'Gain',x:0,y:0},{moduleId:'lp1',key:'value',type:'knob',label:'Tone',x:300,y:44},{moduleId:'hp1',key:'value',type:'slider',label:'Cut',x:560,y:200}]}};
+   // The capacity check leaves a cancelling chooser stub; restore the project-file selection.
+   await app.evaluate(({dialog},{file,directory})=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:file});dialog.showOpenDialog=async(_w,o)=>({canceled:false,filePaths:[o?.properties?.includes('openDirectory')?directory:file]});},{file:path.join(work,'layout.chipdip'),directory:work});
+   await fs.writeFile(path.join(work,'layout.chipdip'),JSON.stringify(p));await page.evaluate(()=>status('Opening designer tools project'));
+   await el('open').click();await waitText('status','Project opened.');
+   const ctl=(m,k='value')=>page.locator(`#layout-canvas g[data-module="${m}"][data-parameter="${k}"]`);
+   const at=async(m,k)=>{const v=await ctl(m,k).getAttribute('transform');const r=/^translate\((\d+) (\d+)\)$/.exec(v);assert.ok(r,'Unexpected transform: '+v);return [Number(r[1]),Number(r[2])];};
+   await el('layout-canvas').scrollIntoViewIfNeeded();
+   const ctm=await el('layout-canvas').evaluate(n=>{const m=n.getScreenCTM();return {a:m.a,d:m.d,e:m.e,f:m.f};});
+   const screen=(x,y)=>[ctm.a*x+ctm.e,ctm.d*y+ctm.f];
+   assert.equal(await el('layout-show-grid').isChecked(),true);assert.equal(await page.locator('#layout-grid').count(),1);
+   // Drag "Cut" up next to "Tone": its top edge snaps to Tone's top edge (44) via a smart guide, not the 8 px grid (48).
+   let [sx,sy]=screen(608,250);await page.mouse.move(sx,sy);await page.mouse.down();
+   let [tx,ty]=screen(608-96,250-154);await page.mouse.move(tx,ty,{steps:14});
+   assert.ok(await page.locator('#layout-overlay line[data-axis="y"]').count()>=1,'horizontal smart guide visible while dragging');
+   await page.mouse.up();assert.deepEqual(await at('hp1'),[464,44]);
+   assert.equal(await page.locator('#layout-overlay line').count(),0,'guides cleared after drop');
+   // Marquee from empty canvas selects Tone and Cut; shift-click adds Gain.
+   [sx,sy]=screen(700,390);[tx,ty]=screen(250,20);await page.mouse.move(sx,sy);await page.mouse.down();await page.mouse.move(tx,ty,{steps:8});
+   assert.equal(await page.locator('#layout-marquee').count(),1);await page.mouse.up();
+   await waitText('layout-selection','2 controls selected');
+   await ctl('g1').click({modifiers:['Shift']});
+   await waitText('layout-selection','3 controls selected');
+   await el('layout-align-top').click();
+   assert.deepEqual([await at('g1'),await at('lp1'),await at('hp1')],[[0,0],[300,0],[464,0]]);
+   await el('layout-distribute-h').click();
+   assert.deepEqual([await at('g1'),await at('lp1'),await at('hp1')],[[0,0],[232,0],[464,0]]);
+   // Duplicate: one control per parameter, so the copy binds to the same module's next free parameter.
+   await ctl('lp1').click();assert.equal(await el('layout-label').inputValue(),'Tone');
+   await page.keyboard.press('ControlOrMeta+d');
+   assert.equal(await ctl('lp1','mix').count(),1);assert.deepEqual(await at('lp1','mix'),[248,16]);
+   await waitText('layout-status','bound to the next unbound parameter');
+   await page.keyboard.press('ArrowRight');await page.keyboard.press('Shift+ArrowDown');
+   assert.deepEqual(await at('lp1','mix'),[249,24]);
+   // Each operation is exactly one undo step.
+   await el('layout-undo').click();assert.deepEqual(await at('lp1','mix'),[249,16]);
+   await el('layout-undo').click();assert.deepEqual(await at('lp1','mix'),[248,16]);
+   await el('layout-undo').click();assert.equal(await ctl('lp1','mix').count(),0);
+   await el('layout-undo').click();assert.deepEqual(await at('lp1'),[300,0],'distribute undone');
+   for(let i=0;i<4;i++)await el('layout-redo').click();
+   assert.deepEqual(await at('lp1'),[232,0]);assert.deepEqual(await at('lp1','mix'),[249,24]);
+   // Copy/paste of the duplicate takes another free parameter, with a fresh unique binding.
+   await ctl('lp1','mix').click();await page.keyboard.press('ControlOrMeta+c');await page.keyboard.press('ControlOrMeta+v');
+   assert.equal(await page.locator('#layout-canvas g[data-binding]').count(),5);
+   const bindings=await page.locator('#layout-canvas g[data-binding]').evaluateAll(n=>n.map(x=>x.getAttribute('data-binding')));
+   assert.equal(new Set(bindings).size,5,'unique bindings: '+bindings.join(' '));
+   await el('layout-undo').click();assert.equal(await page.locator('#layout-canvas g[data-binding]').count(),4);
+   await el('layout-canvas').scrollIntoViewIfNeeded();await snap('05-designer-tools');
+   await el('save').click();await waitText('status','Project saved.');
+   const saved=JSON.parse(await fs.readFile(path.join(work,'layout.chipdip'),'utf8'));
+   assert.deepEqual(saved.layout.controls.map(c=>[c.moduleId,c.key,c.x,c.y]),[['g1','value',0,0],['lp1','value',232,0],['hp1','value',464,0],['lp1','mix',249,24]]);
+   assert.deepEqual(Object.keys(saved.layout).sort(),['accent','background','controls','height','version','width'],'no editor-only state saved');
+   await close();await launch();await el('open').click();await waitText('status','Project opened.');
+   assert.deepEqual([await at('g1'),await at('lp1'),await at('hp1'),await at('lp1','mix')],[[0,0],[232,0],[464,0],[249,24]]);
+  });
+
+  await check('W01 three-panel designer: layers reorder/hide/lock, zoom/pan, numeric properties, corner resize, v3 save/export/reopen',async()=>{
+   const p={version:2,name:'Three panel',toneHz:440,inputDb:-18,modules:[{id:'g1',kind:'gain',parameters:{value:-6}},{id:'lp1',kind:'lowpass',parameters:{value:3000}},{id:'hp1',kind:'highpass',parameters:{value:80}}],
+    layout:{version:2,width:720,height:400,background:'#202024',accent:'#dcef48',controls:[{moduleId:'g1',key:'value',type:'knob',label:'Gain',x:0,y:0},{moduleId:'lp1',key:'value',type:'knob',label:'Tone',x:120,y:0},{moduleId:'hp1',key:'value',type:'slider',label:'Cut',x:240,y:0}]}};
+   await app.evaluate(({dialog},{file,directory})=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:file});dialog.showOpenDialog=async(_w,o)=>({canceled:false,filePaths:[o?.properties?.includes('openDirectory')?directory:file]});},{file:path.join(work,'layout.chipdip'),directory:work});
+   await fs.writeFile(path.join(work,'layout.chipdip'),JSON.stringify(p));await page.evaluate(()=>status('Opening three-panel project'));
+   await el('open').click();await waitText('status','Project opened.');
+   const ctl=m=>page.locator(`#layout-canvas g[data-module="${m}"]`);
+   const row=m=>page.locator(`#layout-layers li[data-binding='${JSON.stringify([m,'value'])}']`);
+   const at=async m=>{const v=await ctl(m).getAttribute('transform');const r=/^translate\((\d+) (\d+)\)$/.exec(v);assert.ok(r,'Unexpected transform: '+v);return [Number(r[1]),Number(r[2])];};
+   const paintOrder=()=>page.locator('#layout-canvas g[data-binding]').evaluateAll(n=>n.map(x=>x.getAttribute('data-module')));
+   const layerOrder=()=>page.locator('#layout-layers li').evaluateAll(n=>n.map(x=>JSON.parse(x.getAttribute('data-binding'))[0]));
+   const undo=()=>el('layout-undo').click(),redo=()=>el('layout-redo').click();
+   // Focus workspace: element/layer panel, artboard and inspector side by side.
+   await el('layout-focus').click();assert.equal(await el('layout-focus').getAttribute('aria-pressed'),'true');
+   const [left,center,right]=await Promise.all(['designer-left','layout-viewport','designer-right'].map(id=>el(id).boundingBox()));
+   assert.ok(left&&center&&right);assert.ok(left.x+left.width<=center.x+1&&center.x+center.width<=right.x+1,'three panels in a row: '+JSON.stringify([left,center,right]));
+   assert.ok(left.y<center.y+center.height&&right.y<center.y+center.height,'panels share a row');
+   await snap('06-three-panel');
+   // Layer panel lists the top layer first; paint order is the saved control order.
+   assert.deepEqual(await layerOrder(),['hp1','lp1','g1']);assert.deepEqual(await paintOrder(),['g1','lp1','hp1']);
+   await row('g1').locator('.layer-name').click();assert.equal(await el('layout-label').inputValue(),'Gain');
+   assert.equal(await el('layout-w').inputValue(),'96');assert.equal(await el('layout-h').inputValue(),'100');assert.equal(await el('layout-w').getAttribute('readonly'),null,'W/H editable in V2 projects');
+   await el('layout-layer-front').click();assert.deepEqual(await paintOrder(),['lp1','hp1','g1']);assert.deepEqual(await layerOrder(),['g1','hp1','lp1']);
+   await undo();assert.deepEqual(await paintOrder(),['g1','lp1','hp1'],'reorder is one undo step');
+   await redo();assert.deepEqual(await paintOrder(),['lp1','hp1','g1']);
+   await ctl('g1').click();await page.keyboard.press('ControlOrMeta+BracketLeft');assert.deepEqual(await paintOrder(),['lp1','g1','hp1']);
+   await page.keyboard.press('ControlOrMeta+Shift+BracketLeft');assert.deepEqual(await paintOrder(),['g1','lp1','hp1']);
+   await page.keyboard.press('ControlOrMeta+Shift+BracketLeft');await waitText('layout-status','Layer order unchanged.');
+   // Hide: removed from the artboard and one undo step (saved as a layout v3 flag in V2 projects).
+   await row('lp1').locator('.layer-hide').click();assert.equal(await ctl('lp1').count(),0);assert.equal(await row('lp1').getAttribute('class'),'is-hidden');
+   assert.equal(await row('lp1').locator('.layer-hide').getAttribute('aria-pressed'),'true');
+   await undo();assert.equal(await ctl('lp1').count(),1,'hide is one undo step');await redo();assert.equal(await ctl('lp1').count(),0);
+   // Lock: visible but not selectable, movable or included in select-all.
+   await row('hp1').locator('.layer-lock').click();assert.equal(await ctl('hp1').getAttribute('data-locked'),'true');
+   const before=await at('hp1');const hb=await ctl('hp1').boundingBox();
+   await page.mouse.move(hb.x+hb.width/2,hb.y+hb.height/2);await page.mouse.down();await page.mouse.move(hb.x+hb.width/2+80,hb.y+hb.height/2+80,{steps:6});await page.mouse.up();
+   assert.deepEqual(await at('hp1'),before,'locked control does not move');
+   await el('layout-canvas').focus();await page.keyboard.press('ControlOrMeta+a');
+   assert.equal(await page.locator('#layout-canvas g[aria-pressed="true"]').count(),1,'select-all skips hidden and locked layers');
+   await page.keyboard.press('Delete');assert.equal(await ctl('hp1').count(),1);assert.equal(await ctl('g1').count(),0);await undo();assert.equal(await ctl('g1').count(),1);
+   await row('hp1').locator('.layer-name').click();await waitText('layout-status','Show and unlock "Cut" to edit it.');
+   await undo();assert.equal(await ctl('hp1').getAttribute('data-locked'),null,'lock is one undo step');
+   await row('lp1').locator('.layer-hide').click();assert.equal(await ctl('lp1').count(),1);
+   // Numeric properties: X/Y commit on Enter as one transaction; exact DSP value entry.
+   await ctl('g1').click();await el('layout-x').fill('480');await el('layout-x').press('Enter');assert.deepEqual(await at('g1'),[480,0]);
+   await undo();assert.deepEqual(await at('g1'),[0,0]);await redo();assert.deepEqual(await at('g1'),[480,0]);
+   await ctl('g1').click();await el('layout-x').fill('700');await el('layout-x').press('Enter');await waitText('layout-status','on-canvas integer coordinates');assert.deepEqual(await at('g1'),[480,0]);
+   await el('layout-value-number').fill('-12.5');await el('layout-value-number').press('Enter');
+   assert.equal(Number(await page.locator('#chain input').first().inputValue()),-12.5);assert.equal(Number(await el('layout-value').inputValue()),-12.5);
+   await el('layout-value-number').fill('99');await el('layout-value-number').press('Enter');await waitText('layout-status','Value must be -36 to 12.');
+   assert.equal(Number(await page.locator('#chain input').first().inputValue()),-12.5);
+   // Multi-selection X/Y moves the selection bounds as one step.
+   await row('lp1').locator('.layer-name').click();await row('hp1').locator('.layer-name').click({modifiers:['Shift']});
+   assert.equal(await el('layout-group-inspector').isHidden(),false);assert.equal(await el('layout-group-x').inputValue(),'120');
+   await el('layout-group-x').fill('16');await el('layout-group-y').fill('200');await el('layout-group-apply').click();
+   assert.deepEqual([await at('lp1'),await at('hp1')],[[16,200],[136,200]]);await undo();assert.deepEqual([await at('lp1'),await at('hp1')],[[120,0],[240,0]]);await redo();
+   // Zoom never changes saved coordinates; dragging at 200% moves by canvas pixels.
+   await el('layout-zoom-100').click();assert.equal(await el('layout-zoom-level').innerText(),'100%');
+   await el('layout-zoom-in').click();assert.equal(await el('layout-zoom-level').innerText(),'125%');
+   const box=await el('layout-viewport').boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+   await page.keyboard.down('Control');await page.mouse.wheel(0,-200);await page.keyboard.up('Control');
+   assert.ok(Number(await el('layout-zoom-level').getAttribute('data-zoom'))>1.25,'ctrl+wheel zooms in');
+   await el('layout-canvas').focus();await page.keyboard.press('1');for(let i=0;i<3;i++)await el('layout-zoom-in').click();assert.equal(await el('layout-zoom-level').innerText(),'200%');
+   assert.equal(await el('layout-canvas').getAttribute('width'),'1440');assert.equal(await el('layout-canvas').getAttribute('viewBox'),'0 0 720 400');
+   await ctl('g1').scrollIntoViewIfNeeded();
+   const ctm=await el('layout-canvas').evaluate(n=>{const m=n.getScreenCTM();return {a:m.a,d:m.d,e:m.e,f:m.f};});assert.ok(Math.abs(ctm.a-2)<.01,'canvas scale '+ctm.a);
+   const scr=(x,y)=>[ctm.a*x+ctm.e,ctm.d*y+ctm.f];let [sx,sy]=scr(528,50);
+   await page.mouse.move(sx,sy);await page.mouse.down();[sx,sy]=scr(528+40,50+64);await page.mouse.move(sx,sy,{steps:10});await page.mouse.up();
+   assert.deepEqual(await at('g1'),[520,64]);
+   // Middle-drag pans the artboard.
+   const scroll0=await el('layout-viewport').evaluate(v=>v.scrollLeft);assert.ok(scroll0>0,'zoomed artboard scrolled to the control');
+   await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down({button:'middle'});await page.mouse.move(box.x+box.width/2+120,box.y+box.height/2,{steps:6});await page.mouse.up({button:'middle'});
+   assert.ok(await el('layout-viewport').evaluate(v=>v.scrollLeft)<scroll0,'middle-drag pans');
+   await el('layout-zoom-fit').click();assert.equal(await el('layout-zoom-fit').getAttribute('aria-pressed'),'true');
+   // Corner resize (layout v3): drag Gain's south-east handle; the right edge snaps to the grid and the
+   // bottom edge to the 200 px smart guide (Tone/Cut tops), as one undoable step.
+   await ctl('g1').click();const handle=page.locator('#layout-handles rect[data-handle="se"]');assert.equal(await handle.count(),1);
+   const hs=await el('layout-canvas').evaluate(n=>n.getScreenCTM().a),hbox=await handle.boundingBox();
+   let [hx,hy]=[hbox.x+hbox.width/2,hbox.y+hbox.height/2];await page.mouse.move(hx,hy);await page.mouse.down();
+   await page.mouse.move(hx+48*hs,hy+40*hs,{steps:10});assert.equal(await page.locator('#layout-resize-preview').count(),1,'resize preview while dragging');
+   assert.ok(await page.locator('#layout-overlay line[data-axis="y"]').count()>=1,'guide shown while resizing');await page.mouse.up();
+   const boxSize=async m=>ctl(m).locator('rect[data-role="box"]').evaluate(r=>[Number(r.getAttribute('width'))+2,Number(r.getAttribute('height'))+2]);
+   assert.deepEqual(await boxSize('g1'),[144,136]);assert.deepEqual(await at('g1'),[520,64]);await waitText('layout-status','Control resized to 144 × 136.');
+   await undo();assert.deepEqual(await boxSize('g1'),[96,100],'resize is one undo step');await redo();assert.deepEqual(await boxSize('g1'),[144,136]);
+   // Inspector W/H: exact size, per-type limits enforced.
+   await ctl('hp1').click();assert.equal(await el('layout-w').getAttribute('readonly'),null);
+   await el('layout-w').fill('30');await el('layout-h').fill('120');await el('layout-h').press('Enter');assert.deepEqual(await boxSize('hp1'),[30,120]);
+   await ctl('hp1').click();await el('layout-h').fill('50');await el('layout-h').press('Enter');await waitText('layout-status','A slider must be 24–400 px wide and 64–800 px high.');assert.deepEqual(await boxSize('hp1'),[30,120]);
+   // Send Cut to the back, hide Tone, then save: order, sizes and the hidden flag are saved in layout v3.
+   await row('hp1').locator('.layer-name').click();await el('layout-layer-back').click();assert.deepEqual(await paintOrder(),['hp1','g1','lp1']);
+   await row('lp1').locator('.layer-hide').click();
+   await el('save').click();await waitText('status','Project saved.');
+   const saved=JSON.parse(await fs.readFile(path.join(work,'layout.chipdip'),'utf8'));assert.equal(saved.layout.version,3);
+   assert.deepEqual(saved.layout.controls.map(c=>[c.moduleId,c.x,c.y,c.w,c.h,!!c.hidden]),[['hp1',136,200,30,120,false],['g1',520,64,144,136,false],['lp1',16,200,96,100,true]]);
+   assert.deepEqual(Object.keys(saved.layout).sort(),['accent','background','controls','height','version','width']);
+   await el('layout-focus').click();assert.equal(await el('layout-focus').getAttribute('aria-pressed'),'false');
+   // Export: the hidden control is skipped with a visible preflight warning; sizes reach the native layout.
+   await el('export-identity').fill('com.chipdip.qa.v3');await el('export-format').selectOption('clap');await el('export-folder').fill('qa-v3-source');await el('export-source').click();
+   await waitText('export-status','Source exported to');await waitText('export-status','Preflight warnings: Hidden control "Tone" (lp1.value) is not included in the exported interface.');
+   const header=await fs.readFile(path.join(work,'qa-v3-source','generated_layout.hpp'),'utf8');assert.match(header,/,520,64,144,136,/);assert.match(header,/,136,200,30,120,/);
+   assert.deepEqual(JSON.parse(await fs.readFile(path.join(work,'qa-v3-source','manifest.json'),'utf8')).preflightWarnings.length,1);
+   await close();await launch();await el('open').click();await waitText('status','Project opened.');
+   assert.deepEqual(await paintOrder(),['hp1','g1'],'layer order persists; Tone stays hidden');assert.deepEqual([await at('g1'),await at('hp1')],[[520,64],[136,200]]);
+   assert.deepEqual([await boxSize('g1'),await boxSize('hp1')],[[144,136],[30,120]],'sizes persist');
+   assert.equal(await page.locator('#layout-layers li.is-hidden').count(),1,'hidden flag persists');
+  });
+
   await check('No uncaught renderer errors',async()=>assert.deepEqual(pageErrors,[]));
  }catch(e){
   console.error('Desktop QA failure at '+phase+': '+String(e.message).slice(0,1500));

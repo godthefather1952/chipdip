@@ -3,7 +3,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
 const {exportSource}=require('../packages/export-engine/standalone.cjs'),batch=require('./bc09-batch1-vectors.cjs');
 function run(exe,args){const r=spawnSync(exe,args,{encoding:'utf8',timeout:180000,windowsHide:true});assert(!r.error,r.error?.message);assert.equal(r.status,0,r.stdout+'\n'+r.stderr);}
 function wav(row){const n=Math.floor(row.rate*.4)+2048,b=Buffer.alloc(44+n*8);b.write('RIFF');b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(3,20);b.writeUInt16LE(2,22);b.writeUInt32LE(row.rate,24);b.writeUInt32LE(row.rate*8,28);b.writeUInt16LE(8,32);b.writeUInt16LE(32,34);b.write('data',36);b.writeUInt32LE(n*8,40);for(let i=0;i<n;i++){const x=batch.sample(row,i);b.writeFloatLE(x[0],44+i*8);b.writeFloatLE(x[1],48+i*8);}return b;}
-function state(params,row){const b=Buffer.alloc(8+params.length*12);b.writeUInt32LE(params.some(p=>p.kind==='de_esser')?0x34534443:params.some(p=>p.key==='gain'||p.key==='q')?0x33534443:0x32534443);b.writeUInt32LE(params.length,4);params.forEach((p,i)=>{b.writeUInt32LE(p.id,8+i*12);b.writeDoubleLE(row[p.key],12+i*12);});return b;}
+function state(params,row){const b=Buffer.alloc(8+params.length*12);b.writeUInt32LE(params.some(p=>p.key==='feedback')?0x35534443:params.some(p=>p.kind==='de_esser')?0x34534443:params.some(p=>p.key==='gain'||p.key==='q'||p.key==='feedback')?0x33534443:0x32534443);b.writeUInt32LE(params.length,4);params.forEach((p,i)=>{b.writeUInt32LE(p.id,8+i*12);b.writeDoubleLE(row[p.key],12+i*12);});return b;}
 (async()=>{const root=await fs.mkdtemp(path.join(os.tmpdir(),'chipdip-batch-'));
  try{for(const c of batch.entries()){
   const src=path.join(root,c.id),build=path.join(src,'build');const p=await exportSource(c.p,'com.chipdip.batch.'+c.id,src);if(c.defect)await batch.mutate(src,c.batch);
@@ -12,10 +12,10 @@ function state(params,row){const b=Buffer.alloc(8+params.length*12);b.writeUInt3
   let mismatch=false,passed=0;for(const [i,row] of batch.cases(c.batch).entries()){
    const input=path.join(src,'input'+i+'.wav'),output=path.join(src,'output'+i+'.wav'),st=path.join(src,'state'+i);const b=wav(row);await fs.writeFile(input,b);await fs.writeFile(st,state(p.params,row));run(bin,['--render-state',st,input,output]);
    const out=await fs.readFile(output);assert.equal(out.length,b.length);assert.equal(out.readUInt32LE(24),row.rate);assert.equal(out.readUInt16LE(22),2);assert.equal(out.readUInt16LE(20),3);
-   for(let j=row.kind==='de_esser'||batch.distortionKinds.includes(row.kind)||batch.modulationKinds.includes(row.kind)?0:Math.floor(row.rate*.4);j<(b.length-44)/8;j++){const e=batch.expected(row,j);for(let ch=0;ch<2;ch++){const actual=out.readFloatLE(44+j*8+ch*4);if(!Number.isFinite(actual)||Math.abs(actual-e[ch])>2e-6){if(!c.defect)throw Error('GOLDEN_AUDIO_MISMATCH '+c.batch+' '+JSON.stringify(row)+' frame '+j);mismatch=true;break;}}if(mismatch)break;}
+   for(let j=row.kind==='de_esser'||batch.distortionKinds.includes(row.kind)||(batch.modulationKinds.includes(row.kind)||batch.delayKinds.includes(row.kind))?0:Math.floor(row.rate*.4);j<(b.length-44)/8;j++){const e=batch.expected(row,j);for(let ch=0;ch<2;ch++){const actual=out.readFloatLE(44+j*8+ch*4);if(!Number.isFinite(actual)||Math.abs(actual-e[ch])>2e-6){if(!c.defect)throw Error('GOLDEN_AUDIO_MISMATCH '+c.batch+' '+JSON.stringify(row)+' frame '+j);mismatch=true;break;}}if(mismatch)break;}
    await Promise.all([input,output,st].map(x=>fs.rm(x)));if(mismatch)break;passed++;
   }
-  if(!c.defect&&(batch.distortionKinds.includes(c.batch)||batch.modulationKinds.includes(c.batch))){
+  if(!c.defect&&(batch.distortionKinds.includes(c.batch)||batch.modulationKinds.includes(c.batch)||batch.delayKinds.includes(c.batch))){
    // BC09-03: fresh-process V2 state rejection must be atomic (no output written, non-zero exit).
    const row=batch.cases(c.batch)[1],input=path.join(src,'reject.wav'),good=state(p.params,row);await fs.writeFile(input,wav(row));
    const bad=[good.subarray(0,good.length-1),Buffer.from(good),Buffer.from(good)];bad[1].writeDoubleLE(p.params[0].max+1,12);bad[2].writeDoubleLE(NaN,24);
@@ -27,8 +27,8 @@ function state(params,row){const b=Buffer.alloc(8+params.length*12);b.writeUInt3
    // Actual saved-state round trip: the exported binary writes its own V2 file, whose layout and
    // stable IDs are checked independently, then renders from it against the default-value oracle.
    const own=path.join(src,'own.state'),ownOut=path.join(src,'own.wav'),base=batch.cases(c.batch)[0];run(bin,['--save-state',own]);
-   const saved=await fs.readFile(own);assert.equal(saved.length,8+p.params.length*12);assert.equal(saved.readUInt32LE(0),0x32534443);assert.equal(saved.readUInt32LE(4),p.params.length);
-   p.params.forEach((q,i)=>{assert.equal(saved.readUInt32LE(8+i*12),q.id,'saved stable ID');assert.equal(saved.readDoubleLE(12+i*12),q.key==='mix'?1:base.value,'saved default');});
+   const saved=await fs.readFile(own);assert.equal(saved.length,8+p.params.length*12);assert.equal(saved.readUInt32LE(0),p.params.some(q=>q.key==='feedback')?0x35534443:0x32534443);assert.equal(saved.readUInt32LE(4),p.params.length);
+   p.params.forEach((q,i)=>{assert.equal(saved.readUInt32LE(8+i*12),q.id,'saved stable ID');assert.equal(saved.readDoubleLE(12+i*12),q.key==='mix'?1:q.key==='feedback'?.25:base.value,'saved default');});
    await assert.rejects(fs.stat(ownOut));await fs.writeFile(input,wav(base));run(bin,['--render-state',own,input,ownOut]);
    const rendered=await fs.readFile(ownOut),expectedLength=44+(Math.floor(base.rate*.4)+2048)*8;assert.equal(rendered.length,expectedLength,'saved-state render length');assert.equal(rendered.toString('ascii',0,4),'RIFF');assert.equal(rendered.toString('ascii',8,12),'WAVE');assert.equal(rendered.readUInt16LE(20),3);assert.equal(rendered.readUInt16LE(22),2);assert.equal(rendered.readUInt32LE(24),base.rate);for(let j=0;j<(rendered.length-44)/8;j++){const e=batch.expected(base,j);for(let ch=0;ch<2;ch++){const x=rendered.readFloatLE(44+j*8+ch*4);if(!(Math.abs(x-e[ch])<=2e-6))throw Error('GOLDEN_AUDIO_MISMATCH saved-state round trip '+c.batch+' frame '+j);}}
    await Promise.all([own,ownOut].map(x=>fs.rm(x)));
