@@ -312,6 +312,105 @@ async function run(){
    }finally{await app.evaluate(({dialog},{file,directory})=>{dialog.showOpenDialog=async(_window,options)=>({canceled:false,filePaths:[options?.properties?.includes('openDirectory')?directory:file]});},{file:path.join(work,'layout.chipdip'),directory:work});}
   });
 
+  // W05: shared playhead, seek/pause/resume, rendered RMS match, rejection and save/reopen without temp-audio leaks.
+  const w05Wav=(rate,channels,frames,fn,bits=16)=>{
+   const bytes=frames*channels*2,b=Buffer.alloc(44+bytes);b.write('RIFF');b.writeUInt32LE(36+bytes,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(channels,22);b.writeUInt32LE(rate,24);b.writeUInt32LE(rate*channels*2,28);b.writeUInt16LE(channels*2,32);b.writeUInt16LE(bits,34);b.write('data',36);b.writeUInt32LE(bytes,40);
+   for(let i=0;i<frames;i++)for(let c=0;c<channels;c++)b.writeInt16LE(fn(i,c),44+(i*channels+c)*2);return b;
+  };
+  const w05Select=async(file,saveFile)=>app.evaluate(({dialog},{file,saveFile})=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]});if(saveFile)dialog.showSaveDialog=async()=>({canceled:false,filePath:saveFile});},{file,saveFile});
+  const w05Restore=async()=>app.evaluate(({dialog},{file,directory})=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:file});dialog.showOpenDialog=async(_window,options)=>({canceled:false,filePaths:[options?.properties?.includes('openDirectory')?directory:file]});},{file:path.join(work,'layout.chipdip'),directory:work});
+  const w05Pos=async()=>{const t=await el('wav-position').innerText(),m=/^(\d+\.\d{3}) \/ (\d+\.\d{3}) s$/.exec(t.trim());assert(m,t);return [Number(m[1]),Number(m[2])];};
+  const w05Temp=async()=>{const dir=await app.evaluate(({app})=>app.getPath('temp'));return (await fs.readdir(dir)).filter(n=>n.startsWith('chipdip-wav-')).sort();};
+  const w05Fixture=path.join(work,'w05-ab.wav');
+  await fs.writeFile(w05Fixture,w05Wav(48000,2,48000*4,(i,c)=>Math.round((c?5000:10000)*Math.sin(2*Math.PI*(c?330:220)*i/48000))));
+
+  await check('W05 shared playhead: play, A/B, pause/resume and seek keep one position',async()=>{
+   await w05Select(w05Fixture);
+   try{
+    await el('wav-process').click();await waitText('wav-status','Processed locally.');await el('wav-preview').waitFor({state:'visible'});
+    assert.deepEqual(await w05Pos(),[0,4]);await waitText('wav-ab-state','Stopped');
+    assert.match(await el('wav-latency').innerText(),/Latency: not compensated/);
+    assert.match(await el('wav-ab-level').innerText(),/not LUFS/);
+    await el('wav-play').click();await waitText('wav-ab-state','Playing dry');assert.equal(await el('wav-play').innerText(),'Pause');
+    await page.waitForTimeout(500);const [p1]=await w05Pos();assert(p1>.2&&p1<2,'playhead advanced '+p1);
+    await el('wav-ab').click();await waitText('wav-ab-state','Playing wet');const [p2]=await w05Pos();assert(p2>=p1,'A/B toggle must not reset playhead '+p1+' -> '+p2);
+    await el('wav-play').click();await waitText('wav-ab-state','Paused wet');const [p3]=await w05Pos();assert(p3>=p2);
+    await page.waitForTimeout(300);assert.equal((await w05Pos())[0],p3,'paused playhead is frozen');
+    await el('wav-ab').click();await waitText('wav-ab-state','Paused dry');assert.equal((await w05Pos())[0],p3,'A/B while paused keeps playhead');
+    await el('wav-play').click();await waitText('wav-ab-state','Playing dry');await page.waitForTimeout(300);
+    const [p4]=await w05Pos();assert(p4>p3&&p4<p3+2,'resume continues from pause '+p3+' -> '+p4);
+    await el('wav-seek').evaluate(n=>{n.value='2.5';n.dispatchEvent(new Event('input',{bubbles:true}));});
+    await page.waitForTimeout(150);const [p5]=await w05Pos();assert(p5>=2.5&&p5<3.5,'seek while playing '+p5);await waitText('wav-ab-state','Playing dry');
+    await el('wav-play').click();await waitText('wav-ab-state','Paused dry');
+    await el('wav-seek').evaluate(n=>{n.value='1.25';n.dispatchEvent(new Event('input',{bubbles:true}));});
+    assert.deepEqual(await w05Pos(),[1.25,4]);
+    await el('wav-ab').click();await waitText('wav-ab-state','Paused wet');assert.deepEqual(await w05Pos(),[1.25,4]);
+    await el('wav-stop').click();await waitText('wav-ab-state','Stopped');assert.deepEqual(await w05Pos(),[0,4]);
+    // Sample-level oracle on the same code path: resume/seek at 1.0 s fades in on wet, pause at 0.3 s fades out; matched RMS from rendered output.
+    const evidence=await page.evaluate(async p=>{
+     const x=await window.chipdip.processFile(p),api=window.ChipdipPreviewAB,pair=api.prepare(Uint8Array.from(x.dry),Uint8Array.from(x.wet)),rate=pair.dry.rate,f=api.fadeSeconds;
+     const ctx=new OfflineAudioContext(2,rate/2,rate),s=api.nodes(ctx,pair,true,'wet',0,1.0);s.fadeOut(.3);
+     const audio=await ctx.startRendering();let maxError=0,maxJump=0;
+     for(let c=0;c<2;c++){const y=audio.getChannelData(c);for(let i=0;i<y.length;i++){
+      const t=i/rate,env=t<f?t/f:t<.3?1:t<.3+f?1-(t-.3)/f:0,expected=pair.wet.planes[c][rate+i]*pair.scales[1]*env;
+      maxError=Math.max(maxError,Math.abs(y[i]-expected));if(i>0)maxJump=Math.max(maxJump,Math.abs(y[i]-y[i-1]));
+     }}
+     const rendered=async side=>{const c=new OfflineAudioContext(2,pair.dry.frames,rate);api.nodes(c,pair,true,side,0);const b=await c.startRendering();let sum=0;for(let ch=0;ch<2;ch++)for(const v of b.getChannelData(ch))sum+=v*v;return Math.sqrt(sum/(2*b.length));};
+     const dryRms=await rendered('dry'),wetRms=await rendered('wet');
+     return {maxError,maxJump,dryRmsDb:20*Math.log10(dryRms),wetRmsDb:20*Math.log10(wetRms),sourceDryDb:20*Math.log10(pair.dry.rms),sourceWetDb:20*Math.log10(pair.wet.rms),matchDb:pair.matchDb};
+    },{version:1,name:await el('name').inputValue(),toneHz:Number(await el('hz').inputValue()),inputDb:Number(await el('db').inputValue()),modules:[{id:'gain-a',kind:'gain',value:-6}]});
+    assert(evidence.maxError<2e-5,JSON.stringify(evidence));assert(evidence.maxJump<.01,JSON.stringify(evidence));
+    assert(Math.abs(evidence.sourceWetDb-evidence.sourceDryDb+6)<.02,'measured native gain '+JSON.stringify(evidence));
+    assert(Math.abs(evidence.matchDb[0]+6)<.02&&evidence.matchDb[1]===0,JSON.stringify(evidence));
+    assert(Math.abs(evidence.dryRmsDb-evidence.wetRmsDb)<.01,'rendered RMS match '+JSON.stringify(evidence));
+    console.log('W05_PLAYHEAD_EVIDENCE '+JSON.stringify({p1,p2,p3,p4,p5,...evidence}));await snap('06-w05-shared-playhead');
+   }finally{await w05Restore();}
+  });
+
+  await check('W05 malformed and oversized WAV rejected without leaking temp audio',async()=>{
+   const before=await w05Temp();
+   const bad24=w05Wav(48000,2,4800,()=>0,24),truncated=w05Wav(48000,2,4800,()=>100).subarray(0,1000),oversized=Buffer.alloc(12*1024*1024+2);
+   oversized.write('RIFF');oversized.writeUInt32LE(oversized.length-8,4);oversized.write('WAVE',8);
+   for(const [name,bytes,message] of [['w05-24bit.wav',bad24,'WAV processing failed'],['w05-truncated.wav',truncated,'WAV processing failed'],['w05-oversized.wav',oversized,'WAV must be 12 MiB or less']]){
+    const file=path.join(work,name);await fs.writeFile(file,bytes);await w05Select(file);
+    try{
+     await el('wav-process').click();await waitText('wav-status',message);
+     assert.equal(await el('wav-preview').isHidden(),true,name);assert.equal(await el('wav-match').isDisabled(),true,name);
+     assert.equal(await el('wav-dry').getAttribute('src'),null,name);await waitText('wav-ab-state','Stopped');
+     assert.deepEqual(await w05Temp(),before,'temp audio leaked after '+name);
+    }finally{await w05Restore();await fs.rm(file,{force:true});}
+   }
+  });
+
+  await check('W05 save and reopen with A/B state: no audio in project, previews released, playground reusable',async()=>{
+   const saved=path.join(work,'w05-ab-state.chipdip'),before=await w05Temp();
+   await w05Select(w05Fixture,saved);
+   try{
+    await el('wav-process').click();await waitText('wav-status','Processed locally.');
+    assert.deepEqual(await w05Temp(),before,'temp audio left after processing');
+    await el('wav-seek').evaluate(n=>{n.value='1.5';n.dispatchEvent(new Event('input',{bubbles:true}));});
+    await el('wav-ab').click();await waitText('wav-ab-state','Paused wet');assert.deepEqual(await w05Pos(),[1.5,4]);
+    const urls=[await el('wav-dry').getAttribute('src'),await el('wav-wet').getAttribute('src')];assert(urls.every(u=>/^blob:/.test(u)),String(urls));
+    await el('save').click();await waitText('status','Project saved.');
+    await waitText('wav-ab-state','Paused wet');assert.deepEqual(await w05Pos(),[1.5,4],'save keeps A/B state');
+    const raw=await fs.readFile(saved,'utf8'),json=JSON.parse(raw);
+    assert(raw.length<1e6);assert.doesNotMatch(raw,/RIFF|blob:|data:audio|chipdip-wav-/);
+    assert.deepEqual(Object.keys(json).filter(k=>!['version','name','toneHz','inputDb','modules','layout'].includes(k)),[]);
+    assert.equal(json.modules[0].kind,'gain');
+    await w05Select(saved);
+    await el('open').click();await waitText('status','Project opened.');
+    assert.equal(await el('wav-preview').isHidden(),true);await waitText('wav-ab-state','Stopped');
+    assert.equal(await el('wav-match').isDisabled(),true);assert.equal(await el('wav-dry').getAttribute('src'),null);assert.equal(await el('wav-wet').getAttribute('src'),null);
+    for(const u of urls)assert.equal(await page.evaluate(async u=>{try{await (await fetch(u)).arrayBuffer();return 'readable';}catch{return 'revoked';}},u),'revoked','blob URL not revoked: '+u);
+    assert.equal(await el('name').inputValue(),json.name);assert.equal(await page.locator('#chain input').first().inputValue(),String(json.modules[0].value??json.modules[0].parameters.value));
+    assert.deepEqual(await w05Temp(),before,'temp audio left after reopen');
+    await w05Select(w05Fixture);await el('wav-process').click();await waitText('wav-status','Processed locally.');
+    await el('wav-ab').click();await waitText('wav-ab-state','Playing dry');await page.waitForTimeout(100);await el('wav-ab').click();await waitText('wav-ab-state','Playing wet');
+    await el('wav-stop').click();await waitText('wav-ab-state','Stopped');
+    assert.deepEqual(await w05Temp(),before);
+   }finally{await w05Restore();}
+  });
+
   await check('No uncaught renderer errors',async()=>assert.deepEqual(pageErrors,[]));
  }catch(e){
   console.error('Desktop QA failure at '+phase+': '+String(e.message).slice(0,1500));
