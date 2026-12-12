@@ -8,14 +8,33 @@ Scope: Windows MVP. Plugin formats: VST3 and CLAP. macOS, AUv2, signing and publ
 
 | Item | Value to record |
 |---|---|
-| Installer file | `CHIPDIP Setup 0.4.0-alpha.4.exe` from artifact `chipdip-windows-x64-development-<run id>` |
-| Installer SHA-256 | Compare with `SHA256SUMS.txt` / `build-evidence.json` in the artifact (run `Get-FileHash -Algorithm SHA256 <file>`) |
-| `sourceCommit` in `build-evidence.json` | Note it. Run 48946714287 was built from `ea02814` (develop), **not** from the integration merge. A1, A2, A3 and A6 changes are not in that EXE |
+| Installer file | [Run 49003801657, ZIP 16629755929](https://github.com/godthefather1952/chipdip/actions/runs/49003801657/artifacts/16629755929), expires 19 December 2026 |
+| Installer SHA-256 | `8f4f1c90264036e81a6582a6715db6005b9d6fd148407073d496c79920966d6c` |
+| Source | `1edc275df489095f060da7c6a0c4164884d29b4b` includes W05 playback and W07 recovery. Layout v3 and feedback_delay are separate branches. |
 | Windows version and build | |
 | CPU / RAM / audio interface and driver (ASIO / WASAPI) | |
 | DAW versions | FL Studio ____ · Ableton Live ____ · REAPER ____ |
 
 The installer is unsigned. Windows SmartScreen will warn. Continue only on a test machine you control.
+
+### Verify before installation
+
+Run in PowerShell from the download directory. Keep the original ZIP name. Choose a fresh extraction folder if the target already exists. Stop on any mismatch. The same EXE filename was used in earlier builds.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$zip = 'chipdip-windows-x64-development-49003801657.zip'
+if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne 'a784427f90c71c8a0405283c187031b934cbd95c4da3db5dfcdc473069757980') { throw 'Wrong ZIP' }
+$dir = 'chipdip-49003801657'
+if (Test-Path -LiteralPath $dir) { throw 'Choose an empty new destination' }
+Expand-Archive -LiteralPath $zip -DestinationPath $dir
+$record = Get-Content -LiteralPath (Join-Path $dir 'build-evidence.json') -Raw | ConvertFrom-Json
+if ($record.sourceCommit -ne '1edc275df489095f060da7c6a0c4164884d29b4b' -or $record.workflowCommit -ne '6219f1c6b3176abcdae1e70c8cc994a049469c1a') { throw 'Wrong source or workflow' }
+$exe = Join-Path $dir 'CHIPDIP Setup 0.4.0-alpha.4.exe'
+$hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+if ($hash -ne '8f4f1c90264036e81a6582a6715db6005b9d6fd148407073d496c79920966d6c' -or $hash -ne $record.installerSha256 -or (Get-Item -LiteralPath $exe).Length -ne 122617035) { throw 'Wrong installer' }
+Write-Output "Verified development installer $exe"
+```
 
 ## 1. Prerequisites
 
@@ -36,6 +55,11 @@ The installer is unsigned. Windows SmartScreen will warn. Continue only on a tes
 ## 3. Test fixture
 
 Use a 10-second stereo 48 kHz WAV of a steady 1 kHz sine at -18 dBFS. Any DAW's tone generator works too. Record peak/RMS on the track meter before inserting the plugin.
+
+### Desktop checks before loading the DAW
+
+- Import the fixture. Play, switch A/B, pause, seek and resume. Confirm one playhead and listen for discontinuities. Save, reopen and confirm the project opens without a stale preview. Record the result and audio device.
+- In a disposable test folder, save two revisions to the same test project and confirm both saves succeed. Close CHIPDIP. Keep a separate intact copy before deliberately truncating only the disposable primary file. Reopen it and confirm the chooser leaves the damaged file untouched before selection. Select the latest valid revision. CHIPDIP restores in place and quarantines the damaged bytes. Verify the recovered controls and record which revision was restored.
 
 ## 4. Checks (run in each DAW)
 
