@@ -13,7 +13,7 @@ test('nested graph compiler: canonical order and stable bindings',()=>{
  assert.deepEqual(a.nodes.map(n=>n.id),['input','split','A','gi','B','go','sum','output']);
  assert.deepEqual(a.nodes.find(n=>n.id==='sum').inputs,[2,5]);
  assert.equal(a.slotCount,3);for(const f of ['clap','vst3','auv2','standalone'])assert.deepEqual(a.bindings[f],parameterIds(project,f));
- const h=nativePlanHeader(a);assert.equal(h,require('node:fs').readFileSync(require('node:path').join(__dirname,'../native/tests/graph_a7_fixture.hpp'),'utf8'));assert.match(h,/Kind::merge,0,2,\{2,5\}/);assert.equal(nativePlanHeader({...a,nodes:[]}),h);
+ const h=nativePlanHeader(a);assert.equal(h,require('node:fs').readFileSync(require('node:path').join(__dirname,'../native/tests/graph_a7_fixture.hpp'),'utf8').replace(/\r\n/g,'\n'));assert.match(h,/Kind::merge,0,2,\{2,5\}/);assert.equal(nativePlanHeader({...a,nodes:[]}),h);
  assert.deepEqual(compileGraph(project,JSON.parse(JSON.stringify(a.graph))),a);
 });
 test('serial migration preserves original module IDs and params without changing V1/V2',()=>{
