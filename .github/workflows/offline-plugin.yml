@@ -1,0 +1,60 @@
+name: CHIPDIP A3 offline exported plugins
+on:
+  push:
+    branches: ['track/agent-03-offline-plugin', develop, main, '*-integration', '**-integration', '*-gate', '**-gate']
+    paths:
+      - 'qa/offline-test/**'
+      - 'tests/offline-plugin.test.cjs'
+      - 'native/**'
+      - 'packages/build-engine/**'
+      - 'packages/export-engine/**'
+      - 'packages/project-engine/**'
+      - '.github/workflows/offline-plugin.yml'
+      - 'package.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main') && github.run_id || 'latest' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main' }}
+jobs:
+  offline-export:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Linux build prerequisites
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev iproute2 util-linux
+      - name: Build trusted native helpers
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S native -B build/native -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/native --config Release --target chipdip-clap-worker chipdip-sdk-lock --parallel 2
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            cmake --build build/native --config Release --target chipdip-job --parallel 2
+          fi
+      - name: Require actual exported CLAP and VST3 offline acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p offline-evidence
+          echo "$GITHUB_SHA" > offline-evidence/commit.txt
+          node qa/offline-test/verify-offline.cjs 2>&1 | tee offline-evidence/acceptance.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chipdip-offline-${{ matrix.os }}-evidence
+          path: offline-evidence/
+          if-no-files-found: error
+          retention-days: 14
