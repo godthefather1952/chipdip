@@ -46,6 +46,14 @@ jobs:
           set -o pipefail
           mkdir -p qa-output
           if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a -s "-screen 0 1600x1200x24" node qa/designer.cjs 2>&1 | tee qa-output/launch.log; else node qa/designer.cjs 2>&1 | tee qa-output/launch.log; fi
+      - name: Run real Electron project recovery acceptance
+        shell: bash
+        env:
+          ELECTRON_ENABLE_LOGGING: '1'
+        run: |
+          set -o pipefail
+          mkdir -p qa-output
+          if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a -s "-screen 0 1600x1200x24" node qa/recovery.cjs 2>&1 | tee qa-output/recovery.log; else node qa/recovery.cjs 2>&1 | tee qa-output/recovery.log; fi
       - name: Remove QA-only AppArmor profile
         if: always() && runner.os == 'Linux'
         shell: bash

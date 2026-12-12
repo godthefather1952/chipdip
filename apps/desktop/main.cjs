@@ -2,8 +2,10 @@
 const {app,BrowserWindow,ipcMain,dialog,shell}=require('electron');
 const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
 const {execFile}=require('node:child_process'),{promisify}=require('node:util'),{randomUUID}=require('node:crypto');
-const {createProjectStore,validateProject:validate}=require('../../packages/project-engine/project-store.cjs');
-const projectStore=createProjectStore();
+const {validateProject:validate}=require('../../packages/project-engine/project-store.cjs');
+const {createRecoveryStore,checkRevisionId}=require('../../packages/project-engine/project-recovery.cjs');
+let projectStore,projectFile=null,projectBusy=false;
+async function exclusive(fn){if(projectBusy)throw Error('Project operation already running');projectBusy=true;try{return await fn();}finally{projectBusy=false;}}
 const dspArgs=p=>p.version===2?['--v2-advanced',...p.modules.flatMap(m=>[m.kind,...['value','mix','gain','q','ratio','attack','release','makeup','range','frequency'].map(k=>String(m.parameters[k]??({gain:0,q:Math.SQRT1_2,ratio:4,attack:10,release:100,makeup:0,range:80,frequency:6000})[k]))])]:p.modules.flatMap(m=>[m.kind,String(m.value)]);const exec=promisify(execFile);
 const {inspectPlugin}=require('../../packages/plugin-intelligence/inspect.cjs');
 const {registry}=require('../../packages/plugin-intelligence/registry.cjs');
@@ -92,8 +94,13 @@ function setup(){
   return result.canceled?null:importPlugin(result.filePaths[0]);
  });
  handle('plugin:drop',importPlugin);
- handle('project:save',async(p)=>{p=validate(p);const r=await dialog.showSaveDialog(window,{defaultPath:'project.chipdip',filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return false;await projectStore.saveProject(r.filePath,p);return true;});
- handle('project:open',async()=>{const r=await dialog.showOpenDialog(window,{properties:['openFile'],filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return null;return projectStore.readProject(r.filePaths[0]);});
+ // Project paths come only from native dialogs and stay in the main process.
+ // Recovery IPC takes no path: only a restore-point ID for the current project.
+ projectStore=createRecoveryStore({root:path.join(app.getPath('userData'),'recovery-v1')});
+ handle('project:save',p=>{p=validate(p);return exclusive(async()=>{const r=await dialog.showSaveDialog(window,{defaultPath:'project.chipdip',filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return false;await projectStore.saveProject(r.filePath,p);projectFile=r.filePath;return true;});});
+ handle('project:open',()=>exclusive(async()=>{const r=await dialog.showOpenDialog(window,{properties:['openFile'],filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return null;projectFile=r.filePaths[0];return projectStore.openProject(projectFile);}));
+ handle('project:revisions',async()=>projectFile?projectStore.listRevisions(projectFile):[]);
+ handle('project:restore',id=>{checkRevisionId(id);if(!projectFile)throw Error('Open a project first');return exclusive(()=>projectStore.restoreRevision(projectFile,id));});
  handle('plugin:exportSource',async(p,format,identity,folderName)=>{
   if(exportBusy||buildJob)throw Error('Export already running');
   p=validate(p);
