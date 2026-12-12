@@ -58,6 +58,14 @@ async function graphScenario({page,app,work,snap=async()=>{},step=async(name,fn)
   const after=await node('merge_1').getAttribute('transform');assert.notEqual(after,before);
   await waitText('graph-summary','parallel routing');assert.equal(await edges(),6);
  });
+ await step('Graph: project save and reopen restores routing and positions',async()=>{
+  const position=await node('merge_1').getAttribute('transform');
+  await app.evaluate(({dialog},f)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:f});},file);
+  await el('save').click();await waitText('status','Project saved.');
+  await el('graph-reset').click();await settled();assert.equal(await edges(),3);
+  await el('open').click();await waitText('graph-status','Saved routing restored.');await settled();
+  assert.equal(await edges(),6);assert.equal(await node('merge_1').getAttribute('transform'),position);
+ });
  await step('Graph: parallel graph is never flattened into the serial render or export',async()=>{
   await el('render').click();await waitText('status','will not flatten');
   assert.equal(await el('graph-blocked').isHidden(),false);

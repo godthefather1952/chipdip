@@ -12,6 +12,7 @@ const {presetStore}=require('../../packages/preset-engine/presets.cjs');
 const {parseProposal,proposalContract}=require('../../packages/ai-engine/proposal.cjs');
 const {createEngine}=require('../../packages/ai-engine/engine.cjs');
 const {makeOllamaAdapter}=require('../../packages/ai-engine/ollama.cjs');
+const {encodeDocument,decodeDocument}=require('../../packages/project-engine/graph-document.cjs');
 const graphEdit=require('../../packages/project-engine/graph-edit.cjs');
 const {plan,exportSource}=require('../../packages/export-engine/clap.cjs');
 const {vstPlan,exportVst3}=require('../../packages/export-engine/vst3.cjs');
@@ -94,8 +95,8 @@ function setup(){
   return result.canceled?null:importPlugin(result.filePaths[0]);
  });
  handle('plugin:drop',importPlugin);
- handle('project:save',async(p)=>{p=validate(p);const r=await dialog.showSaveDialog(window,{defaultPath:'project.chipdip',filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return false;await fs.writeFile(r.filePath,JSON.stringify(p,null,2));return true;});
- handle('project:open',async()=>{const r=await dialog.showOpenDialog(window,{properties:['openFile'],filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return null;const f=r.filePaths[0];if((await fs.stat(f)).size>1e6)throw Error('Project too large');return validate(JSON.parse(await fs.readFile(f,'utf8')));});
+ handle('project:save',async(p,session)=>{p=encodeDocument(p,session);const bytes=JSON.stringify(p,null,2);if(Buffer.byteLength(bytes)>1e6)throw Error('Project too large');const r=await dialog.showSaveDialog(window,{defaultPath:'project.chipdip',filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return false;await fs.writeFile(r.filePath,bytes);return true;});
+ handle('project:open',async()=>{const r=await dialog.showOpenDialog(window,{properties:['openFile'],filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return null;const f=r.filePaths[0];if((await fs.stat(f)).size>1e6)throw Error('Project too large');return decodeDocument(JSON.parse(await fs.readFile(f,'utf8')));});
  handle('plugin:exportSource',async(p,format,identity,folderName)=>{
   if(exportBusy||buildJob)throw Error('Export already running');
   p=validate(p);

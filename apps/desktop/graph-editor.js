@@ -8,20 +8,24 @@ let graphSession=null,graphEdited=false,graphKey='',graphSelected=null,graphPend
 
 function graphStatus(text){$('graph-status').textContent=text;}
 function graphError(e){return String(e&&e.message||e).replace(/^Error invoking remote method '[^']+': (?:Error: )?/,'');}
+let graphGeneration=0,graphRestored=false;
 function graphRun(fn){
- graphQueue=graphQueue.then(async()=>{try{const s=await fn();if(s){graphSession=s;drawGraph();}}catch(e){graphStatus(graphError(e));}});
+ const generation=graphGeneration;
+ graphQueue=graphQueue.then(async()=>{if(generation!==graphGeneration)return;try{const s=await fn();if(generation===graphGeneration&&s){graphSession=s;drawGraph();}}catch(e){graphStatus(graphError(e));}});
  return graphQueue;
 }
 function graphApply(ops,message){
  return graphRun(async()=>{
   if(!graphSession)throw Error('Graph is not ready.');
+  const generation=graphGeneration;
   const s=await api.graphApply(project(),graphSession,ops);
+  if(generation!==graphGeneration)return;
   if(ops.some(o=>o.op!=='move'))graphEdited=true;
   graphPending=null;graphStatus(s.diagnostics.length?message+' Draft not yet valid; the last valid graph stays active.':message);return s;
  });
 }
 function graphReset(message='Graph follows the serial DSP chain.'){
- graphEdited=false;graphSelected=null;graphPending=null;
+ graphEdited=false;graphRestored=false;graphSelected=null;graphPending=null;
  return graphRun(async()=>{const s=await api.graphSession(project(),2);graphStatus(message);return s;});
 }
 // Called by renderer.js after the serial chain is redrawn and when a project is loaded.
@@ -30,7 +34,12 @@ function graphChainChanged(){
  if(!graphEdited)graphReset();
  else graphRun(async()=>{const s=await api.graphRefresh(project(),graphSession);graphStatus('DSP chain changed; graph revalidated.');return s;});
 }
-function graphProjectLoaded(){graphEdited=false;graphKey='';}
+function graphProjectLoaded(session){
+ graphGeneration++;graphSelected=null;graphPending=null;graphDrag=null;
+ graphSession=session;graphRestored=!!session;graphEdited=!!session&&!session.summary.serial;
+ graphKey=session?JSON.stringify([schema,modules.map(m=>m.id)]):'';
+ if(session){drawGraph();graphStatus('Saved routing restored.');}
+}
 // Render, WAV preview and export use the serial native path. Refuse instead of flattening.
 function graphBlocks(){
  if(!graphEdited||!graphSession)return null;const s=graphSession.summary;

@@ -128,3 +128,32 @@ test('chain edits outside the graph invalidate a stale active graph',()=>{
  assert.equal(l.active,null);assert.match(l.diagnostics[0].message,/unused module/);
  assert.equal(isSerial(v2,createSession(v2,1).graph),true);assert.equal(isSerial(v2,par.graph),false);
 });
+
+const {encodeDocument,decodeDocument}=require('../packages/project-engine/graph-document.cjs');
+test('W02 files preserve serial project shape and round-trip parallel edges and view',()=>{
+ for(const p of [legacy,v2]){
+  const plain=encodeDocument(p,null);
+  assert.deepEqual(decodeDocument(plain),{project:plain,session:null});
+  const s=applyTransaction(p,createSession(p),[...toParallel,{op:'move',node:'merge_1',x:272,y:144}]);
+  const file=encodeDocument(p,s);
+  assert.deepEqual(Object.keys(file),['schema','project','graph','view']);
+  const restored=decodeDocument(JSON.parse(JSON.stringify(file)));
+  assert.deepEqual(restored.session.graph,s.graph);
+  assert.deepEqual(restored.session.view,s.view);
+  assert.equal(restored.session.summary.serial,false);
+  assert.equal(restored.session.revision,0);
+  assert.deepEqual(restored.project,plain);
+ }
+});
+test('W02 storage rejects invalid topology, stale active plans, malformed views and future versions',()=>{
+ const s=createSession(v2);
+ const draft=applyTransaction(v2,s,[disconnect('input','module_0')]);
+ assert.ok(draft.active);
+ assert.throws(()=>encodeDocument(v2,draft),/Fix graph/);
+ const doc=encodeDocument(v2,s);
+ assert.throws(()=>decodeDocument({...doc,schema:'chipdip.graph-project.v2'}),/schema/);
+ assert.throws(()=>decodeDocument({...doc,summary:{serial:true}}),/schema/);
+ assert.throws(()=>decodeDocument({...doc,view:{version:1,positions:{unknown:{x:1,y:2}}}}),/unknown/);
+ doc.graph.edges.pop();
+ assert.throws(()=>decodeDocument(doc),/Fix graph/);
+});
