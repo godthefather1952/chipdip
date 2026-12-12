@@ -148,7 +148,7 @@ void closeBatchUnit(AudioUnit unit){ok(AudioUnitUninitialize(unit),"batch uninit
 // BC09-03 ClassInfo lifecycle: non-default value/mix saved by one instance, restored into a fresh instance,
 // parameters/payload/audio verified; malformed and partially valid processor payloads rejected atomically.
 void distortionState(AudioComponent component,const batch1::Fixture& f){
- check(f.params.size()==2,"distortion parameters");const auto& row=f.stateRow();
+ const bool a9=f.kind=="transient_shaper"||f.kind=="upward_compressor";const size_t n=a9?(f.kind=="transient_shaper"?3:6):2;check(f.params.size()==n,"batch state parameters");const auto& row=f.stateRow();
  auto plist=[](AudioUnit u){CFPropertyListRef state=nullptr;UInt32 n=sizeof(state);ok(AudioUnitGetProperty(u,kAudioUnitProperty_ClassInfo,kAudioUnitScope_Global,0,&state,&n),"distortion class info");check(state&&CFGetTypeID(state)==CFDictionaryGetTypeID(),"distortion dictionary");return state;};
  auto payload=[](CFPropertyListRef state){auto raw=static_cast<CFDataRef>(CFDictionaryGetValue(static_cast<CFDictionaryRef>(state),CFSTR("Processor State")));check(raw&&CFGetTypeID(raw)==CFDataGetTypeID(),"distortion processor payload");return std::vector<uint8_t>(CFDataGetBytePtr(raw),CFDataGetBytePtr(raw)+CFDataGetLength(raw));};
  auto current=[&](AudioUnit u){auto st=plist(u);auto b=payload(st);CFRelease(st);return b;};
@@ -157,13 +157,19 @@ void distortionState(AudioComponent component,const batch1::Fixture& f){
  AudioUnit a=openBatchUnit(component,row);
  for(const auto& q:f.params)ok(AudioUnitSetParameter(a,q.id,kAudioUnitScope_Global,0,auValue(a,q,row.plain(q.key)),0),"distortion edit");
  auto saved=plist(a);const auto bytes=payload(saved);
- check(bytes.size()==8+3*12&&bytes[0]==0x43&&bytes[1]==0x44&&bytes[2]==0x56&&bytes[3]==0x32,"distortion AU processor payload layout");
+ check(bytes.size()==8+(n+1)*12&&bytes[0]==0x43&&bytes[1]==0x44&&bytes[2]==0x56&&bytes[3]==(a9?0x34:0x32)&&bytes[4]==n+1,"distortion AU processor payload layout");
  AudioUnit b=openBatchUnit(component,row);ok(load(b,saved),"distortion fresh ClassInfo restore");
  for(const auto& q:f.params){AudioUnitParameterValue v=0;ok(AudioUnitGetParameter(b,q.id,kAudioUnitScope_Global,0,&v),"distortion restored parameter");const float e=auValue(b,q,row.plain(q.key));check(std::abs(v-e)<=1e-5f*std::max(1.f,std::abs(e)),"distortion restored AU value");}
  check(current(b)==bytes,"distortion fresh re-save");
  const double nan=std::numeric_limits<double>::quiet_NaN(),high=1.5,other=0;
  auto truncated=bytes;truncated.pop_back();auto range=bytes;std::memcpy(range.data()+12,&high,8);auto bad=bytes;std::memcpy(bad.data()+24,&nan,8);auto partial=bytes;std::memcpy(partial.data()+12,&other,8);std::memcpy(partial.data()+24,&nan,8);
  for(const auto& m:{truncated,range,bad,partial}){check(load(b,replaced(b,m))!=noErr,"malformed distortion ClassInfo accepted");check(current(b)==bytes,"rejected distortion ClassInfo changed state");}
+ if(a9){
+  for(size_t i=0;i<n;++i){uint32_t id=0;std::memcpy(&id,bytes.data()+8+i*12,4);check(id==f.params[i].id,"A9 AU stable ID");}
+  auto duplicate=bytes;duplicate.insert(duplicate.end(),bytes.begin()+8,bytes.begin()+20);duplicate[4]=static_cast<uint8_t>(n+2);
+  auto missing=bytes;missing.erase(missing.begin()+8+(n-1)*12,missing.begin()+8+n*12);missing[4]=static_cast<uint8_t>(n);
+  for(const auto& invalid:{duplicate,missing}){check(load(b,replaced(b,invalid))!=noErr&&current(b)==bytes,"A9 invalid ClassInfo accepted or changed");}
+ }
  renderBatch(b,row);closeBatchUnit(b);closeBatchUnit(a);
  std::cout<<"PASS AUv2 "<<f.kind<<" ClassInfo fresh-instance restore, audio and atomic rejection\n";
 }
@@ -174,7 +180,7 @@ void batchTest(AudioComponent component,batch1::Fixture f){
   for(const auto& q:f.params){check(std::find(ids.begin(),ids.end(),q.id)!=ids.end(),"batch ID");ok(AudioUnitSetParameter(unit,q.id,kAudioUnitScope_Global,0,auValue(unit,q,row.plain(q.key)),0),"batch edit");}
   renderBatch(unit,row);closeBatchUnit(unit);
  }
- if(!f.rows.empty()&&(f.rows.front().distortion||f.rows.front().modulation))distortionState(component,f);
+ if(!f.rows.empty()&&(f.rows.front().distortion||f.rows.front().modulation||f.rows.front().a9()))distortionState(component,f);
  f.passed();
 }
 OSStatus impulseInput(void* context,AudioUnitRenderActionFlags*,const AudioTimeStamp* time,UInt32,UInt32 n,AudioBufferList* data){

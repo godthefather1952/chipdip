@@ -1142,5 +1142,85 @@
         "smoothingMs": 5
       }
     }
+  },
+  "transient_shaper": {
+    "parameters": {
+      "value": {
+        "min": -18,
+        "max": 18,
+        "default": 0,
+        "label": "Transient attack (dB)",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "gain": {
+        "min": -18,
+        "max": 18,
+        "default": 0,
+        "label": "Sustain (dB)",
+        "step": 0.1,
+        "smoothingMs": 5
+      }
+    }
+  },
+  "upward_compressor": {
+    "parameters": {
+      "value": {
+        "min": -60,
+        "max": 0,
+        "default": -30,
+        "label": "Upward compressor threshold (dB)",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "mix": {
+        "min": 0,
+        "max": 1,
+        "default": 1,
+        "label": "Wet mix",
+        "step": 0.01,
+        "smoothingMs": 5
+      },
+      "ratio": {
+        "min": 1,
+        "max": 20,
+        "default": 4,
+        "label": "Ratio",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "attack": {
+        "min": 0.1,
+        "max": 100,
+        "default": 10,
+        "label": "Attack (ms)",
+        "step": 0.1,
+        "smoothingMs": 5
+      },
+      "release": {
+        "min": 5,
+        "max": 1000,
+        "default": 100,
+        "label": "Release (ms)",
+        "step": 1,
+        "smoothingMs": 5
+      },
+      "range": {
+        "min": 0,
+        "max": 24,
+        "default": 12,
+        "label": "Maximum lift (dB)",
+        "step": 0.1,
+        "smoothingMs": 5
+      }
+    }
   }
 }
