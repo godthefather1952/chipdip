@@ -86,7 +86,7 @@ struct Row{
 };
 struct Fixture{
  std::string kind;std::vector<Parameter> params;std::vector<Row> rows;
- explicit Fixture(const std::filesystem::path& path){std::ifstream in(path);size_t n=0,m=0;if(!(in>>kind>>n>>m)||n<2||n>6||m<1||m>256)throw std::runtime_error("invalid vector header");
+ explicit Fixture(const std::filesystem::path& path){std::ifstream in(path);size_t n=0,m=0;if(!(in>>kind>>n>>m)||(kind=="graphic_eq"?n!=9:(n<2||n>6))||m<1||m>256)throw std::runtime_error("invalid vector header");
   params.resize(n);rows.resize(m);for(auto& p:params)if(!(in>>p.id>>p.min>>p.max>>p.key)||!(p.min<p.max))throw std::runtime_error("invalid vector metadata");
   for(auto& r:rows){if(!(in>>r.rate>>r.value>>r.mix>>r.gain>>r.q>>r.hz))throw std::runtime_error("invalid vector row");for(auto& x:r.matrix)if(!(in>>x)||!std::isfinite(x))throw std::runtime_error("invalid matrix");r.deesser=kind=="de_esser";r.kind=kind;r.distortion=Row::isDistortion(kind);r.modulation=Row::isModulation(kind);r.prepare();}
   std::string trailing;if(in>>trailing)throw std::runtime_error("trailing fixture data");

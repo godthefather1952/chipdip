@@ -10,9 +10,18 @@ int main(){
  for(double sr:{44100.,48000.,96000.,192000.})for(const auto& spec:registry){
   if(spec.kind=="stereo_width"||spec.kind=="stereo_balance"||spec.kind=="auto_pan"||spec.kind=="stereo_tremolo"||dynamicsKind(spec.kind))continue; // independent linked-channel suites cover these (BC09-04: bc09_batch4_modulation)
   const double v=spec.value.initial;ModuleConfig cfg{std::string(spec.kind),v,1};
-  BlockChain chain(std::span(&cfg,1),2,sr);Stage a(cfg.kind,v,sr),b(cfg.kind,v,sr);
+  BlockChain chain(std::span(&cfg,1),2,sr);
+  // Graphic EQ is a cascade, not a scalar Stage. All eight default gains
+  // are zero, so the independent bit-exact reference is a dry signal.
   std::array<double,257> l{},r{},el{},er{};
-  for(size_t i=0;i<l.size();++i){l[i]=.2*std::sin(i*.13);r[i]=.15*std::cos(i*.17);el[i]=a.process(l[i]);er[i]=b.process(r[i]);}
+  for(size_t i=0;i<l.size();++i){l[i]=.2*std::sin(i*.13);r[i]=.15*std::cos(i*.17);}
+  if(spec.kind=="graphic_eq"){
+   ok&=check(v==0,"graphic EQ must default to unity");
+   el=l;er=r;
+  }else{
+   Stage a(cfg.kind,v,sr),b(cfg.kind,v,sr);
+   for(size_t i=0;i<l.size();++i){el[i]=a.process(l[i]);er[i]=b.process(r[i]);}
+  }
   std::array<double*,2> p{l.data(),r.data()};ok&=check(chain.process(p,l.size()),"process");
   for(size_t i=0;i<l.size();++i)ok&=check(std::bit_cast<uint64_t>(l[i])==std::bit_cast<uint64_t>(el[i])&&std::bit_cast<uint64_t>(r[i])==std::bit_cast<uint64_t>(er[i]),"legacy exact samples");
  }
