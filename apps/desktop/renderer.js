@@ -47,7 +47,7 @@ $('export-source').onclick=async()=>{
  const b=$('export-source');if(b.disabled)return;let snapshot;try{snapshot=project();}catch(e){$('export-status').textContent=e.message;return;}b.disabled=true;
  $('export-status').textContent='Choose a destination for generated source…';
  try{const r=await api.exportSource(snapshot,$('export-format').value,$('export-identity').value.trim(),$('export-folder').value);
-  $('export-status').textContent=r?'Source exported to '+r.destination+'. Build instructions are inside the folder.':'Export canceled.';
+  $('export-status').textContent=r?'Source exported to '+r.destination+'. Build instructions are inside the folder.'+(r.warnings?.length?' Preflight warnings: '+r.warnings.join(' '):''):'Export canceled.';
  }catch(e){$('export-status').textContent=e.message||'Source export failed.';}finally{$('build-format').disabled=false;b.disabled=false;}
 };
 $('render').onclick=()=>run(async()=>{const p=project();invalidate();$('render').disabled=true;status('Rendering native DSP…');try{const r=await api.render(p);if(JSON.stringify(p)!==JSON.stringify(project())){status('Project changed; render again.');return;}url=URL.createObjectURL(new Blob([r.bytes],{type:'audio/wav'}));$('audio').src=url;const m=r.metrics;$('metrics').textContent='Input RMS '+m.inputRmsDb.toFixed(2)+' dBFS | Output RMS '+m.outputRmsDb.toFixed(2)+' dBFS | Pre-protection peak '+m.outputPeakDb.toFixed(2)+' dBFS | Preview-clipped frames '+m.previewClippedFrames;showAnalysis(m);$('remember').disabled=false;status('Native render and measurement complete.');}finally{$('render').disabled=false;}});
@@ -148,6 +148,11 @@ $('wav-stop').onclick=()=>{for(const id of ['wav-dry','wav-wet']){$(id).pause();
 
 const NS='http://www.w3.org/2000/svg',CONTROL_W=96,CONTROL_H=100,tools=window.ChipdipDesignerTools,editor=window.ChipdipDesignerEditor,panels=window.ChipdipDesignerPanels;
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
+const sizeOf=c=>({w:c.w??CONTROL_W,h:c.h??CONTROL_H});
+// Layout v3 (project V2 only) adds per-control w/h and saved hidden/locked flags. A v2 layout is
+// upgraded inside the first transaction that needs a v3 field, so that change and the upgrade undo together.
+const canUseV3=()=>schema===2&&!!layout&&(layout.version===2||layout.version===3);
+function ensureV3(){if(layout.version===2){layout.version=3;for(const c of layout.controls){c.w??=CONTROL_W;c.h??=CONTROL_H;}}}
 function svgElement(tag,attrs={},text){const e=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(text!==undefined)e.textContent=text;return e;}
 function syncSchema(){const select=$('kind'),previous=select.value;select.replaceChildren();for(const [kind,spec] of Object.entries(config)){if(schema===1&&v2Only.has(kind))continue;const o=document.createElement('option');o.value=kind;o.textContent=spec.label;select.append(o);}if([...select.options].some(o=>o.value===previous))select.value=previous;$('schema-upgrade').disabled=schema===2;$('schema-status').textContent=schema===2?'Project V2 · module parameters and wet mix':'Project V1 · legacy values';$('layout-height').max=schema===2?1200:800;}
 $('schema-upgrade').onclick=()=>{if(schema===2)return;schema=2;for(const m of modules)m.mix=1;if(layout){layout.version=2;layout.controls=layout.controls.map(c=>({...c,key:'value'}));view={hidden:view.hidden.map(id=>binding(id,'value')),locked:view.locked.map(id=>binding(id,'value'))};selection=selection.map(id=>binding(id,'value'));}layoutPast=[];layoutFuture=[];syncSchema();invalidate();chain();};
@@ -165,7 +170,9 @@ function reconcileDesigner(){
  layout.controls=layout.controls.filter(c=>ids.has(c.moduleId));
  // A DSP deletion is not a layout-only operation; stale bindings cannot be restored by layout undo.
  if(before!==layout.controls.length){layoutPast=[];layoutFuture=[];}
- const keys=layout.controls.map(controlKey),present=new Set(keys);view=editor.normalizeView(view,keys);
+ const keys=layout.controls.map(controlKey),present=new Set(keys);
+ // v3 layouts save hidden/locked on the control; older layouts keep them as editor-only view state.
+ view=layout.version===3?{hidden:layout.controls.filter(c=>c.hidden).map(controlKey),locked:layout.controls.filter(c=>c.locked).map(controlKey)}:editor.normalizeView(view,keys);
  // Hidden and locked layers cannot be selected, moved, nudged, aligned or deleted on the canvas.
  selection=selection.filter(k=>present.has(k)&&editor.isEditable(view,k));
 }
@@ -196,16 +203,18 @@ function drawDesigner(){
   const m=modules.find(x=>x.id===c.moduleId);if(!m||editor.isHidden(view,controlKey(c)))continue;const locked=editor.isLocked(view,controlKey(c));const key=c.key||'value',spec=specFor(m,key),value=m[key],v=Number.isFinite(value)?clamp((value-spec.min)/(spec.max-spec.min),0,1):0;
   const picked=selection.includes(controlKey(c));
   const g=svgElement('g',{transform:'translate('+c.x+' '+c.y+')',tabindex:locked?-1:0,role:'button','aria-label':c.label+(locked?' control, locked':' control, select to edit'),'aria-pressed':picked,'data-module':c.moduleId,'data-parameter':c.key||'value','data-binding':controlKey(c),...(locked?{'data-locked':'true','pointer-events':'none'}:{})});
-  g.append(svgElement('rect',{x:1,y:1,width:94,height:98,rx:8,fill:'#ffffff','fill-opacity':.045,stroke:picked?layout.accent:'#85858b','stroke-opacity':picked?1:.3}));
+  // Same scaling rule as the native painters: legacy 96x100 geometry scaled to the control box.
+  const {w,h}=sizeOf(c),sx=w/96,sy=h/100,ks=Math.min(sx,sy),cx=w/2;
+  g.append(svgElement('rect',{x:1,y:1,width:w-2,height:h-2,rx:8,fill:'#ffffff','fill-opacity':.045,stroke:picked?layout.accent:'#85858b','stroke-opacity':picked?1:.3,'data-role':'box'}));
   if(c.type==='knob'){
-   g.append(svgElement('circle',{cx:48,cy:36,r:24,fill:'#27282d',stroke:'#666971','stroke-width':2}));
-   const ang=(-135+270*v)*Math.PI/180;g.append(svgElement('line',{x1:48+11*Math.sin(ang),y1:36-11*Math.cos(ang),x2:48+21*Math.sin(ang),y2:36-21*Math.cos(ang),stroke:layout.accent,'stroke-width':4,'stroke-linecap':'round'}));
+   const cy=36*sy;g.append(svgElement('circle',{cx,cy,r:24*ks,fill:'#27282d',stroke:'#666971','stroke-width':2}));
+   const ang=(-135+270*v)*Math.PI/180;g.append(svgElement('line',{x1:cx+11*ks*Math.sin(ang),y1:cy-11*ks*Math.cos(ang),x2:cx+21*ks*Math.sin(ang),y2:cy-21*ks*Math.cos(ang),stroke:layout.accent,'stroke-width':4,'stroke-linecap':'round'}));
   }else{
-   g.append(svgElement('rect',{x:44,y:10,width:8,height:50,rx:4,fill:'#151518',stroke:'#696973'}));
-   g.append(svgElement('rect',{x:36,y:55-v*43,width:24,height:8,rx:3,fill:layout.accent}));
+   g.append(svgElement('rect',{x:cx-4,y:10*sy,width:8,height:50*sy,rx:4,fill:'#151518',stroke:'#696973'}));
+   g.append(svgElement('rect',{x:cx-12*sx,y:(55-v*43)*sy,width:24*sx,height:8,rx:3,fill:layout.accent}));
   }
-  g.append(svgElement('text',{x:48,y:75,'text-anchor':'middle',fill:'#ffffff','font-size':11},c.label.length>13?c.label.slice(0,12)+'…':c.label));
-  g.append(svgElement('text',{x:48,y:89,'text-anchor':'middle',fill:layout.accent,'font-size':10},Number.isFinite(value)?Number(value.toFixed(2)):'—'));
+  g.append(svgElement('text',{x:cx,y:h-25,'text-anchor':'middle',fill:'#ffffff','font-size':11},c.label.length>13?c.label.slice(0,12)+'…':c.label));
+  g.append(svgElement('text',{x:cx,y:h-11,'text-anchor':'middle',fill:layout.accent,'font-size':10},Number.isFinite(value)?Number(value.toFixed(2)):'—'));
   g.addEventListener('pointerdown',e=>{
    if(e.button!==0)return;e.preventDefault();e.stopPropagation();canvas.focus({preventScroll:true});const k=controlKey(c);
    if(e.shiftKey||e.ctrlKey||e.metaKey){selection=selection.includes(k)?selection.filter(x=>x!==k):[...selection,k];drawDesigner();return;}
@@ -219,6 +228,7 @@ function drawDesigner(){
   g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selection=[controlKey(c)];drawDesigner();$('layout-label').focus();}});
   canvas.append(g);
  }
+ drawHandles(canvas);
  canvas.append(svgElement('g',{id:'layout-overlay','pointer-events':'none'}));
  const select=$('layout-module'),previous=select.value;select.replaceChildren();
  for(const f of freeBindings()){const o=document.createElement('option');o.value=f.binding;o.textContent=f.label;select.append(o);}
@@ -233,7 +243,9 @@ function drawDesigner(){
  if(c){
   const m=modules.find(m=>m.id===c.moduleId),key=c.key||'value',spec=specFor(m,key);
   $('layout-label').value=c.label;$('layout-type').value=c.type;$('layout-x').value=c.x;$('layout-y').value=c.y;
-  $('layout-x').max=layout.width-CONTROL_W;$('layout-y').max=layout.height-CONTROL_H;
+  const sz=sizeOf(c),lim=editor.SIZE[c.type];$('layout-x').max=layout.width-sz.w;$('layout-y').max=layout.height-sz.h;
+  for(const [id,v,l] of [['layout-w',sz.w,lim.w],['layout-h',sz.h,lim.h]]){const f=$(id);f.readOnly=!canUseV3();f.min=l[0];f.max=l[1];if(document.activeElement!==f)f.value=v;}
+  $('layout-size-note').textContent=canUseV3()?'Knob 48–400 × 48–400 px; slider 24–400 × 64–800 px. Drag a corner handle or enter a size.':'Control size is fixed at 96 × 100 in V1 projects. Enable V2 to resize.';
   const range=$('layout-value');range.min=spec.min;range.max=spec.max;range.step='any';range.value=m[key];
   $('layout-value-label').textContent=spec.label+': '+m[key];
   const exact=$('layout-value-number');exact.min=spec.min;exact.max=spec.max;if(document.activeElement!==exact)exact.value=m[key];
@@ -252,9 +264,28 @@ function freeBindings(){
  for(const m of modules)for(const key of keysFor(m)){const b=binding(m.id,key);if(!used.has(b))out.push({binding:b,moduleId:m.id,key,label:specFor(m,key).label});}
  return out;
 }
-function drawOverlay(guides=[],area=null){
+// Corner handles for the single selected control (V2 projects). One drag = one undoable resize.
+function drawHandles(canvas){
+ const c=bound();if(!c||!canUseV3()||!editor.isEditable(view,controlKey(c)))return;
+ const {w,h}=sizeOf(c),size=Math.max(6,Math.round(10/zoom)),g=svgElement('g',{id:'layout-handles'});
+ for(const corner of tools.CORNERS){
+  const hx=c.x+(corner[1]==='e'?w:0),hy=c.y+(corner[0]==='s'?h:0);
+  const r=svgElement('rect',{x:hx-size/2,y:hy-size/2,width:size,height:size,fill:layout.accent,stroke:'#141416','stroke-width':1,'data-handle':corner,class:'layout-handle',style:'cursor:'+(corner==='nw'||corner==='se'?'nwse':'nesw')+'-resize'});
+  r.addEventListener('pointerdown',e=>{
+   if(e.button!==0||drag)return;e.preventDefault();e.stopPropagation();const p=canvasPoint(e);if(!p)return;
+   drag={kind:'resize',corner,key:controlKey(c),pointer:e.pointerId,startX:p.x,startY:p.y,orig:{x:c.x,y:c.y,w,h},limits:editor.SIZE[c.type],
+    others:layout.controls.filter(o=>o!==c&&!editor.isHidden(view,controlKey(o))).map(tools.rectOf),result:null};
+   canvas.setPointerCapture(e.pointerId);
+  });
+  g.append(r);
+ }
+ canvas.append(g);
+}
+function drawOverlay(guides=[],area=null,preview=null){
  const o=$('layout-overlay');if(!o)return;o.replaceChildren();
  for(const g of guides){const a=g.axis==='x'?{x1:g.at,y1:0,x2:g.at,y2:layout.height}:{x1:0,y1:g.at,x2:layout.width,y2:g.at};o.append(svgElement('line',{...a,class:'layout-guide','data-axis':g.axis,stroke:'#ff4fd8','stroke-width':1,'stroke-dasharray':'4 3'}));}
+
+ if(preview)o.append(svgElement('rect',{id:'layout-resize-preview',x:preview.x,y:preview.y,width:preview.w,height:preview.h,fill:'none',stroke:layout.accent,'stroke-width':1.5,'stroke-dasharray':'5 3'}));
  if(area)o.append(svgElement('rect',{id:'layout-marquee',x:area.x,y:area.y,width:area.w,height:area.h,fill:layout.accent,'fill-opacity':.12,stroke:layout.accent,'stroke-dasharray':'3 2'}));
 }
 function canvasPoint(e){
@@ -269,6 +300,10 @@ $('layout-canvas').addEventListener('pointerdown',e=>{
 $('layout-canvas').addEventListener('pointermove',e=>{
  if(!drag||drag.pointer!==e.pointerId||!layout)return;const p=canvasPoint(e);if(!p)return;
  if(drag.kind==='marquee'){drag.end={x:p.x,y:p.y};drawOverlay([],tools.marquee(drag.start,drag.end));return;}
+ if(drag.kind==='resize'){
+  const r=tools.resizeBox(drag.orig,drag.corner,p.x-drag.startX,p.y-drag.startY,{canvas:layout,limits:drag.limits,others:drag.others,grid:editorPrefs.grid,snapGrid:editorPrefs.snapGrid,guides:editorPrefs.guides,bypass:e.altKey});
+  drag.result=r;drawOverlay(r.guides,null,r);$('layout-selection').textContent=r.w+' × '+r.h;return;
+ }
  const r=tools.snapBox(drag.box,drag.box.x+p.x-drag.startX,drag.box.y+p.y-drag.startY,{canvas:layout,others:drag.others,grid:editorPrefs.grid,snapGrid:editorPrefs.snapGrid,guides:editorPrefs.guides,bypass:e.altKey});
  drag.dx=r.x-drag.box.x;drag.dy=r.y-drag.box.y;
  for(const i of drag.items)i.element?.setAttribute('transform','translate('+(i.x+drag.dx)+' '+(i.y+drag.dy)+')');
@@ -276,6 +311,12 @@ $('layout-canvas').addEventListener('pointermove',e=>{
 });
 $('layout-canvas').addEventListener('pointerup',e=>{
  if(!drag||drag.pointer!==e.pointerId)return;const d=drag;drag=null;
+ if(d.kind==='resize'){
+  const r=d.result,c=layout.controls.find(x=>controlKey(x)===d.key);
+  if(r&&c&&(r.x!==d.orig.x||r.y!==d.orig.y||r.w!==d.orig.w||r.h!==d.orig.h)){editLayout(()=>{ensureV3();Object.assign(c,{x:r.x,y:r.y,w:r.w,h:r.h});});layoutStatus('Control resized to '+r.w+' × '+r.h+'.');}
+  else drawDesigner();
+  return;
+ }
  if(d.kind==='marquee'){
   const area=tools.marquee(d.start,d.end);
   if(area.w<2&&area.h<2){if(!d.additive)selection=[];}
@@ -293,12 +334,12 @@ function applyPositions(items,positions,message){
 }
 for(const mode of tools.ALIGN)$('layout-align-'+mode).onclick=()=>{const items=selectedControls();if(items.length>=2)applyPositions(items,tools.align(items,mode,layout),'Aligned '+items.length+' controls '+mode);};
 for(const [id,axis] of [['h','horizontal'],['v','vertical']])$('layout-distribute-'+id).onclick=()=>{const items=selectedControls();if(items.length>=3)applyPositions(items,tools.distribute(items,axis,layout),'Distributed '+items.length+' controls '+axis+'ly');};
-function snapshot(c){return {binding:controlKey(c),moduleId:c.moduleId,key:c.key||'value',type:c.type,label:c.label,x:c.x,y:c.y};}
+function snapshot(c){return {binding:controlKey(c),moduleId:c.moduleId,key:c.key||'value',type:c.type,label:c.label,x:c.x,y:c.y,...(c.w!==undefined?{w:c.w,h:c.h}:{})};}
 function insertCopies(sources,verb){
  if(!layout||!sources.length)return;
  const plan=tools.planCopies(sources,{free:freeBindings(),used:layout.controls.map(controlKey),canvas:layout,offset:editorPrefs.grid*2,limit:controlLimit(),count:layout.controls.length});
  const rebound=plan.created.filter(c=>!c.kept).length,blocked=plan.skipped.length;
- if(plan.created.length)editLayout(()=>{for(const c of plan.created)layout.controls.push({moduleId:c.moduleId,...(layout.version===2?{key:c.key}:{}),type:c.type,label:c.label,x:c.x,y:c.y});selection=plan.created.map(c=>c.binding);});
+ if(plan.created.length)editLayout(()=>{for(const c of plan.created)layout.controls.push({moduleId:c.moduleId,...(layout.version>=2?{key:c.key}:{}),type:c.type,label:c.label,x:c.x,y:c.y,...(layout.version===3?{w:c.w??CONTROL_W,h:c.h??CONTROL_H}:{})});selection=plan.created.map(c=>c.binding);});
  const parts=[];
  if(plan.created.length)parts.push(verb+' '+plan.created.length+' control'+(plan.created.length>1?'s':'')+'.');
  if(rebound)parts.push(rebound+' bound to the next unbound parameter (each parameter can have only one control).');
@@ -343,22 +384,26 @@ for(const [id,key] of [['layout-bg','background'],['layout-accent','accent']])$(
 $('layout-resize').onclick=()=>{
  const w=$('layout-width').valueAsNumber,h=$('layout-height').valueAsNumber;
  if(!Number.isInteger(w)||w<320||w>1200||!Number.isInteger(h)||h<240||h>(schema===2?1200:800)){layoutStatus('Width 320–1200; height 240–'+(schema===2?1200:800)+'.');return;}
- editLayout(()=>{layout.width=w;layout.height=h;for(const c of layout.controls){c.x=clamp(c.x,0,w-CONTROL_W);c.y=clamp(c.y,0,h-CONTROL_H);}});layoutStatus('Canvas resized.');
+ const big=layout.controls.find(c=>sizeOf(c).w>w||sizeOf(c).h>h);if(big){layoutStatus('"'+big.label+'" is larger than '+w+' × '+h+'; make it smaller first.');return;}
+ editLayout(()=>{layout.width=w;layout.height=h;for(const c of layout.controls){const z=sizeOf(c);c.x=clamp(c.x,0,w-z.w);c.y=clamp(c.y,0,h-z.h);}});layoutStatus('Canvas resized.');
 };
 $('layout-add').onclick=()=>{
  const chosen=$('layout-module').value;let m,key;
  for(const mod of modules)for(const k of keysFor(mod))if(binding(mod.id,k)===chosen){m=mod;key=k;}
  if(!m||layout.controls.some(c=>controlKey(c)===chosen))return;
  if(layout.controls.length>=controlLimit()){layoutStatus('Control limit reached ('+controlLimit()+').');return;}
- editLayout(()=>{const i=layout.controls.length,cols=Math.max(1,Math.floor(layout.width/104));layout.controls.push({moduleId:m.id,...(schema===2?{key}:{}),type:'knob',label:specFor(m,key).label.slice(0,40),x:clamp((i%cols)*104,0,layout.width-CONTROL_W),y:clamp(Math.floor(i/cols)*108,0,layout.height-CONTROL_H)});selection=[chosen];});
+ editLayout(()=>{const i=layout.controls.length,cols=Math.max(1,Math.floor(layout.width/104));layout.controls.push({moduleId:m.id,...(schema===2?{key}:{}),...(layout.version===3?{w:CONTROL_W,h:CONTROL_H}:{}),type:'knob',label:specFor(m,key).label.slice(0,40),x:clamp((i%cols)*104,0,layout.width-CONTROL_W),y:clamp(Math.floor(i/cols)*108,0,layout.height-CONTROL_H)});selection=[chosen];});
 
 };
 $('layout-apply').onclick=()=>{
  const c=bound();if(!c)return;const label=$('layout-label').value.trim(),x=$('layout-x').valueAsNumber,y=$('layout-y').valueAsNumber,type=$('layout-type').value;
- if(!label||label.length>40||/[\x00-\x1f\x7f]/.test(label)||!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>layout.width-CONTROL_W||y>layout.height-CONTROL_H){layoutStatus('Enter a valid label and on-canvas integer coordinates.');return;}
- editLayout(()=>Object.assign(c,{label,x,y,type}));layoutStatus('Control updated.');
+ const old=sizeOf(c),v3=canUseV3(),w=v3?$('layout-w').valueAsNumber:old.w,h=v3?$('layout-h').valueAsNumber:old.h,lim=editor.SIZE[type];
+ if(!Number.isInteger(w)||!Number.isInteger(h)||w<lim.w[0]||w>lim.w[1]||h<lim.h[0]||h>lim.h[1]){layoutStatus('A '+type+' must be '+lim.w.join('–')+' px wide and '+lim.h.join('–')+' px high.');return;}
+ if(!label||label.length>40||/[\x00-\x1f\x7f]/.test(label)||!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>layout.width-w||y>layout.height-h){layoutStatus('Enter a valid label and on-canvas integer coordinates.');return;}
+ const resized=w!==old.w||h!==old.h;
+ editLayout(()=>{if(resized)ensureV3();Object.assign(c,{label,x,y,type},layout.version===3?{w,h}:{});});layoutStatus(resized?'Control resized to '+w+' × '+h+'.':'Control updated.');
 };
-for(const id of ['layout-label','layout-x','layout-y'])$(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('layout-apply').click();}});
+for(const id of ['layout-label','layout-x','layout-y','layout-w','layout-h'])$(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('layout-apply').click();}});
 $('layout-group-apply').onclick=()=>{
  const items=selectedControls();if(items.length<2)return;const b=tools.bounds(items.map(tools.rectOf));
  const x=editor.parseInteger($('layout-group-x').value,0,layout.width-b.w,'X'),y=editor.parseInteger($('layout-group-y').value,0,layout.height-b.h,'Y');
@@ -392,8 +437,10 @@ function setLayerFlag(flag,keys,on){
  if(!layout||!keys.length)return;
  const next=editor.setFlag(view,flag,keys,on),value=next[flag].includes(keys[0]);
  if(keys.every(k=>view[flag].includes(k)===value)){return;}
- editView(()=>{view=next;});
- layoutStatus(keys.length+' layer'+(keys.length>1?'s':'')+' '+(flag==='hidden'?(value?'hidden':'shown'):(value?'locked':'unlocked'))+' (editor only).');
+ const saved=canUseV3();
+ if(saved)editLayout(()=>{ensureV3();for(const c of layout.controls)if(keys.includes(controlKey(c))){if(value)c[flag]=true;else delete c[flag];}});
+ else editView(()=>{view=next;});
+ layoutStatus(keys.length+' layer'+(keys.length>1?'s':'')+' '+(flag==='hidden'?(value?'hidden':'shown'):(value?'locked':'unlocked'))+(saved?'.':' (editor only in V1 projects).'));
 }
 function layerButton(cls,text,label,pressed,fn){const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=text;b.setAttribute('aria-label',label);if(pressed!==undefined)b.setAttribute('aria-pressed',String(pressed));b.onclick=fn;return b;}
 let layerDrag=null;

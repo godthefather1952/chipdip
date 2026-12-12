@@ -337,7 +337,7 @@ async function run(){
    assert.deepEqual([await at('g1'),await at('lp1'),await at('hp1'),await at('lp1','mix')],[[0,0],[232,0],[464,0],[249,24]]);
   });
 
-  await check('W01 three-panel designer: layers reorder/hide/lock, zoom/pan, numeric properties, undo, save and reopen',async()=>{
+  await check('W01 three-panel designer: layers reorder/hide/lock, zoom/pan, numeric properties, corner resize, v3 save/export/reopen',async()=>{
    const p={version:2,name:'Three panel',toneHz:440,inputDb:-18,modules:[{id:'g1',kind:'gain',parameters:{value:-6}},{id:'lp1',kind:'lowpass',parameters:{value:3000}},{id:'hp1',kind:'highpass',parameters:{value:80}}],
     layout:{version:2,width:720,height:400,background:'#202024',accent:'#dcef48',controls:[{moduleId:'g1',key:'value',type:'knob',label:'Gain',x:0,y:0},{moduleId:'lp1',key:'value',type:'knob',label:'Tone',x:120,y:0},{moduleId:'hp1',key:'value',type:'slider',label:'Cut',x:240,y:0}]}};
    await app.evaluate(({dialog},{file,directory})=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:file});dialog.showOpenDialog=async(_w,o)=>({canceled:false,filePaths:[o?.properties?.includes('openDirectory')?directory:file]});},{file:path.join(work,'layout.chipdip'),directory:work});
@@ -358,14 +358,14 @@ async function run(){
    // Layer panel lists the top layer first; paint order is the saved control order.
    assert.deepEqual(await layerOrder(),['hp1','lp1','g1']);assert.deepEqual(await paintOrder(),['g1','lp1','hp1']);
    await row('g1').locator('.layer-name').click();assert.equal(await el('layout-label').inputValue(),'Gain');
-   assert.equal(await el('layout-w').inputValue(),'96');assert.equal(await el('layout-h').inputValue(),'100');assert.equal(await el('layout-w').getAttribute('readonly'),'');
+   assert.equal(await el('layout-w').inputValue(),'96');assert.equal(await el('layout-h').inputValue(),'100');assert.equal(await el('layout-w').getAttribute('readonly'),null,'W/H editable in V2 projects');
    await el('layout-layer-front').click();assert.deepEqual(await paintOrder(),['lp1','hp1','g1']);assert.deepEqual(await layerOrder(),['g1','hp1','lp1']);
    await undo();assert.deepEqual(await paintOrder(),['g1','lp1','hp1'],'reorder is one undo step');
    await redo();assert.deepEqual(await paintOrder(),['lp1','hp1','g1']);
    await ctl('g1').click();await page.keyboard.press('ControlOrMeta+BracketLeft');assert.deepEqual(await paintOrder(),['lp1','g1','hp1']);
    await page.keyboard.press('ControlOrMeta+Shift+BracketLeft');assert.deepEqual(await paintOrder(),['g1','lp1','hp1']);
    await page.keyboard.press('ControlOrMeta+Shift+BracketLeft');await waitText('layout-status','Layer order unchanged.');
-   // Hide: removed from the artboard, one undo step, still saved (editor-only).
+   // Hide: removed from the artboard and one undo step (saved as a layout v3 flag in V2 projects).
    await row('lp1').locator('.layer-hide').click();assert.equal(await ctl('lp1').count(),0);assert.equal(await row('lp1').getAttribute('class'),'is-hidden');
    assert.equal(await row('lp1').locator('.layer-hide').getAttribute('aria-pressed'),'true');
    await undo();assert.equal(await ctl('lp1').count(),1,'hide is one undo step');await redo();assert.equal(await ctl('lp1').count(),0);
@@ -411,18 +411,37 @@ async function run(){
    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down({button:'middle'});await page.mouse.move(box.x+box.width/2+120,box.y+box.height/2,{steps:6});await page.mouse.up({button:'middle'});
    assert.ok(await el('layout-viewport').evaluate(v=>v.scrollLeft)<scroll0,'middle-drag pans');
    await el('layout-zoom-fit').click();assert.equal(await el('layout-zoom-fit').getAttribute('aria-pressed'),'true');
-   // Send Cut to the back, hide Tone, then save: order is saved; hidden is editor-only, so Tone is still saved.
+   // Corner resize (layout v3): drag Gain's south-east handle; the right edge snaps to the grid and the
+   // bottom edge to the 200 px smart guide (Tone/Cut tops), as one undoable step.
+   await ctl('g1').click();const handle=page.locator('#layout-handles rect[data-handle="se"]');assert.equal(await handle.count(),1);
+   const hs=await el('layout-canvas').evaluate(n=>n.getScreenCTM().a),hbox=await handle.boundingBox();
+   let [hx,hy]=[hbox.x+hbox.width/2,hbox.y+hbox.height/2];await page.mouse.move(hx,hy);await page.mouse.down();
+   await page.mouse.move(hx+48*hs,hy+40*hs,{steps:10});assert.equal(await page.locator('#layout-resize-preview').count(),1,'resize preview while dragging');
+   assert.ok(await page.locator('#layout-overlay line[data-axis="y"]').count()>=1,'guide shown while resizing');await page.mouse.up();
+   const boxSize=async m=>ctl(m).locator('rect[data-role="box"]').evaluate(r=>[Number(r.getAttribute('width'))+2,Number(r.getAttribute('height'))+2]);
+   assert.deepEqual(await boxSize('g1'),[144,136]);assert.deepEqual(await at('g1'),[520,64]);await waitText('layout-status','Control resized to 144 × 136.');
+   await undo();assert.deepEqual(await boxSize('g1'),[96,100],'resize is one undo step');await redo();assert.deepEqual(await boxSize('g1'),[144,136]);
+   // Inspector W/H: exact size, per-type limits enforced.
+   await ctl('hp1').click();assert.equal(await el('layout-w').getAttribute('readonly'),null);
+   await el('layout-w').fill('30');await el('layout-h').fill('120');await el('layout-h').press('Enter');assert.deepEqual(await boxSize('hp1'),[30,120]);
+   await ctl('hp1').click();await el('layout-h').fill('50');await el('layout-h').press('Enter');await waitText('layout-status','A slider must be 24–400 px wide and 64–800 px high.');assert.deepEqual(await boxSize('hp1'),[30,120]);
+   // Send Cut to the back, hide Tone, then save: order, sizes and the hidden flag are saved in layout v3.
    await row('hp1').locator('.layer-name').click();await el('layout-layer-back').click();assert.deepEqual(await paintOrder(),['hp1','g1','lp1']);
    await row('lp1').locator('.layer-hide').click();
    await el('save').click();await waitText('status','Project saved.');
-   const saved=JSON.parse(await fs.readFile(path.join(work,'layout.chipdip'),'utf8'));
-   assert.deepEqual(saved.layout.controls.map(c=>[c.moduleId,c.x,c.y]),[['hp1',136,200],['g1',520,64],['lp1',16,200]]);
+   const saved=JSON.parse(await fs.readFile(path.join(work,'layout.chipdip'),'utf8'));assert.equal(saved.layout.version,3);
+   assert.deepEqual(saved.layout.controls.map(c=>[c.moduleId,c.x,c.y,c.w,c.h,!!c.hidden]),[['hp1',136,200,30,120,false],['g1',520,64,144,136,false],['lp1',16,200,96,100,true]]);
    assert.deepEqual(Object.keys(saved.layout).sort(),['accent','background','controls','height','version','width']);
-   assert.ok(saved.layout.controls.every(c=>Object.keys(c).sort().join()==='key,label,moduleId,type,x,y'),'no editor-only layer state saved');
    await el('layout-focus').click();assert.equal(await el('layout-focus').getAttribute('aria-pressed'),'false');
+   // Export: the hidden control is skipped with a visible preflight warning; sizes reach the native layout.
+   await el('export-identity').fill('com.chipdip.qa.v3');await el('export-format').selectOption('clap');await el('export-folder').fill('qa-v3-source');await el('export-source').click();
+   await waitText('export-status','Source exported to');await waitText('export-status','Preflight warnings: Hidden control "Tone" (lp1.value) is not included in the exported interface.');
+   const header=await fs.readFile(path.join(work,'qa-v3-source','generated_layout.hpp'),'utf8');assert.match(header,/,520,64,144,136,/);assert.match(header,/,136,200,30,120,/);
+   assert.deepEqual(JSON.parse(await fs.readFile(path.join(work,'qa-v3-source','manifest.json'),'utf8')).preflightWarnings.length,1);
    await close();await launch();await el('open').click();await waitText('status','Project opened.');
-   assert.deepEqual(await paintOrder(),['hp1','g1','lp1'],'layer order persists');assert.deepEqual([await at('lp1'),await at('g1'),await at('hp1')],[[16,200],[520,64],[136,200]]);
-   assert.equal(await page.locator('#layout-layers li.is-hidden').count(),0,'editor-only hide resets on reopen');
+   assert.deepEqual(await paintOrder(),['hp1','g1'],'layer order persists; Tone stays hidden');assert.deepEqual([await at('g1'),await at('hp1')],[[520,64],[136,200]]);
+   assert.deepEqual([await boxSize('g1'),await boxSize('hp1')],[[144,136],[30,120]],'sizes persist');
+   assert.equal(await page.locator('#layout-layers li.is-hidden').count(),1,'hidden flag persists');
   });
 
   await check('No uncaught renderer errors',async()=>assert.deepEqual(pageErrors,[]));

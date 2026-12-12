@@ -4,15 +4,16 @@
 //
 // Layer order is the order of layout.controls (index 0 paints first, the last control is on top);
 // reordering only permutes that array, so the result stays a valid saved layout.
-// Hidden and locked are editor-only view state keyed by binding. They are not part of the saved
-// layout schema (packages/project-engine/layout.cjs accepts exact keys only), so a hidden control is
-// still saved and exported. They are undoable together with the layout.
+// Hidden and locked are view state keyed by binding. In layout v3 (V2 projects) the renderer saves
+// them as control flags; for older layouts they stay editor-only. Either way they are undoable.
 (function(root,factory){
  const api=factory();
  if(typeof module==='object'&&module.exports)module.exports=api;else root.ChipdipDesignerEditor=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
  const ZOOM_MIN=.25,ZOOM_MAX=4,ZOOM_STEPS=Object.freeze([.25,.33,.5,.67,.75,1,1.25,1.5,2,3,4]);
  const REORDER=Object.freeze(['forward','backward','front','back']);
+ // Control size limits per type (layout v3). Mirrors packages/project-engine/layout.cjs SIZE.
+ const SIZE=Object.freeze({knob:Object.freeze({w:[48,400],h:[48,400]}),slider:Object.freeze({w:[24,400],h:[64,800]})});
  const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
  const emptyView=()=>({hidden:[],locked:[]});
  // Normalise a view against the bindings that exist: unique, present, in layout order.
@@ -84,21 +85,24 @@
  // Minimal shape check for layouts produced by editor extensions (template/component panels).
  // Mirrors packages/project-engine/layout.cjs for geometry, labels and unique bindings; the
  // project engine still validates the full layout (including registry keys) on save and export.
- function checkLayout(layout,{bindings,keyOf,controlW=96,controlH=100,maxControls=96}){
+ function checkLayout(layout,{bindings,keyOf,controlW=96,controlH=100,maxControls=96,sizes=SIZE}){
   const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
   const int=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b,color=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
-  if(!exact(layout,['version','width','height','background','accent','controls'])||![1,2].includes(layout.version)||!int(layout.width,320,1200)||!int(layout.height,240,layout.version===2?1200:800)||
+  if(!exact(layout,['version','width','height','background','accent','controls'])||![1,2,3].includes(layout.version)||!int(layout.width,320,1200)||!int(layout.height,240,layout.version>=2?1200:800)||
    !color(layout.background)||!color(layout.accent)||!Array.isArray(layout.controls)||layout.controls.length>maxControls)return 'Invalid interface layout';
   const seen=new Set();
   for(const c of layout.controls){
-   if(!exact(c,['moduleId','type','label','x','y',...(layout.version===2?['key']:[])]))return 'Invalid interface control';
+   const v3=layout.version===3,flags=v3&&c&&typeof c==='object'?['hidden','locked'].filter(f=>Object.hasOwn(c,f)):[];
+   if(!exact(c,['moduleId','type','label','x','y',...(layout.version>=2?['key']:[]),...(v3?['w','h']:[]),...flags])||flags.some(f=>typeof c[f]!=='boolean'))return 'Invalid interface control';
    const k=keyOf(c);
    if(!bindings.has(k)||seen.has(k))return 'Control binding is missing or duplicated';
    if(!['knob','slider'].includes(c.type)||typeof c.label!=='string'||!c.label.trim()||c.label.length>40||/[\x00-\x1f\x7f]/.test(c.label))return 'Invalid control type or label';
-   if(!int(c.x,0,layout.width-controlW)||!int(c.y,0,layout.height-controlH))return 'Control outside the canvas';
+   const w=v3?c.w:controlW,h=v3?c.h:controlH,lim=sizes[c.type];
+   if(!int(w,lim.w[0],lim.w[1])||!int(h,lim.h[0],lim.h[1]))return 'Control size out of range';
+   if(!int(c.x,0,layout.width-w)||!int(c.y,0,layout.height-h))return 'Control outside the canvas';
    seen.add(k);
   }
   return null;
  }
- return Object.freeze({ZOOM_MIN,ZOOM_MAX,ZOOM_STEPS,REORDER,emptyView,normalizeView,isHidden,isLocked,isEditable,setFlag,layerRows,reorder,moveTo,clampZoom,stepZoom,fitZoom,parseInteger,parseParameter,checkLayout});
+ return Object.freeze({SIZE,ZOOM_MIN,ZOOM_MAX,ZOOM_STEPS,REORDER,emptyView,normalizeView,isHidden,isLocked,isEditable,setFlag,layerRows,reorder,moveTo,clampZoom,stepZoom,fitZoom,parseInteger,parseParameter,checkLayout});
 });

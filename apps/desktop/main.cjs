@@ -14,6 +14,7 @@ const {createEngine}=require('../../packages/ai-engine/engine.cjs');
 const {makeOllamaAdapter}=require('../../packages/ai-engine/ollama.cjs');
 const {plan,exportSource}=require('../../packages/export-engine/clap.cjs');
 const {vstPlan,exportVst3}=require('../../packages/export-engine/vst3.cjs');
+const {layoutPlan}=require('../../packages/export-engine/layout.cjs');
 let window,latest=null,busy=false,pluginStore,pluginBusy=false,presets,aiBusy=false,exportBusy=false;
 const localAI=createEngine(makeOllamaAdapter());
 const {configureResources,nativeExecutable:nativeBin}=require('../../packages/build-engine/resources.cjs');
@@ -101,14 +102,14 @@ function setup(){
   if(format!=='clap'&&format!=='vst3')throw Error('Select CLAP or VST3');
   if(typeof folderName!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/.test(folderName))throw Error('Folder name must use 1–48 letters, numbers, _ or -');
   // Reject invalid identity, unsupported DSP/layout and collisions before opening a dialog.
-  (format==='clap'?plan:vstPlan)(p,identity);
+  const warnings=layoutPlan((format==='clap'?plan:vstPlan)(p,identity)).warnings;
   exportBusy=true;
   try{
    const selected=await dialog.showOpenDialog(window,{title:'Choose a folder for generated plugin source',properties:['openDirectory','createDirectory']});
    if(selected.canceled)return null;
    const destination=path.join(selected.filePaths[0],folderName);
    try{await (format==='clap'?exportSource:exportVst3)(p,identity,destination);}catch(e){if(e.code==='EEXIST')throw Error('That source folder already exists. Choose a new folder name.');throw e;}
-   return {format,folderName,destination};
+   return {format,folderName,destination,warnings};
   }finally{exportBusy=false;}
  });
  handle('audio:render',async(p)=>{

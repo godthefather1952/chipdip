@@ -17,12 +17,17 @@ struct Canvas{
  bool enabled;int width,height;std::uint32_t background,accent;
  std::span<const Control> controls;
 };
+// Drawable control sizes (layout v3; v1/v2 controls are 96x100). Keep equal to
+// packages/project-engine/layout.cjs SIZE; the export preflight refuses anything else.
+constexpr bool drawableSize(Kind k,int w,int h){
+ return k==Kind::knob?(w>=48&&w<=400&&h>=48&&h<=400):(w>=24&&w<=400&&h>=64&&h<=800);
+}
 constexpr bool valid(Canvas c){
  if(!c.enabled)return c.width==0&&c.height==0&&c.controls.empty();
  if(c.width<320||c.width>1200||c.height<240||c.height>1200||c.background>0xffffff||c.accent>0xffffff||c.controls.size()>96)return false;
  for(size_t i=0;i<c.controls.size();++i){
   const auto& q=c.controls[i];
-  if(q.id==0xffffffff||q.label.empty()||q.width!=96||q.height!=100||q.x<0||q.y<0||q.x>c.width-q.width||q.y>c.height-q.height||!(q.min<q.max&&q.initial>=q.min&&q.initial<=q.max))return false;
+  if(q.id==0xffffffff||q.label.empty()||!drawableSize(q.kind,q.width,q.height)||q.x<0||q.y<0||q.x>c.width-q.width||q.y>c.height-q.height||!(q.min<q.max&&q.initial>=q.min&&q.initial<=q.max))return false;
   for(size_t j=0;j<i;++j)if(q.id==c.controls[j].id)return false;
  }
  return true;
@@ -32,12 +37,20 @@ inline double normalized(const Control& c,double plain)noexcept{return clamp((pl
 inline double physical(const Control& c,double value)noexcept{return std::clamp(c.min+(c.max-c.min)*clamp(value),c.min,c.max);}
 struct Point{double x,y;};
 struct Line{Point start,end;};
+// Geometry scales from the legacy 96x100 box; at 96x100 every value equals the v1/v2 constants exactly.
+inline double scaleX(const Control& c)noexcept{return c.width/96.;}
+inline double scaleY(const Control& c)noexcept{return c.height/100.;}
+struct Knob{double cx,cy,r,scale;};
+inline Knob knobGeometry(const Control& c)noexcept{const double s=std::min(scaleX(c),scaleY(c));return {c.x+c.width/2.,c.y+36*scaleY(c),24*s,s};}
+struct Slider{double x,top,bottom,thumbWidth,thumbHeight;};
+inline Slider sliderGeometry(const Control& c)noexcept{return {c.x+c.width/2.,c.y+12*scaleY(c),c.y+55*scaleY(c),20*scaleX(c),6};}
 inline Line knobIndicator(const Control& c,double value)noexcept{
  const double a=(-135+270*clamp(value))*std::numbers::pi/180;
- const double x=c.x+48,y=c.y+36;
- return {{x+11*std::sin(a),y-11*std::cos(a)},{x+21*std::sin(a),y-21*std::cos(a)}};
+ const auto k=knobGeometry(c);
+ return {{k.cx+11*k.scale*std::sin(a),k.cy-11*k.scale*std::cos(a)},{k.cx+21*k.scale*std::sin(a),k.cy-21*k.scale*std::cos(a)}};
 }
-inline double sliderThumbY(const Control& c,double value)noexcept{return c.y+55-43*clamp(value);}
+inline double sliderThumbY(const Control& c,double value)noexcept{return c.y+55*scaleY(c)-43*scaleY(c)*clamp(value);}
+inline int pixel(double v)noexcept{return static_cast<int>(std::lround(v));}
 inline const Control* hit(Canvas c,Point p)noexcept{
  if(!c.enabled||!std::isfinite(p.x)||!std::isfinite(p.y)||p.x<0||p.y<0||p.x>=c.width||p.y>=c.height)return nullptr;
  // Last drawn control wins for overlapping rectangles.
@@ -62,7 +75,7 @@ public:
  }
  template<class Host>bool move(Host& host,Point p){
   if(!held||!std::isfinite(p.y))return false;
-  const double v=held->kind==Kind::knob?clamp(startValue+(startY-p.y)/120.):clamp((held->y+59-p.y)/43.);
+  const double v=held->kind==Kind::knob?clamp(startValue+(startY-p.y)/120.):clamp((held->y+59*scaleY(*held)-p.y)/(43*scaleY(*held)));
   if(v!=lastValue){host.perform(held->id,v);lastValue=v;}return true;
  }
  template<class Host>bool up(Host& host){if(!held)return false;const auto id=held->id;held=nullptr;host.end(id);return true;}

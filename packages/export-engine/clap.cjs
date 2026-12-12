@@ -6,7 +6,7 @@ const supported=Object.freeze(Object.keys(registry));
 const units=Object.freeze({gain:'dB',lowpass:'Hz',highpass:'Hz',saturation:'drive',compressor:'dB',limiter:'dB',gate:'dB',delay:'ms',tremolo:'Hz',chorus:'Hz',ambience:'feedback',dc_blocker:'Hz',stereo_width:'ratio',stereo_balance:'balance',low_shelf:'Hz',high_shelf:'Hz',parametric_bell:'Hz',notch:'Hz',bandpass:'Hz',allpass:'Hz',studio_compressor:'dB',lookahead_limiter:'dB',studio_gate:'dB',downward_expander:'dB',resonant_lowpass:'Hz',resonant_highpass:'Hz',tilt_eq:'Hz',lowpass_24:'Hz',highpass_24:'Hz',de_esser:'dB',soft_clipper:'dB',hard_clipper:'dB',overdrive:'dB',tube_saturation:'dB',tape_saturation:'dB',waveshaper:'amount',bitcrusher:'bits',sample_rate_reducer:'Hz',vibrato:'Hz',flanger:'Hz',phaser:'Hz',ring_modulator:'Hz',auto_filter:'Hz',harmonic_tremolo:'Hz',auto_pan:'Hz',stereo_tremolo:'Hz'});
 const {createHash}=require('node:crypto'),fs=require('node:fs/promises'),path=require('node:path');
 const ROOT=path.resolve(__dirname,'../..');
-const {layoutHeader}=require('./layout.cjs');
+const {layoutHeader,layoutPlan}=require('./layout.cjs');
 const cppString=s=>'"'+Array.from(Buffer.from(s,'utf8'),b=>'\\'+b.toString(8).padStart(3,'0')).join('')+'"';
 function plan(project,identity){
  const p=project?.version===2?normalize(project):validate(project);
@@ -60,7 +60,7 @@ async function exportSource(project,identity,out){
    await fs.copyFile(path.join(ROOT,src),path.join(folder,dest),require('node:fs').constants.COPYFILE_EXCL);
   await fs.writeFile(path.join(folder,'generated_project.hpp'),header(p),{flag:'wx'});
   await fs.writeFile(path.join(folder,'generated_layout.hpp'),layoutHeader(p),{flag:'wx'});
-  await fs.writeFile(path.join(folder,'manifest.json'),JSON.stringify({format:'clap',schema:p.project.version,identity:p.identity,project:p.project,params:p.params,limitations:['built-in stages; delay-time automation uses a 5 ms tap crossfade','filter projects require sample rates above 36 kHz','stereo float32/float64','no custom native GUI','unsigned development build']},null,2),{flag:'wx'});
+  await fs.writeFile(path.join(folder,'manifest.json'),JSON.stringify({format:'clap',...(w=>w.length?{preflightWarnings:w}:{})(layoutPlan(p).warnings),schema:p.project.version,identity:p.identity,project:p.project,params:p.params,limitations:['built-in stages; delay-time automation uses a 5 ms tap crossfade','filter projects require sample rates above 36 kHz','stereo float32/float64','no custom native GUI','unsigned development build']},null,2),{flag:'wx'});
   await fs.writeFile(path.join(folder,'README.md'),'# Generated CHIPDIP CLAP source\nBuild: cmake -S . -B build && cmake --build build --config Release\nUses C++20 and pinned CLAP headers; no CHIPDIP app, Node, or AI runtime is required by the compiled plugin. Include the CLAP SDK MIT notice when distributing. This is an unsigned development export; native DAW acceptance is pending.\n',{flag:'wx'});
   return p;
  }catch(e){await fs.rm(folder,{recursive:true,force:true});throw e;}

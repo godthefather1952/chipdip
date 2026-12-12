@@ -101,11 +101,34 @@
    if(!slot){skipped.push({source:src,reason:'no-free-parameter'});continue;}
    pool.splice(pool.indexOf(slot),1);taken.add(slot.binding);
    const o=kept?0:offset,label=kept?src.label:String(slot.label).slice(0,40);
+   const w=src.w??CONTROL_W,h=src.h??CONTROL_H;
    created.push({binding:slot.binding,moduleId:slot.moduleId,key:slot.key,type:src.type,label,kept,
-    x:clamp(Math.round(src.x+o),0,canvas.width-CONTROL_W),y:clamp(Math.round(src.y+o),0,canvas.height-CONTROL_H)});
+    x:clamp(Math.round(src.x+o),0,canvas.width-w),y:clamp(Math.round(src.y+o),0,canvas.height-h),...(src.w!==undefined?{w,h}:{})});
   }
   return {created,skipped};
  }
- function validPosition(c,canvas){return isInt(c.x)&&isInt(c.y)&&c.x>=0&&c.y>=0&&c.x<=canvas.width-CONTROL_W&&c.y<=canvas.height-CONTROL_H;}
- return Object.freeze({CONTROL_W,CONTROL_H,GRID_MIN,GRID_MAX,GUIDE_THRESHOLD,ALIGN,gridSize,snapToGrid,bounds,rectOf,snapBox,moveGroup,marquee,hitTest,align,distribute,planCopies,validPosition});
+ function validPosition(c,canvas){const r=rectOf(c);return isInt(c.x)&&isInt(c.y)&&c.x>=0&&c.y>=0&&c.x<=canvas.width-r.w&&c.y<=canvas.height-r.h;}
+ // Corner resize. `corner` is nw|ne|sw|se; the opposite corner stays fixed. Each moving edge snaps
+ // to smart guides first, then the grid (Alt/bypass: neither). Size stays inside `limits`
+ // ({w:[min,max],h:[min,max]}) and the box stays on the canvas. Returns integers and active guides.
+ const CORNERS=['nw','ne','sw','se'];
+ function resizeBox(orig,corner,dx,dy,{canvas,limits,others=[],grid=8,snapGrid=true,guides=true,bypass=false,threshold=GUIDE_THRESHOLD}){
+  if(!CORNERS.includes(corner))throw Error('Unknown resize corner');
+  const west=corner[1]==='w',north=corner[0]==='n',targets=guides&&!bypass?guideTargets(others,canvas):{xs:[],ys:[]};
+  const snapEdge=(v,list)=>{
+   if(bypass)return Math.round(v);
+   let best=null;for(const t of list){const d=t-v;if(Math.abs(d)<=threshold&&(best===null||Math.abs(d)<Math.abs(best)))best=d;}
+   return best!==null?Math.round(v+best):snapGrid?snapToGrid(v,grid):Math.round(v);
+  };
+  const right=orig.x+orig.w,bottom=orig.y+orig.h;
+  let x,y,w,h;
+  if(west){const e=snapEdge(orig.x+dx,targets.xs);w=clamp(right-e,limits.w[0],Math.min(limits.w[1],right));x=right-w;}
+  else{const e=snapEdge(right+dx,targets.xs);w=clamp(e-orig.x,limits.w[0],Math.min(limits.w[1],canvas.width-orig.x));x=orig.x;}
+  if(north){const e=snapEdge(orig.y+dy,targets.ys);h=clamp(bottom-e,limits.h[0],Math.min(limits.h[1],bottom));y=bottom-h;}
+  else{const e=snapEdge(bottom+dy,targets.ys);h=clamp(e-orig.y,limits.h[0],Math.min(limits.h[1],canvas.height-orig.y));y=orig.y;}
+  const edgeX=west?x:x+w,edgeY=north?y:y+h,active=[];
+  if(!bypass&&guides){if(new Set(targets.xs).has(edgeX))active.push({axis:'x',at:edgeX});if(new Set(targets.ys).has(edgeY))active.push({axis:'y',at:edgeY});}
+  return {x,y,w,h,guides:active};
+ }
+ return Object.freeze({CONTROL_W,CONTROL_H,GRID_MIN,GRID_MAX,GUIDE_THRESHOLD,ALIGN,CORNERS,gridSize,snapToGrid,bounds,rectOf,snapBox,moveGroup,marquee,hitTest,align,distribute,planCopies,validPosition,resizeBox});
 });
