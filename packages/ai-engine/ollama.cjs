@@ -11,12 +11,14 @@ function proposalSchema(){
   }}
  }};
 }
-function makeOllamaAdapter({baseUrl='http://127.0.0.1:11434',fetchImpl}={}){
+function makeOllamaAdapter({baseUrl='http://127.0.0.1:11434',fetchImpl,proposalVersion=1}={}){
+ if(![1,2].includes(proposalVersion))fail('INVALID_PROPOSAL_VERSION');
+ const format=proposalVersion===1?proposalSchema():require('./proposal-engine-v2.cjs').proposalSchemaV2();
  const request=makeTransport({baseUrl,fetchImpl});let busy=false;
  return Object.freeze({model:MODEL,async generateText(prompt){
   checkPrompt(prompt);if(busy)fail('AI_BUSY');busy=true;
   try{
-   const result=await request('POST','/api/generate',{model:MODEL,prompt,stream:false,format:proposalSchema(),options:{temperature:0,num_ctx:4096,num_predict:1024}},240000);
+   const result=await request('POST','/api/generate',{model:MODEL,prompt,stream:false,format,options:{temperature:0,num_ctx:proposalVersion===1?4096:8192,num_predict:proposalVersion===1?1024:3072}},240000);
    if(result?.model!==MODEL||result.done!==true||result.done_reason==='length'||typeof result.response!=='string')fail('AI_RESPONSE');
    return result.response;
   }finally{busy=false;}
