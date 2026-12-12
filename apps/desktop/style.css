@@ -10,3 +10,13 @@ textarea{width:100%;resize:vertical;min-height:120px;font:12px ui-monospace,mono
 #layout-editor[hidden],#layout-inspector[hidden]{display:none}#layout-editor{padding:12px;margin:12px 0;background:#1b1b1f;border:1px solid #393940;border-radius:8px}#layout-canvas{display:block;width:100%;height:auto;border:1px solid #44444a;border-radius:6px;touch-action:none}#layout-canvas g[role=button]{cursor:grab;outline:none}#layout-canvas g[role=button]:focus rect:first-child{stroke:#fff;stroke-width:2}#layout-editor input[type=color]{height:36px;padding:2px;width:100%}#layout-inspector{border-top:1px solid #393940;padding-top:8px}#layout-status{color:#dcef48;font-size:12px;min-height:18px}#layout-editor .row{flex-wrap:wrap}#layout-editor input[type=number]{width:100%;min-width:70px}#layout-editor label{min-width:90px}
 
 #export-status{color:#dcef48;font-size:12px;min-height:18px;overflow-wrap:anywhere}
+
+/* Parameter-rich DSP stages must wrap inside their grid column. Keep the library
+   from overlapping an overflowing stage's real remove/reorder hit targets. */
+main>section{min-width:0}
+#chain .stage{flex-wrap:wrap;min-width:0;max-width:100%}
+#chain .stage>span{flex:1 1 120px;min-width:0;overflow-wrap:anywhere}
+#chain .stage>label{flex:0 1 92px;min-width:0;margin:0;overflow-wrap:anywhere}
+#chain .stage input{min-width:0;max-width:100%;margin-left:0}
+#chain .stage>input{flex:0 1 92px}
+#chain .stage>button{flex:0 0 auto}

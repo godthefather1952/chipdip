@@ -299,6 +299,24 @@ async function run(){
    await snap('05-mid-side-designer');
   });
 
+  await check('DSP stage remove target remains clickable in compact and wide windows',async()=>{
+   const size=await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].getContentSize());
+   try{
+    for(const width of [900,1200]){
+     await app.evaluate(({BrowserWindow},w)=>BrowserWindow.getAllWindows()[0].setContentSize(w,700),width);
+     await page.waitForFunction(w=>w<=1000?innerWidth<=1000:innerWidth>1000,width);
+     const count=await page.locator('#chain .stage').count();
+     await el('kind').selectOption('parametric_bell');await el('add').click();
+     assert.equal(await page.locator('#chain .stage').count(),count+1);
+     const stage=page.locator('#chain .stage').last();
+     const remove=stage.getByRole('button',{name:'×',exact:true});
+     await remove.scrollIntoViewIfNeeded();
+     assert(await remove.evaluate(b=>{const s=b.closest('.stage').getBoundingClientRect(),r=b.getBoundingClientRect();return r.left>=s.left&&r.right<=s.right&&r.top>=s.top&&r.bottom<=s.bottom;}),'remove target must remain inside stage');
+     await remove.click();assert.equal(await page.locator('#chain .stage').count(),count);
+    }
+   }finally{await app.evaluate(({BrowserWindow},s)=>BrowserWindow.getAllWindows()[0].setContentSize(s[0],s[1]),size);}
+  });
+
   await check('Variable DSP capacity and desktop overflow error',async()=>{
    const p={version:2,name:'Capacity',toneHz:440,inputDb:-18,modules:Array.from({length:16},(_,i)=>({id:'cap-'+i,kind:'studio_compressor',parameters:{value:-18}}))};
    await fs.writeFile(path.join(work,'layout.chipdip'),JSON.stringify(p));await el('open').click();await waitText('status','Project opened.');await waitText('schema-status','96/96 DSP parameters');
