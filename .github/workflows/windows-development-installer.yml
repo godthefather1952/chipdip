@@ -1,7 +1,7 @@
 name: CHIPDIP Windows development installer
 on:
   push:
-    branches: [track/production-distribution]
+    branches: [track/production-distribution, track/phase1-windows-integration]
     paths:
       - '.github/workflows/windows-development-installer.yml'
 permissions:
