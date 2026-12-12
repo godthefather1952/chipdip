@@ -64,16 +64,43 @@ function linuxIsolated(command, args) {
     'test "$(readlink /proc/self/ns/net)" != "$1"; shift; test "$(ip -o link show | wc -l)" -eq 1; ip -o link show lo >/dev/null; test -z "$(ip route show)"; test -z "$(ip -6 route show)"; echo "Verified isolated network namespace: $(readlink /proc/self/ns/net)"; exec "$@"',
     'offline', before.stdout.trim(), command, ...args]);
 }
+// Windows Firewall application filters match the long, absolute image path of the
+// process. os.tmpdir() on hosted runners is an 8.3 short path (C:\Users\RUNNER~1\...),
+// which New-NetFirewallRule rejects ("The parameter is incorrect") and which would
+// never match the running image anyway. Canonicalize every program path first.
+function firewallProgramPath(p) {
+  if (typeof p !== 'string' || !p) throw new Error('Firewall program path missing: ' + JSON.stringify(p));
+  const unquoted = p.trim().replace(/^"(.*)"$/, '$1');
+  if (unquoted !== p || /["%<>|*?\r\n]/.test(p)) throw new Error('Firewall program path has quotes, env vars or invalid characters: ' + JSON.stringify(p));
+  if (!path.isAbsolute(p)) throw new Error('Firewall program path is not absolute: ' + p);
+  let full;
+  try { full = require('node:fs').realpathSync.native(path.resolve(p)); }
+  catch (e) { throw new Error('Firewall program path does not exist: ' + p + ' (' + e.message + ')'); }
+  const st = require('node:fs').statSync(full);
+  if (!st.isFile()) throw new Error('Firewall program path is not a file: ' + full);
+  if (windows) {
+    full = full.replace(/^\\\\\?\\/, '');
+    if (!/^[A-Za-z]:\\/.test(full)) throw new Error('Firewall program path must be a drive-letter path: ' + full);
+    if (full.split('\\').some(seg => /~\d/.test(seg))) throw new Error('Firewall program path still contains an 8.3 short name: ' + full);
+    if (!/\.exe$/i.test(full)) throw new Error('Firewall program path is not an .exe: ' + full);
+    if (full.length >= 260) throw new Error('Firewall program path exceeds MAX_PATH: ' + full);
+  }
+  return full;
+}
 function windowsIsolated(executables, commands, probe) {
   const group = 'CHIPDIP-A3-' + require('node:crypto').randomUUID();
-  const env = { CHIPDIP_RULE_GROUP: group, CHIPDIP_RULE_PATHS: JSON.stringify([...executables, probe]) };
+  const programs = [...executables, probe].map(firewallProgramPath);
+  const env = { CHIPDIP_RULE_GROUP: group, CHIPDIP_RULE_PATHS: JSON.stringify(programs) };
   const remove = "$ErrorActionPreference='Stop'; Get-NetFirewallRule -Group $env:CHIPDIP_RULE_GROUP -ErrorAction SilentlyContinue | Remove-NetFirewallRule";
   const install = [
     "$ErrorActionPreference='Stop'",
     "if (@(Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object { $_.Enabled -ne 'True' }).Count) { throw 'Firewall profile disabled' }",
     "$paths = ConvertFrom-Json $env:CHIPDIP_RULE_PATHS",
-    "foreach ($p in $paths) { foreach ($d in @('Inbound','Outbound')) {",
-    "$n = [guid]::NewGuid().ToString(); New-NetFirewallRule -Name $n -DisplayName $n -Group $env:CHIPDIP_RULE_GROUP -Direction $d -Program $p -Action Block -Profile Any -Enabled True | Out-Null",
+    "if (@($paths).Count -lt 2) { throw 'No firewall program paths supplied' }",
+    "foreach ($p in $paths) {",
+    "if (-not [System.IO.Path]::IsPathRooted($p) -or [System.IO.Path]::GetFullPath($p) -ne $p -or $p -match '~[0-9]' -or -not (Test-Path -LiteralPath $p -PathType Leaf)) { throw ('Invalid firewall program path (must be absolute, normalized, long-form and existing): ' + $p) }",
+    "foreach ($d in @('Inbound','Outbound')) {",
+    "$n = [guid]::NewGuid().ToString(); try { New-NetFirewallRule -Name $n -DisplayName $n -Group $env:CHIPDIP_RULE_GROUP -Direction $d -Program $p -Action Block -Profile Any -Enabled True | Out-Null } catch { throw ('New-NetFirewallRule failed for ' + $d + ' ' + $p + ': ' + $_.Exception.Message) }",
     "$r = Get-NetFirewallRule -PolicyStore ActiveStore -Name $n; if ($r.Action -ne 'Block' -or $r.Enabled -ne 'True' -or $r.Direction -ne $d) { throw 'Inactive block rule' }",
     "$filter = $r | Get-NetFirewallApplicationFilter; if ($filter.Program -ne $p) { throw 'Firewall program mismatch' }",
     "Write-Host ('Verified active ' + $d + ' block: ' + $p) } }"
@@ -97,7 +124,8 @@ function windowsIsolated(executables, commands, probe) {
 }
 async function runOfflineTest() {
   assert.ok(windows || process.platform === 'linux', 'A3 requires Windows or Linux');
-  const out = await fs.mkdtemp(path.join(os.tmpdir(), 'chipdip-offline-'));
+  // Long-form canonical temp root so every built host path is usable by the firewall.
+  const out = await fs.realpath(await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'chipdip-offline-')));
   try {
     const project = JSON.parse(await fs.readFile(path.join(root, 'native/export/project.json'), 'utf8'));
     const identity = 'com.chipdip.export.gainchain';
