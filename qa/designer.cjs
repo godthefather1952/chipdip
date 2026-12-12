@@ -279,6 +279,39 @@ async function run(){
    await waitText('schema-status','96/96 DSP parameters');
   });
 
+
+  await check('Synchronized WAV A/B: actual imported PCM, RMS matching and rendered crossfade continuity',async()=>{
+   const proposal={schema:'chipdip.project-proposal.v1',project:{version:1,name:'AB gain',toneHz:1000,inputDb:-18,modules:[{id:'gain-a',kind:'gain',value:-6}]}};
+   await el('proposal-json').fill(JSON.stringify(proposal));await el('proposal-apply').click();await waitText('proposal-status','Validated project applied.');
+   const rate=48000,frames=rate*4,bytes=frames*4,b=Buffer.alloc(44+bytes);b.write('RIFF');b.writeUInt32LE(36+bytes,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(2,22);b.writeUInt32LE(rate,24);b.writeUInt32LE(rate*4,28);b.writeUInt16LE(4,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(bytes,40);
+   for(let i=0;i<frames;i++)for(let c=0;c<2;c++)b.writeInt16LE(Math.round((c?5000:10000)*Math.sin(2*Math.PI*(c?330:220)*i/rate)),44+i*4+c*2);
+   const file=path.join(work,'ab.wav');await fs.writeFile(file,b);
+   await app.evaluate(({dialog},file)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]});},file);
+   try{
+    await el('wav-process').click();await waitText('wav-status','Processed locally.');await el('wav-preview').waitFor({state:'visible'});
+    assert.equal(await el('wav-match').isChecked(),true);assert.match(await el('wav-ab-level').innerText(),/dry -6\.00 dB, wet 0\.00 dB/);
+    const metrics=await el('wav-metrics').innerText(),m=/dry (-?[\d.]+) dBFS RMS · wet (-?[\d.]+) dBFS/.exec(metrics);assert(m);assert(Math.abs(Number(m[2])-Number(m[1])+6)<.02);
+    const evidence=await page.evaluate(async p=>{
+     const x=await window.chipdip.processFile(p),api=window.ChipdipPreviewAB,pair=api.prepare(Uint8Array.from(x.dry),Uint8Array.from(x.wet));
+     let pcmError=0;for(let c=0;c<pair.dry.channels;c++)for(let i=0;i<pair.dry.frames;i++)pcmError=Math.max(pcmError,Math.abs(pair.wet.planes[c][i]-pair.dry.planes[c][i]*10**(-6/20))*32768);
+     const ctx=new OfflineAudioContext(2,48000,48000),session=api.nodes(ctx,pair,true,'dry',0);
+     if(!session.switchTo('wet',.25)||session.switchTo('dry',.255)||!session.switchTo('dry',.5))throw Error('Switch scheduling');
+     const audio=await ctx.startRendering();let maxError=0,maxJump=0;
+     for(let c=0;c<2;c++){const y=audio.getChannelData(c);for(let i=0;i<y.length;i++){
+      const t=i/48000,w=t<.25?0:t<.26?(t-.25)/.01:t<.5?1:t<.51?1-(t-.5)/.01:0;
+      const expected=pair.dry.planes[c][i]*pair.scales[0]*(1-w)+pair.wet.planes[c][i]*pair.scales[1]*w;
+      maxError=Math.max(maxError,Math.abs(y[i]-expected));if(i>0)maxJump=Math.max(maxJump,Math.abs(y[i]-y[i-1]));
+     }}
+     return {pcmError,maxError,maxJump,frames:pair.dry.frames,levelError:Math.abs(pair.dry.rms*pair.scales[0]-pair.wet.rms*pair.scales[1])};
+    },proposal.project);
+    assert.equal(evidence.frames,frames);assert(evidence.pcmError<=.501);assert(evidence.maxError<2e-5,JSON.stringify(evidence));assert(evidence.maxJump<.01);assert(evidence.levelError<1e-12);
+    await el('wav-ab').click();await waitText('wav-ab-state','Playing dry');await page.waitForTimeout(100);
+    await el('wav-ab').click();await waitText('wav-ab-state','Playing wet');await page.waitForTimeout(100);
+    await el('wav-ab').click();await waitText('wav-ab-state','Playing dry');await el('wav-stop').click();await waitText('wav-ab-state','Stopped');
+    console.log('A6_AUDIO_EVIDENCE '+JSON.stringify(evidence));await snap('05-synchronized-ab');
+   }finally{await app.evaluate(({dialog},{file,directory})=>{dialog.showOpenDialog=async(_window,options)=>({canceled:false,filePaths:[options?.properties?.includes('openDirectory')?directory:file]});},{file:path.join(work,'layout.chipdip'),directory:work});}
+  });
+
   await check('No uncaught renderer errors',async()=>assert.deepEqual(pageErrors,[]));
  }catch(e){
   console.error('Desktop QA failure at '+phase+': '+String(e.message).slice(0,1500));

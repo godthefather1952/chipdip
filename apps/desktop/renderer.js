@@ -119,7 +119,10 @@ $('ai-generate').onclick=async()=>{
   $('ai-status').textContent='Validated draft ready. Review and click Validate and apply.';
  }catch(e){$('ai-status').textContent='Generation failed. Check local Ollama and model availability. '+(e.message||'');}finally{b.disabled=false;}
 };
+let abPair=null,abSession=null,abEpoch=0,abSide='dry',abContext=null;
+function stopAB(){abEpoch++;if(abSession){abSession.stop();abSession=null;}if(abContext){const ctx=abContext;abContext=null;void ctx.close().catch(()=>{});}if($('wav-ab-state'))$('wav-ab-state').textContent='Stopped';}
 function clearWav(){
+ stopAB();abPair=null;abSide='dry';$('wav-match').checked=false;$('wav-match').disabled=true;
  for(const id of ['wav-dry','wav-wet']){const audio=$(id);audio.pause();audio.removeAttribute('src');audio.load();}
  for(const u of wavUrls)URL.revokeObjectURL(u);wavUrls=[];$('wav-preview').hidden=true;
 }
@@ -131,18 +134,34 @@ $('wav-process').onclick=()=>run(async()=>{
   if(!r){$('wav-status').textContent='Canceled.';return;}
   if(JSON.stringify(p)!==JSON.stringify(project())){$('wav-status').textContent='Project changed; process again.';return;}
   for(const [id,bytes] of [['wav-dry',r.dry],['wav-wet',r.wet]]){const u=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));wavUrls.push(u);$(id).src=u;}
+  abPair=window.ChipdipPreviewAB.prepare(Uint8Array.from(r.dry),Uint8Array.from(r.wet));$('wav-match').disabled=!abPair.available;$('wav-match').checked=abPair.available;
+  $('wav-ab-level').textContent=abPair.available?'RMS match: dry '+(20*Math.log10(abPair.scales[0])).toFixed(2)+' dB, wet '+(20*Math.log10(abPair.scales[1])).toFixed(2)+' dB (monitor only)':'RMS match unavailable for silent signal';
   $('wav-preview').hidden=false;const m=r.metrics;
   $('wav-metrics').textContent=m.sampleRate+' Hz · '+m.channels+' channels · dry '+m.inputRmsDb.toFixed(2)+' dBFS RMS · wet '+m.outputRmsDb.toFixed(2)+' dBFS RMS · clipped samples '+m.clippedSamples;
   $('wav-status').textContent='Processed locally.';
  }catch(e){$('wav-status').textContent=e.message||'WAV processing failed.';}finally{b.disabled=false;}
 });
-let wetActive=false;
-for(const [a,b] of [['wav-dry','wav-wet'],['wav-wet','wav-dry']])$(a).addEventListener('play',()=>{$(b).pause();wetActive=a==='wav-wet';});
+for(const [a,b] of [['wav-dry','wav-wet'],['wav-wet','wav-dry']])$(a).addEventListener('play',()=>{stopAB();$(b).pause();});
+$('wav-match').onchange=()=>{stopAB();abSide='dry';};
 $('wav-ab').onclick=async()=>{
- const current=$(wetActive?'wav-wet':'wav-dry'),next=$(wetActive?'wav-dry':'wav-wet'),time=current.currentTime;
- current.pause();try{next.currentTime=Math.min(time,Number.isFinite(next.duration)?next.duration:time);await next.play();}catch{$('wav-status').textContent='Play the other preview manually.';}
+ if(!abPair)return;
+ const pair=abPair;
+ if(abSession&&abContext){
+  const next=abSide==='dry'?'wet':'dry';
+  if(abSession.switchTo(next,abContext.currentTime)){abSide=next;$('wav-ab-state').textContent='Playing '+next;}
+  return;
+ }
+ const ticket=++abEpoch;
+ for(const id of ['wav-dry','wav-wet'])$(id).pause();
+ const ctx=new AudioContext();abContext=ctx;abSide='dry';
+ try{
+  await ctx.resume();if(ticket!==abEpoch||pair!==abPair){if(ctx.state!=='closed')await ctx.close();return;}
+  const session=window.ChipdipPreviewAB.nodes(ctx,pair,$('wav-match').checked,abSide,ctx.currentTime+.025);abSession=session;
+  session.sources[0].onended=()=>{if(abSession===session)stopAB();};
+  $('wav-ab-state').textContent='Playing dry';
+ }catch(e){if(ticket===abEpoch){stopAB();$('wav-status').textContent='Synchronized preview failed: '+e.message;}}
 };
-$('wav-stop').onclick=()=>{for(const id of ['wav-dry','wav-wet']){$(id).pause();$(id).currentTime=0;}};
+$('wav-stop').onclick=()=>{stopAB();abSide='dry';for(const id of ['wav-dry','wav-wet']){$(id).pause();$(id).currentTime=0;}};
 
 const NS='http://www.w3.org/2000/svg',CONTROL_W=96,CONTROL_H=100;
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
