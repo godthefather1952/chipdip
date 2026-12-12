@@ -4,7 +4,19 @@ Branch: `track/phase1-windows-integration`. Base: `develop` `ea02814` (v0.4.0-al
 Scope: **Windows MVP release candidate** (Linux CI as the second platform). macOS is deferred: the AUv2 job is skipped by design and no macOS runs were made. This is not the full V4 MVP.
 Promotion to `develop` or `main` needs owner approval. Nothing here has been promoted.
 
-## Windows candidate · 12 December 2026
+## Expanded Windows candidate · 12 December 2026
+
+[Installer ZIP](https://github.com/godthefather1952/chipdip/actions/runs/49014449829/artifacts/16633569324) · [Installer build job](https://github.com/godthefather1952/chipdip/actions/runs/49014449829/job/150761144005) · [Manual acceptance](daw-acceptance-script.md)
+
+- Source `8f05be25dd49b2b7370c2a79d87051f3cefb49cd` (19/19 workflows, 52 successful jobs, one owner-deferred AUv2 job 150749415300); packaging `c2a2a81a08c72aa9b84a4052c2f7697afdd31040` (20/20 workflows, 53 successful jobs, one owner-deferred AUv2 job 150761199318). Compare confirms packaging is one commit ahead, only workflow pin and authorization note changed.
+- Includes W01 layout v3 and W03 feedback_delay, W05 playback and W07 recovery and prior A1/A2/A3/A6. No main/develop promotion.
+- Artifact 16633569324, 122644401 bytes, expires 2026-12-19 19:20 UTC. SHA-256 `d0239633efef48520c8b55044a48f16a7b8f84dcb2357da5694bb8f8856a9a81`.
+- EXE 122639014 bytes, SHA-256 `80f01878e7abb7adf74d34032be429ba92af353012506302b0b485dd0fb72361`. Downloaded archive and streamed EXE were independently hashed, CRC checked, and matched build-evidence.json and SHA256SUMS.txt. Manifest confirms NotSigned, Windows x64, developmentOnly=true, physicalAcceptanceVerified=false. No binary executed.
+- Installer tests: 153 JS passed, 3 skipped; 172/172 native passed. Expanded source [desktop QA](https://github.com/godthefather1952/chipdip/actions/runs/49010816054), [native Windows VST3 editor](https://github.com/godthefather1952/chipdip/actions/runs/49010815994), [offline exports](https://github.com/godthefather1952/chipdip/actions/runs/49010816001), [local AI](https://github.com/godthefather1952/chipdip/actions/runs/49010816122). Physical acceptance is pending. Keep old run 49003801657 as fallback.
+- Two isolated repair candidates opened, no merge: A10 `63be6dd06adc9f21bcadedfa3b7904563b6d20f3` (fixture reader and unity test); A8 `985e44b32fe71d6371eaf60d873884d2ad15c03a` (stage overflow and two-width QA). Both awaiting exact-commit CI. No workflow changes.
+- Existing tracking issues #8 (Windows), #9 (Creator Beta), #10 (Intelligence). A8/A10 are also tracked by #6. Do not duplicate.
+
+## Earlier Windows fallback · 12 December 2026
 
 [Installer ZIP](https://github.com/godthefather1952/chipdip/actions/runs/49003801657/artifacts/16629755929) · [Build log](https://github.com/godthefather1952/chipdip/actions/runs/49003801657/job/150726497266) · [Manual acceptance](daw-acceptance-script.md)
 
