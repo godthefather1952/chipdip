@@ -279,6 +279,62 @@ async function run(){
    await waitText('schema-status','96/96 DSP parameters');
   });
 
+  await check('Designer tools: smart-guide drag, marquee, align, distribute, duplicate, nudge, undo, save and reopen',async()=>{
+   const p={version:2,name:'Designer tools',toneHz:440,inputDb:-18,modules:[{id:'g1',kind:'gain',parameters:{value:-6}},{id:'lp1',kind:'lowpass',parameters:{value:3000}},{id:'hp1',kind:'highpass',parameters:{value:80}}],
+    layout:{version:2,width:720,height:400,background:'#202024',accent:'#dcef48',controls:[{moduleId:'g1',key:'value',type:'knob',label:'Gain',x:0,y:0},{moduleId:'lp1',key:'value',type:'knob',label:'Tone',x:300,y:44},{moduleId:'hp1',key:'value',type:'slider',label:'Cut',x:560,y:200}]}};
+   await fs.writeFile(path.join(work,'layout.chipdip'),JSON.stringify(p));await page.evaluate(()=>status('Opening designer tools project'));
+   await el('open').click();await waitText('status','Project opened.');
+   const ctl=(m,k='value')=>page.locator(`#layout-canvas g[data-module="${m}"][data-parameter="${k}"]`);
+   const at=async(m,k)=>{const v=await ctl(m,k).getAttribute('transform');const r=/^translate\((\d+) (\d+)\)$/.exec(v);assert.ok(r,'Unexpected transform: '+v);return [Number(r[1]),Number(r[2])];};
+   await el('layout-canvas').scrollIntoViewIfNeeded();
+   const ctm=await el('layout-canvas').evaluate(n=>{const m=n.getScreenCTM();return {a:m.a,d:m.d,e:m.e,f:m.f};});
+   const screen=(x,y)=>[ctm.a*x+ctm.e,ctm.d*y+ctm.f];
+   assert.equal(await el('layout-show-grid').isChecked(),true);assert.equal(await page.locator('#layout-grid').count(),1);
+   // Drag "Cut" up next to "Tone": its top edge snaps to Tone's top edge (44) via a smart guide, not the 8 px grid (48).
+   let [sx,sy]=screen(608,250);await page.mouse.move(sx,sy);await page.mouse.down();
+   let [tx,ty]=screen(608-96,250-154);await page.mouse.move(tx,ty,{steps:14});
+   assert.ok(await page.locator('#layout-overlay line[data-axis="y"]').count()>=1,'horizontal smart guide visible while dragging');
+   await page.mouse.up();assert.deepEqual(await at('hp1'),[464,44]);
+   assert.equal(await page.locator('#layout-overlay line').count(),0,'guides cleared after drop');
+   // Marquee from empty canvas selects Tone and Cut; shift-click adds Gain.
+   [sx,sy]=screen(700,390);[tx,ty]=screen(250,20);await page.mouse.move(sx,sy);await page.mouse.down();await page.mouse.move(tx,ty,{steps:8});
+   assert.equal(await page.locator('#layout-marquee').count(),1);await page.mouse.up();
+   await waitText('layout-selection','2 controls selected');
+   await ctl('g1').click({modifiers:['Shift']});
+   await waitText('layout-selection','3 controls selected');
+   await el('layout-align-top').click();
+   assert.deepEqual([await at('g1'),await at('lp1'),await at('hp1')],[[0,0],[300,0],[464,0]]);
+   await el('layout-distribute-h').click();
+   assert.deepEqual([await at('g1'),await at('lp1'),await at('hp1')],[[0,0],[232,0],[464,0]]);
+   // Duplicate: one control per parameter, so the copy binds to the same module's next free parameter.
+   await ctl('lp1').click();assert.equal(await el('layout-label').inputValue(),'Tone');
+   await page.keyboard.press('ControlOrMeta+d');
+   assert.equal(await ctl('lp1','mix').count(),1);assert.deepEqual(await at('lp1','mix'),[248,16]);
+   await waitText('layout-status','bound to the next unbound parameter');
+   await page.keyboard.press('ArrowRight');await page.keyboard.press('Shift+ArrowDown');
+   assert.deepEqual(await at('lp1','mix'),[249,24]);
+   // Each operation is exactly one undo step.
+   await el('layout-undo').click();assert.deepEqual(await at('lp1','mix'),[249,16]);
+   await el('layout-undo').click();assert.deepEqual(await at('lp1','mix'),[248,16]);
+   await el('layout-undo').click();assert.equal(await ctl('lp1','mix').count(),0);
+   await el('layout-undo').click();assert.deepEqual(await at('lp1'),[300,0],'distribute undone');
+   for(let i=0;i<4;i++)await el('layout-redo').click();
+   assert.deepEqual(await at('lp1'),[232,0]);assert.deepEqual(await at('lp1','mix'),[249,24]);
+   // Copy/paste of the duplicate takes another free parameter, with a fresh unique binding.
+   await ctl('lp1','mix').click();await page.keyboard.press('ControlOrMeta+c');await page.keyboard.press('ControlOrMeta+v');
+   assert.equal(await page.locator('#layout-canvas g[data-binding]').count(),5);
+   const bindings=await page.locator('#layout-canvas g[data-binding]').evaluateAll(n=>n.map(x=>x.getAttribute('data-binding')));
+   assert.equal(new Set(bindings).size,5,'unique bindings: '+bindings.join(' '));
+   await el('layout-undo').click();assert.equal(await page.locator('#layout-canvas g[data-binding]').count(),4);
+   await el('layout-canvas').scrollIntoViewIfNeeded();await snap('05-designer-tools');
+   await el('save').click();await waitText('status','Project saved.');
+   const saved=JSON.parse(await fs.readFile(path.join(work,'layout.chipdip'),'utf8'));
+   assert.deepEqual(saved.layout.controls.map(c=>[c.moduleId,c.key,c.x,c.y]),[['g1','value',0,0],['lp1','value',232,0],['hp1','value',464,0],['lp1','mix',249,24]]);
+   assert.deepEqual(Object.keys(saved.layout).sort(),['accent','background','controls','height','version','width'],'no editor-only state saved');
+   await close();await launch();await el('open').click();await waitText('status','Project opened.');
+   assert.deepEqual([await at('g1'),await at('lp1'),await at('hp1'),await at('lp1','mix')],[[0,0],[232,0],[464,0],[249,24]]);
+  });
+
   await check('No uncaught renderer errors',async()=>assert.deepEqual(pageErrors,[]));
  }catch(e){
   console.error('Desktop QA failure at '+phase+': '+String(e.message).slice(0,1500));
