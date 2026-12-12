@@ -31,7 +31,8 @@ async function check(name, fn) {
 
 function el(id) { return page.locator('#' + id); }
 
-const control = () => page.locator('#layout-canvas g[data-module="gain-1"]');
+let generatedModuleId;
+const control = () => page.locator('#layout-canvas g[data-module]');
 
 async function position() {
   const v = await control().getAttribute('transform');
@@ -44,6 +45,26 @@ async function waitText(id, text) {
   await page.waitForFunction(({ id, text }) => document.getElementById(id)?.textContent.includes(text), { id, text }, { timeout: 15000 });
 }
 
+// Real Ollama has a bounded 240 s transport request, and the desktop allows one schema repair.
+async function waitDraft() {
+  await page.waitForFunction(() => {
+    const s=document.getElementById('ai-status')?.textContent||'';
+    return s.startsWith('Validated draft ready')||s.startsWith('Generation failed.');
+  },null,{timeout:500000});
+  const status=await el('ai-status').innerText();
+  assert.match(status,/^Validated draft ready\./,status);
+}
+async function measureGain(expected) {
+  await el('render').click();
+  await waitText('status','Native render and measurement complete.');
+  const text=await el('metrics').innerText();
+  const m=/Input RMS (-?[\d.]+) dBFS \| Output RMS (-?[\d.]+) dBFS/.exec(text);
+  assert(m,text);const measured=Number(m[2])-Number(m[1]);
+  assert(Math.abs(measured-expected)<.5,'Expected '+expected+' dB, measured '+measured);
+  assert.match(text,/Preview-clipped frames 0/);
+  assert.match(await el('audio').getAttribute('src'),/^blob:/);
+  return measured;
+}
 async function snap(name) {
   await page.screenshot({ path: path.join(out, name + '.png'), animations: 'disabled' });
 }
@@ -103,7 +124,7 @@ async function run() {
       // Trigger AI generation via the desktop IPC
       await el('ai-prompt').fill('Create a project named AI Gain Test. Use a 1000 Hz tone at -18 dBFS peak and exactly one gain module with value -6 dB. No other modules.');
       await el('ai-generate').click();
-      await waitText('ai-status', 'Validated draft ready');
+      await waitDraft();
       // The AI draft should appear in the proposal JSON
       const proposalJson = await el('proposal-json').inputValue();
       assert.match(proposalJson, /"name"\s*:\s*"AI Gain Test"/);
@@ -111,6 +132,12 @@ async function run() {
       assert.match(proposalJson, /"inputDb"\s*:\s*-18/);
       assert.match(proposalJson, /"kind"\s*:\s*"gain"/);
       assert.match(proposalJson, /"value"\s*:\s*-6/);
+      const draft=JSON.parse(proposalJson).project;
+      assert.equal(draft.modules.length,1);
+      assert.equal(draft.modules[0].kind,'gain');
+      assert.equal(draft.modules[0].value,-6);
+      assert.equal(draft.toneHz,1000);assert.equal(draft.inputDb,-18);
+      generatedModuleId=draft.modules[0].id;assert.equal(typeof generatedModuleId,'string');
     });
 
     await check('Apply AI draft (Validate and apply)', async () => {
@@ -123,10 +150,18 @@ async function run() {
       assert.equal(await page.locator('#chain input').first().inputValue(), '-6');
     });
 
+    await check('Measure initial AI-generated native audio',async()=>{await measureGain(-6);});
     await check('Add bound slider for the gain module', async () => {
+      // Applying a new project intentionally replaces its layout. Design the actual generated module.
+      await el('layout-new').click();
+      await el('layout-width').fill('720');
+      await el('layout-height').fill('400');
+      await el('layout-resize').click();
+      assert.equal(await el('layout-canvas').getAttribute('viewBox'),'0 0 720 400');
       await el('layout-module').selectOption({ label: 'Gain (dB)' });
       await el('layout-add').click();
       assert.equal(await control().count(), 1);
+      assert.equal(await control().getAttribute('data-module'),generatedModuleId);
       await el('layout-label').fill('AI Output Gain');
       await el('layout-type').selectOption('slider');
       await el('layout-apply').click();
@@ -138,18 +173,13 @@ async function run() {
       await control().click();
       const slider = el('layout-value');
       await slider.focus();
-      // Press End then ArrowLeft multiple times to reach -12 (from default 0)
-      // The slider range is -36 to 12, step=any
-      await slider.press('End');
-      // Each ArrowLeft is approximately 0.48 dB (48 steps over 48 dB range)
-      // From 12 to -12 is 24 dB = 50 steps
-      for (let i = 0; i < 50; i++) await slider.press('ArrowLeft');
-      const val = Number(await slider.inputValue());
-      assert.ok(Math.abs(val - (-12)) < 0.5, 'Expected ~-12 dB, got ' + val);
-      // Verify the chain input also updated (reverse binding)
-      const chainInput = page.locator('#chain input').first();
-      const chainVal = Number(await chainInput.inputValue());
-      assert.ok(Math.abs(chainVal - (-12)) < 0.5, 'Chain input mismatch: ' + chainVal);
+      // Use a real bound-control keyboard interaction, then exact numeric reverse binding.
+      await slider.press('Home');
+      assert.equal(Number(await slider.inputValue()),-36);
+      assert.equal(Number(await page.locator('#chain input').first().inputValue()),-36);
+      await page.locator('#chain input').first().fill('-12');
+      assert.equal(Number(await slider.inputValue()),-12);
+      assert.equal(Number(await page.locator('#chain input').first().inputValue()),-12);
     });
 
     await check('Render native audio and verify measured gain change', async () => {
@@ -181,7 +211,7 @@ async function run() {
         height: 400,
         background: '#202024',
         accent: '#dcef48',
-        controls: [{ moduleId: 'gain-1', type: 'slider', label: 'AI Output Gain', x: 0, y: 0 }]
+        controls: [{ moduleId: generatedModuleId, type: 'slider', label: 'AI Output Gain', x: 0, y: 0 }]
       });
       await el('layout-canvas').scrollIntoViewIfNeeded();
       await snap('01-ai-designer-saved');
@@ -204,12 +234,14 @@ async function run() {
       assert.ok(Math.abs(chainVal - (-12)) < 0.5, 'Reopened chain value mismatch: ' + chainVal);
       await el('layout-canvas').scrollIntoViewIfNeeded();
       await snap('02-ai-designer-reopened');
+      assert.equal(await control().getAttribute('data-module'),generatedModuleId);
+      await measureGain(-12);
     });
 
     await check('Second AI generation: two-stage gain chain', async () => {
       await el('ai-prompt').fill('Create a project named Two Stage Gain. Use a 1000 Hz tone at -18 dBFS peak and exactly two gain modules with distinct IDs. First gain value +3 dB, second gain value -9 dB, in that order. Do not combine the modules or add any others.');
       await el('ai-generate').click();
-      await waitText('ai-status', 'Validated draft ready');
+      await waitDraft();
       const proposalJson = await el('proposal-json').inputValue();
       assert.match(proposalJson, /"name"\s*:\s*"Two Stage Gain"/);
       assert.match(proposalJson, /"kind"\s*:\s*"gain"/);
@@ -218,6 +250,10 @@ async function run() {
       const secondValueMatch = proposalJson.match(/"value"\s*:\s*-9/);
       assert.ok(firstValueMatch, 'First gain +3 dB not found');
       assert.ok(secondValueMatch, 'Second gain -9 dB not found');
+      const draft=JSON.parse(proposalJson).project;
+      assert.equal(draft.toneHz,1000);assert.equal(draft.inputDb,-18);
+      assert.deepEqual(draft.modules.map(m=>[m.kind,m.value]),[['gain',3],['gain',-9]]);
+      assert.equal(new Set(draft.modules.map(m=>m.id)).size,2);
     });
 
     await check('Apply second AI draft and verify chain', async () => {
@@ -248,7 +284,7 @@ async function run() {
 
   } catch (e) {
     console.error('AI Desktop QA failure at ' + phase + ': ' + String(e.message).slice(0, 1500));
-    if (page) try { console.error('Build snapshot:', await page.evaluate(() => Object.fromEntries(['build-status', 'build-stages', 'build-log'].map(id => [id, document.getElementById(id)?.textContent])))); } catch {}
+    if (page) try { console.error('Terminal QA snapshot:', await page.evaluate(() => Object.fromEntries(['ai-status','proposal-status','status','build-status'].map(id => [id, document.getElementById(id)?.textContent])))); } catch {}
     if (page) try { await snap('failure'); } catch {}
     process.exitCode = 1;
   } finally {
