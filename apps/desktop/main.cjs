@@ -12,6 +12,7 @@ const {presetStore}=require('../../packages/preset-engine/presets.cjs');
 const {parseProposal,proposalContract}=require('../../packages/ai-engine/proposal.cjs');
 const {createEngine}=require('../../packages/ai-engine/engine.cjs');
 const {makeOllamaAdapter}=require('../../packages/ai-engine/ollama.cjs');
+const graphEdit=require('../../packages/project-engine/graph-edit.cjs');
 const {plan,exportSource}=require('../../packages/export-engine/clap.cjs');
 const {vstPlan,exportVst3}=require('../../packages/export-engine/vst3.cjs');
 let window,latest=null,busy=false,pluginStore,pluginBusy=false,presets,aiBusy=false,exportBusy=false;
@@ -121,6 +122,10 @@ function setup(){
    return {metrics,bytes:Uint8Array.from(data)};
   }finally{busy=false;if(dir)await fs.rm(dir,{recursive:true,force:true,maxRetries:10,retryDelay:200});}
  });
+ // W02 graph editor: data-only transactions validated and compiled by project-engine (A7 compiler).
+ handle('graph:session',(p,channels)=>graphEdit.createSession(validate(p),channels));
+ handle('graph:apply',(p,session,ops)=>graphEdit.applyTransaction(validate(p),session,ops));
+ handle('graph:refresh',(p,session)=>graphEdit.refresh(validate(p),session));
  handle('library:list',readLibrary);
  handle('library:save',async()=>{if(busy||!latest)throw Error('Render a tone first');busy=true;try{const records=await readLibrary();if(!records.some(r=>r.id===latest.id)){records.unshift(latest);await writeLibrary(records.slice(0,500));}return records.slice(0,500);}finally{busy=false;}});
 }

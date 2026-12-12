@@ -4,6 +4,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
 const { _electron:electron }=require('playwright');
+const {graphScenario}=require('./graph-editor.cjs');
 const root=path.resolve(__dirname,'..'),out=path.join(root,'qa-output');
 const results=[];let app,page,work,phase='startup';const pageErrors=[];
 async function check(name,fn){phase=name;const t=Date.now();try{await fn();results.push({name,status:'passed',ms:Date.now()-t});console.log('PASS '+name);}catch(e){results.push({name,status:'failed',ms:Date.now()-t,error:String(e.message).slice(0,1500)});throw e;}}
@@ -278,6 +279,9 @@ async function run(){
    try{await el('export-source').click();await waitText('export-status','Chain has 102 DSP parameters; maximum 96');await el('build-start').click();await waitText('build-status','Chain has 102 DSP parameters; maximum 96');assert.equal(await app.evaluate(()=>globalThis.__capacityDialogs),0);assert.equal(await el('export-source').isEnabled(),true);assert.equal(await el('build-start').isEnabled(),true);}finally{await page.evaluate(()=>{modules.pop();chain();});}
    await waitText('schema-status','96/96 DSP parameters');
   });
+
+  // W02 graph editor: real IPC/project-engine transactions, serial render identity, no silent flattening.
+  await graphScenario({page,app,work,snap,step:check});
 
   await check('No uncaught renderer errors',async()=>assert.deepEqual(pageErrors,[]));
  }catch(e){
