@@ -576,6 +576,20 @@ async function run(){
    assert.equal(await page.locator('#layout-layers li.is-hidden').count(),1,'hidden flag persists');
   });
 
+  await check('W04 proposal v2 preview, stale edit rejection and explicit apply',async()=>{
+   const before=await el('name').inputValue();
+   await el('proposal-example-v2').click();await waitText('proposal-status','Validate to review');
+   await el('proposal-apply').click();await waitText('proposal-status','Full project replacement');
+   assert.equal(await el('name').inputValue(),before);
+   await el('name').fill('Edited during review');
+   await el('proposal-apply').click();await waitText('proposal-status','Project changed');
+   assert.equal(await el('name').inputValue(),'Edited during review');
+   await el('proposal-apply').click();await waitText('proposal-status','Full project replacement');
+   await el('proposal-apply').click();await waitText('proposal-status','Validated project applied');
+   assert.equal(await el('name').inputValue(),'Example');
+   assert.equal(await page.locator('#layout-layers li').count(),2);
+  });
+
   await check('No uncaught renderer errors',async()=>assert.deepEqual(pageErrors,[]));
  }catch(e){
   console.error('Desktop QA failure at '+phase+': '+String(e.message).slice(0,1500));

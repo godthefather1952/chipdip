@@ -108,18 +108,51 @@ async function presetRun(fn){
 $('preset-save').onclick=()=>presetRun(()=>api.savePreset($('preset-name').value,project()));
 presetRun(()=>api.listPresets());
 $('proposal-example').onclick=async()=>{
- try{const {schema,project}=await api.proposalContract();$('proposal-json').value=JSON.stringify({schema,project},null,2);$('proposal-status').textContent='Example only. Edit it or paste a proposal.';}catch(e){$('proposal-status').textContent=e.message||String(e);}
+ try{cancelPreview();const {schema,project}=await api.proposalContract();$('proposal-json').value=JSON.stringify({schema,project},null,2);$('proposal-status').textContent='Example only. Edit it or paste a proposal.';}catch(e){$('proposal-status').textContent=e.message||String(e);}
+};
+let proposalPreview=null;
+function cancelPreview(){
+ proposalPreview=null;
+ $('proposal-apply').textContent='Validate and apply';
+ $('proposal-cancel').hidden=true;
+ $('proposal-status').textContent='';
+}
+$('proposal-json').oninput=cancelPreview;
+$('proposal-cancel').onclick=cancelPreview;
+$('proposal-example-v2').onclick=async()=>{
+ try{cancelPreview();$('proposal-json').value=JSON.stringify(await api.exampleV2(),null,2);$('proposal-status').textContent='Validate to review changes before applying.';}
+ catch(e){$('proposal-status').textContent=e.message;}
 };
 $('proposal-apply').onclick=async()=>{
  const btn=$('proposal-apply');if(btn.disabled)return;btn.disabled=true;
- try{const p=await api.parseProposal($('proposal-json').value);load(p);$('proposal-status').textContent='Validated project applied. Render to hear it.';}catch(e){$('proposal-status').textContent=e.message||String(e);}finally{btn.disabled=false;}
+ const raw=$('proposal-json').value;
+ try{
+  let p;
+  if(raw.length<=32768&&JSON.parse(raw)?.schema==='chipdip.project-proposal.v2'){
+   const base=project(),snapshot=JSON.stringify(base),review=proposalPreview;
+   const unchanged=()=>raw===$('proposal-json').value&&snapshot===JSON.stringify(project());
+   if(!review||review.raw!==raw){
+    const {revision,changes}=await api.previewProposal(raw,base);
+    if(!unchanged())throw Error('Project or proposal changed. Review again.');
+    proposalPreview={revision,raw,snapshot};
+    const stages=changes.stages.map(s=>s.op+' '+s.id+' ('+s.module+')'+(s.changed?.length?' '+s.changed.join(', '):''));
+    $('proposal-status').textContent=['Full project replacement',...stages,changes.order?'Reorder stages':'',changes.layout?'Replace layout with '+changes.controls+' controls':'',changes.name?'Rename project':'',changes.tone?'Change test tone':''].filter(Boolean).join(' · ');
+    btn.textContent='Apply reviewed v2 project';$('proposal-cancel').hidden=false;
+    return;
+   }
+   if(review.snapshot!==snapshot)throw Error('Project changed. Review again.');
+   p=await api.applyProposal(base,review.revision);
+   if(!unchanged()||review!==proposalPreview)throw Error('Project or proposal changed. Review again.');
+  }else p=await api.parseProposal(raw);
+  cancelPreview();load(p);$('proposal-status').textContent='Validated project applied. Render to hear it.';
+ }catch(e){cancelPreview();$('proposal-status').textContent=e.message||String(e);}finally{btn.disabled=false;}
 };
 
 $('ai-generate').onclick=async()=>{
  const b=$('ai-generate'),text=$('ai-prompt').value;if(b.disabled)return;b.disabled=true;
  $('ai-status').textContent='Generating with local Ollama…';
  try{
-  const p=await api.generateProject(text);
+  const p=await api.generateProject(text);cancelPreview();
   $('proposal-json').value=JSON.stringify({schema:'chipdip.project-proposal.v1',project:p},null,2);
   $('ai-status').textContent='Validated draft ready. Review and click Validate and apply.';
  }catch(e){$('ai-status').textContent='Generation failed. Check local Ollama and model availability. '+(e.message||'');}finally{b.disabled=false;}

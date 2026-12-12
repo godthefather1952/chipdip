@@ -43,3 +43,7 @@ textarea{width:100%;resize:vertical;min-height:120px;font:12px ui-monospace,mono
 #layout-workspace.focus .designer-panel{max-height:calc(100vh - 235px)}
 #layout-focus[aria-pressed=true]{border-color:#dcef48;color:#dcef48}
 body.designer-focus header{position:fixed;top:0;left:0;right:0;z-index:51;background:#141416}body.designer-focus{overflow:hidden}
+
+/* Keep the final action reachable on stages with multiple parameters. */
+#chain .stage{flex-wrap:wrap}
+#chain .stage>label{max-width:100%}

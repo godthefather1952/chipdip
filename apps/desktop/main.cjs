@@ -12,6 +12,7 @@ const {registry}=require('../../packages/plugin-intelligence/registry.cjs');
 const {presetStore}=require('../../packages/preset-engine/presets.cjs');
 const {parseProposal,proposalContract}=require('../../packages/ai-engine/proposal.cjs');
 const {createEngine}=require('../../packages/ai-engine/engine.cjs');
+const templates=require('../../packages/template-engine/index.cjs');
 const {makeOllamaAdapter}=require('../../packages/ai-engine/ollama.cjs');
 const {plan,exportSource}=require('../../packages/export-engine/clap.cjs');
 const {vstPlan,exportVst3}=require('../../packages/export-engine/vst3.cjs');
@@ -55,7 +56,20 @@ function setup(){
  handle('preset:list',()=>presets.list());
  handle('preset:save',(name,project)=>presets.save(name,project));
  handle('preset:remove',id=>presets.remove(id));
+ // W06 templates: fixed bundled catalog; instances get fresh IDs and pass the canonical validator.
+ handle('template:list',()=>templates.list());
+ handle('template:instantiate',id=>exclusive(()=>{
+  if(typeof id!=='string')throw Error('Invalid template');
+  const draft=validate(templates.instantiate(id,{nonce:randomUUID()}).project);
+  // A new unsaved project must never restore over the previous file.
+  projectFile=null;
+  return draft;
+ }));
  handle('proposal:parse',raw=>parseProposal(raw));
+ const review=require('./proposal-review.cjs').createReview();
+ handle('proposal:preview',review.preview);
+ handle('proposal:apply',review.apply);
+ handle('proposal:example-v2',review.example);
  handle('proposal:contract',()=>proposalContract());
  handle('ai:generate',async(description)=>{
   if(aiBusy)throw Error('AI generation already running');aiBusy=true;
