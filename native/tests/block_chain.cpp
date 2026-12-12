@@ -10,6 +10,18 @@ int main(){
  for(double sr:{44100.,48000.,96000.,192000.})for(const auto& spec:registry){
   if(spec.kind=="stereo_width"||spec.kind=="stereo_balance"||spec.kind=="auto_pan"||spec.kind=="stereo_tremolo"||dynamicsKind(spec.kind))continue; // independent linked-channel suites cover these (BC09-04: bc09_batch4_modulation)
   const double v=spec.value.initial;ModuleConfig cfg{std::string(spec.kind),v,1};
+  // Graphic EQ is an eight-biquad BlockChain module, not a scalar Stage.
+  // All eight default gains are zero: the independent reference is unity.
+  // Keep this registry-wide check meaningful without constructing an unsupported Stage.
+  if(spec.kind=="graphic_eq"){
+   BlockChain chain(std::span(&cfg,1),2,sr);
+   std::array<double,257> l{},r{};
+   for(size_t i=0;i<l.size();++i){l[i]=.2*std::sin(i*.13);r[i]=.15*std::cos(i*.17);}
+   const auto el=l,er=r;std::array<double*,2> p{l.data(),r.data()};
+   ok&=check(chain.process(p,l.size()),"default graphic EQ process");
+   for(size_t i=0;i<l.size();++i)ok&=check(l[i]==el[i]&&r[i]==er[i],"default graphic EQ unity");
+   continue;
+  }
   BlockChain chain(std::span(&cfg,1),2,sr);Stage a(cfg.kind,v,sr),b(cfg.kind,v,sr);
   std::array<double,257> l{},r{},el{},er{};
   for(size_t i=0;i<l.size();++i){l[i]=.2*std::sin(i*.13);r[i]=.15*std::cos(i*.17);el[i]=a.process(l[i]);er[i]=b.process(r[i]);}
