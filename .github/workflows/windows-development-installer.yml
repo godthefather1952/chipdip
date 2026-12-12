@@ -1,0 +1,98 @@
+name: CHIPDIP Windows development installer
+on:
+  push:
+    branches: [track/production-distribution]
+    paths:
+      - '.github/workflows/windows-development-installer.yml'
+permissions:
+  contents: read
+concurrency:
+  group: chipdip-windows-development-installer-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows-installer:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      CHIPDIP_SOURCE_SHA: 'ea028141e93bc029cce458f35bc4dababdf4f3f0'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - name: Check out the accepted development source
+        uses: actions/checkout@v4
+        with:
+          ref: 'ea028141e93bc029cce458f35bc4dababdf4f3f0'
+          persist-credentials: false
+      - name: Verify exact source and x64 runner
+        shell: pwsh
+        run: |
+          $actual = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $actual -ne $env:CHIPDIP_SOURCE_SHA) { throw 'Unexpected source commit' }
+          if ($env:RUNNER_ARCH -ne 'X64') { throw 'Windows x64 runner required' }
+          Write-Host "Accepted source: $actual"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Compile existing native engine
+        run: npm run native:build
+      - name: Run existing regression suite
+        run: npm test
+      - name: Build unsigned Windows x64 NSIS installer
+        run: npm run package:built -- --win nsis --x64
+      - name: Verify installer and record artifact digests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = @(Get-ChildItem -LiteralPath dist -File -Filter '*.exe')
+          if ($installer.Count -ne 1 -or $installer[0].Length -le 0) { throw 'Expected exactly one nonempty Windows installer' }
+          $installer = $installer[0]
+          $app = Get-Item -LiteralPath 'dist/win-unpacked/CHIPDIP.exe'
+          if ($app.Length -le 0) { throw 'Empty packaged application' }
+          $stream = [IO.File]::OpenRead($app.FullName)
+          try {
+            $reader = [IO.BinaryReader]::new($stream)
+            if ($reader.ReadUInt16() -ne 0x5a4d) { throw 'Missing application MZ header' }
+            $stream.Position = 0x3c
+            $peOffset = $reader.ReadUInt32()
+            if ($peOffset -gt ($stream.Length - 6)) { throw 'Invalid PE offset' }
+            $stream.Position = $peOffset
+            if ($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne 0x8664) { throw 'Packaged application is not x64 PE' }
+          } finally {
+            $stream.Dispose()
+          }
+          $signature = (Get-AuthenticodeSignature -FilePath $installer.FullName).Status.ToString()
+          if ($signature -ne 'NotSigned') { throw "Unexpected installer signature status: $signature" }
+          $destination = Join-Path $env:RUNNER_TEMP 'chipdip-windows-development-installer'
+          New-Item -ItemType Directory -Path $destination -ErrorAction Stop | Out-Null
+          Copy-Item -LiteralPath $installer.FullName -Destination $destination
+          $copy = Join-Path $destination $installer.Name
+          $installerHash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ((Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash.ToLowerInvariant() -ne $installerHash) { throw 'Copied installer digest mismatch' }
+          $appHash = (Get-FileHash -LiteralPath $app.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $package = Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json
+          $record = [ordered]@{
+            sourceCommit = $env:CHIPDIP_SOURCE_SHA
+            workflowCommit = $env:GITHUB_SHA
+            version = $package.version
+            platform = 'windows'
+            architecture = 'x64'
+            installer = $installer.Name
+            installerBytes = $installer.Length
+            installerSha256 = $installerHash
+            signatureStatus = $signature
+            packagedExecutableSha256 = $appHash
+            runId = $env:GITHUB_RUN_ID
+            developmentOnly = $true
+            physicalAcceptanceVerified = $false
+          }
+          $record | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $destination 'build-evidence.json') -Encoding utf8
+          "$installerHash  $($installer.Name)" | Set-Content -LiteralPath (Join-Path $destination 'SHA256SUMS.txt') -Encoding ascii
+          Write-Host "Windows installer: $($installer.Name), $($installer.Length) bytes, SHA256 $installerHash"
+      - name: Retain Windows EXE and build evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: chipdip-windows-x64-development-${{ github.run_id }}
+          path: ${{ runner.temp }}/chipdip-windows-development-installer/
+          if-no-files-found: error
+          retention-days: 7
