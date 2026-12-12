@@ -1,0 +1,195 @@
+id,requirement,phase,depends,specification,planning_status,audit,issue,evidence,next_action
+CORE-002,Ten integrated workspace entry points and shared selection/context,2,PROJECT-001,PROJECT_SYSTEM.md,P,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+CORE-005,"Settings, provider health, diagnostic and job center",2,AI-004,PROJECT_SYSTEM.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+PROJECT-005,"Project branching, compare/restore and change log",2,PROJECT-003,PROJECT_SYSTEM.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+PROJECT-006,"Asset management with hashes, provenance and safe import",2,SEC-004,PROJECT_SYSTEM.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+PROJECT-007,"Recent projects, search and reusable component library",2,PROJECT-002,PROJECT_SYSTEM.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+PROJECT-010,"Project manifest, dependencies and reproducible source revisions",2,CODE-006,PROJECT_SYSTEM.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+AI-004,"Provider selection, health, model availability and explicit cost consent",2,AI-001,AI_AGENTS.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+AI-006,Conversational editing with project context and targeted change plans,2,AI-005; PROJECT-003,AI_AGENTS.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+AI-007,Generate and compare design/processing variations,2,AI-005; UI-001,AI_AGENTS.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+AI-009,Image-to-interface and reference-audio-to-original-DSP generation,3,UI-001; MATCH-001; SEC-005,AI_AGENTS.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+AI-010,"AI-generated algorithms, components and source edits",2,CODE-002; SEC-006,AI_AGENTS.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+AI-011,Retrieval from private engineering knowledge with provenance,3,KNOWLEDGE-001,AI_AGENTS.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+AI-012,Task-aware model choice and explicit resource budgets,2,AI-004,AI_AGENTS.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+AI-013,"AI critique, automated tests and documentation",2,QA-001; CODE-007,AI_AGENTS.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+AI-014,"Agent orchestration: DAG, shared snapshot, bounded tools, conflicts, retry/cancel",2,AI-001; SEC-006,AI_AGENTS.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+AI-015,"Audit trail, checkpoint/rollback and failure recovery",2,PROJECT-003; PROJECT-004,AI_AGENTS.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+AGENT-001,Architect,2,AI-014; SEC-006,AI_AGENTS.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+AGENT-002,DSP Engineer,2,AI-014; SEC-006,AI_AGENTS.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+AGENT-003,UI Designer,2,AI-014; SEC-006,AI_AGENTS.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+AGENT-004,Programmer,2,AI-014; SEC-006,AI_AGENTS.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+AGENT-005,Debugger,2,AI-014; SEC-006,AI_AGENTS.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+AGENT-006,Optimizer,2,AI-014; SEC-006,AI_AGENTS.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+AGENT-007,QA Engineer,2,AI-014; SEC-006,AI_AGENTS.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+AGENT-008,Release Engineer,2,AI-014; SEC-006,AI_AGENTS.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+AGENT-009,Plugin Analyst,3,AI-014; SEC-006,AI_AGENTS.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+AGENT-010,Preset Specialist,3,AI-014; SEC-006,AI_AGENTS.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+AGENT-011,DSP Modeling Engineer,3,AI-014; SEC-006,AI_AGENTS.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+AGENT-012,Knowledge Curator,3,AI-014; SEC-006,AI_AGENTS.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-001,Compressor (Dynamics),1,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,P,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-002,Limiter (Dynamics),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-003,Gate (Dynamics),1,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,P,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-004,Expander (Dynamics),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-005,De-esser (Dynamics),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-006,Multiband compressor (Dynamics),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-007,Transient shaper (Dynamics),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-008,Upward compressor (Dynamics),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-009,Ducker (Dynamics),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-010,Parametric EQ (Equalization and filters),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-011,Graphic EQ (Equalization and filters),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-012,Low-pass (Equalization and filters),1,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,P,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-013,High-pass (Equalization and filters),1,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,P,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-014,Band-pass (Equalization and filters),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-015,Notch filter (Equalization and filters),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-016,Low shelf (Equalization and filters),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-017,High shelf (Equalization and filters),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-018,Saturation (Distortion),1,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,P,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-019,Soft clipping (Distortion),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-020,Hard clipping (Distortion),1,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,P,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-021,Overdrive (Distortion),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-022,Waveshaper (Distortion),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-023,Bitcrusher (Distortion),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-024,Tube modeling (Distortion),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-025,Chorus (Modulation),1,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,P,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-026,Flanger (Modulation),3,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-027,Phaser (Modulation),3,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-028,Tremolo (Modulation),1,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,P,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-029,Vibrato (Modulation),3,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-030,Ring modulation (Modulation),3,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-031,Rotary speaker (Modulation),3,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-032,Delay (Delay and reverb),1,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,P,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-033,Ping-pong delay (Delay and reverb),3,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-034,Plate reverb (Delay and reverb),3,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-035,Room reverb (Delay and reverb),3,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-036,Hall reverb (Delay and reverb),3,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-037,Convolution reverb (Delay and reverb),3,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-038,Pitch correction (Pitch and vocals),3,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-039,Pitch shifting (Pitch and vocals),3,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-040,Harmonizer (Pitch and vocals),3,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-041,Formant shifting (Pitch and vocals),3,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-042,Vocal doubler (Pitch and vocals),3,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-043,Gain (Utilities),1,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,P,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-044,Pan (Utilities),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-045,Stereo width (Utilities),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-046,Mono conversion (Utilities),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-047,Polarity inversion (Utilities),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-048,Mixer (Utilities),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-049,Splitter (Utilities),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-050,Crossover (Utilities),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-051,Mid-side processing (Utilities),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-052,DC blocker (Utilities),2,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-053,Oscillator (Instruments and MIDI),3,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-054,Sampler (Instruments and MIDI),3,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-055,Envelope generator (Instruments and MIDI),3,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-056,LFO (Instruments and MIDI),3,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-057,Noise generator (Instruments and MIDI),3,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-058,Wavetable oscillator (Instruments and MIDI),3,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-059,MIDI processor (Instruments and MIDI),3,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-060,Voice manager (Instruments and MIDI),3,DSP-SYS-001; PROJECT-009,DSP_LIBRARY.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-SYS-005,Smoothing and sample-accurate parameter automation,2,PROJECT-009,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-SYS-006,"Wet/dry and bypass, gain staging and compensation",2,DSP-SYS-001,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-SYS-007,"Stereo-linked dynamics, multichannel processing and routing",2,GRAPH-001,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-SYS-008,Oversampling and anti-aliasing,3,DSP-SYS-003,DSP_LIBRARY.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-SYS-009,"Modulation matrix, macros, envelopes and audio-rate modulation",2,GRAPH-001,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+DSP-SYS-010,Original custom mathematical expressions and C++ modules,2,CODE-002; SEC-006,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+GRAPH-002,"Parallel split/merge, nested groups and reordering",2,GRAPH-001,DSP_LIBRARY.md,N,partial,9,dd84561 W02 branch,"Integrate W07 recovery, prove audio parity and nested groups"
+GRAPH-003,Sidechains and multiband routing,2,GRAPH-002,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+GRAPH-004,Mid-side and channel-aware routing,2,GRAPH-002,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+GRAPH-005,Explicit feedback nodes with delay and stability guards,3,GRAPH-002; DSP-SYS-003,DSP_LIBRARY.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+GRAPH-006,Modulation/MIDI graph and real-time signal monitoring,2,DSP-SYS-009; AUDIO-004,DSP_LIBRARY.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+UI-003,"Buttons, toggles, switches, dropdowns and menus",2,UI-002,UI_DESIGNER.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+UI-004,"Canvas zoom, grids, guides, snapping and alignment/distribution",2,UI-001,UI_DESIGNER.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+UI-005,"Layer ordering, grouping, locking, duplication and copy/paste",2,UI-001; PROJECT-003,UI_DESIGNER.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+UI-006,"Shapes, SVG/PNG, textures, image sequences and safe asset import",2,PROJECT-006; SEC-004,UI_DESIGNER.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+UI-007,"Colors, gradients, shadows, glass/metal styling and typography",2,UI-001,UI_DESIGNER.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+UI-008,"Custom knob arcs, filmstrips, sensitivity and numeric display",2,UI-002,UI_DESIGNER.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+UI-009,Animation/keyframes/transitions/hover states,2,UI-001; PERF-001,UI_DESIGNER.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+UI-010,"Spectrum, waveform, meter, EQ curve and custom visualizers",2,AUDIO-006,UI_DESIGNER.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+UI-011,"Reusable templates, components, themes and alternate skins",2,UI-001; TEMPLATE-001,UI_DESIGNER.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+UI-012,"Multiple artboards, scaling and responsive layout",2,UI-001,UI_DESIGNER.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+UI-013,AI-generated editable interface from description or authorized image,2,AI-007; UI-001,UI_DESIGNER.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+CODE-001,"Project source tree, editor with syntax highlighting and search",2,PROJECT-010,CODE_STUDIO.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+CODE-003,"Autocomplete, symbols, diagnostics and navigation",2,CODE-001,CODE_STUDIO.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+CODE-005,Visual debugging and parameter/processing state inspection,2,GRAPH-001,CODE_STUDIO.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+CODE-006,Git/version compare and controlled dependency/SDK management,2,PROJECT-010; SEC-008,CODE_STUDIO.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+CODE-008,"Custom DSP modules, extension interfaces and test harness",3,DSP-SYS-010; SEC-006,CODE_STUDIO.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+AUDIO-002,"Audio file format expansion, loop regions and transport",2,AUDIO-001,AUDIO_PLAYGROUND.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+AUDIO-003,Microphone/interface selection and realtime low-latency audio,2,DSP-SYS-004; SEC-003,AUDIO_PLAYGROUND.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+AUDIO-004,"MIDI input, controller mapping and virtual piano",2,GRAPH-006,AUDIO_PLAYGROUND.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+AUDIO-005,"Recording, multitrack audition and plugin chaining",2,AUDIO-003; GRAPH-002,AUDIO_PLAYGROUND.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+AUDIO-006,"Waveform, spectrum, oscilloscope, spectrogram and vectorscope",2,AUDIO-001,AUDIO_PLAYGROUND.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+AUDIO-007,"Peak/RMS/LUFS, clipping and CPU monitoring",2,QA-005,AUDIO_PLAYGROUND.md,P,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+AUDIO-008,"Latency measurement, compensation and loudness-matched A/B",2,AUDIO-001; GRAPH-007,AUDIO_PLAYGROUND.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+AUDIO-009,Authorized reference plugin comparison,3,HOST-005; AUDIO-008,AUDIO_PLAYGROUND.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+AUDIO-010,"Processed audio export, format controls and tail handling",2,AUDIO-001,AUDIO_PLAYGROUND.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+HOST-001,"Drag/drop and choose VST3, CLAP and AU inventory",3,SEC-004,INTELLIGENCE_LAB.md,P,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+HOST-002,"Trusted fixture CLAP host lifecycle, parameters, ports and measurements",3,QA-002,INTELLIGENCE_LAB.md,V,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+HOST-003,Trusted VST3 and AU reference adapters and fixture tests,3,HOST-002; EXPORT-002,INTELLIGENCE_LAB.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+HOST-004,Asynchronous worker supervisor and process-tree/resource isolation,3,SEC-009,INTELLIGENCE_LAB.md,P,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+HOST-005,Authorized third-party execution under enforced OS sandbox,3,HOST-003; HOST-004; SEC-009,INTELLIGENCE_LAB.md,B,blocked,10,,Prove OS containment and authorization before external loading
+HOST-006,"Runtime parameter discovery, ranges/defaults, automatable flags and ports",3,HOST-005,INTELLIGENCE_LAB.md,P,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+HOST-007,"State snapshots, accessible presets and parameter restore",3,HOST-005; PRESET-002,INTELLIGENCE_LAB.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+HOST-008,"Runtime host lifecycle, repeated sessions and realtime/offline modes",3,HOST-005; AUDIO-003,INTELLIGENCE_LAB.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+ANALYSIS-002,"Frequency magnitude, phase, impulse response and group delay",3,ANALYSIS-001; HOST-005,INTELLIGENCE_LAB.md,P,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+ANALYSIS-003,"Harmonics, THD, saturation transfer and IMD",3,ANALYSIS-001,INTELLIGENCE_LAB.md,P,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+ANALYSIS-004,"Dynamics threshold, ratio, knee, attack/release and hysteresis",3,ANALYSIS-001; HOST-005,INTELLIGENCE_LAB.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+ANALYSIS-005,"Transients, delay, modulation, latency and tail behavior",3,ANALYSIS-001,INTELLIGENCE_LAB.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+ANALYSIS-006,"Stereo, crosstalk, phase, mid-side and correlation",3,ANALYSIS-001; HOST-005,INTELLIGENCE_LAB.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+ANALYSIS-007,Parameter sweeps and multi-parameter interaction,3,HOST-006; ANALYSIS-001,INTELLIGENCE_LAB.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+ANALYSIS-008,"CPU, memory and performance profiling",3,HOST-004; QA-005,INTELLIGENCE_LAB.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+ANALYSIS-009,"Comparison reports, plots and export with uncertainty",3,ANALYSIS-001; MATCH-001,INTELLIGENCE_LAB.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+PRESET-002,Enumerate accessible factory/user presets using authorized interfaces,3,HOST-005,INTELLIGENCE_LAB.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+PRESET-003,Capture parameter/state snapshots with provenance and schema,3,HOST-007,INTELLIGENCE_LAB.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+PRESET-004,"Compare presets, identify relationships and sonic fingerprints",3,PRESET-003; ANALYSIS-007,INTELLIGENCE_LAB.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+PRESET-005,"Natural-language search, recommendation and original variations",3,KNOWLEDGE-001; PRESET-004,INTELLIGENCE_LAB.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+PRESET-006,Translate measured characteristics into original reusable recipes,3,MATCH-001; PRESET-004,INTELLIGENCE_LAB.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+MATCH-001,Aligned reference/candidate signal comparison and objective error metric,3,ANALYSIS-001; AUDIO-008,INTELLIGENCE_LAB.md,N,partial,10,node --test tests/owned-match.test.cjs,Measure independent native exports and document supported fixture limits
+MATCH-002,Numerical fitting of parameters and frequency-response matching,3,MATCH-001; GRAPH-001,INTELLIGENCE_LAB.md,N,partial,10,node --test tests/owned-match.test.cjs,Measure independent native exports and document supported fixture limits
+MATCH-003,"Harmonic, dynamic, transient and stereo objectives",3,MATCH-001; ANALYSIS-004,INTELLIGENCE_LAB.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+MATCH-004,Bounded genetic/Bayesian optimization and search,3,MATCH-002,INTELLIGENCE_LAB.md,O,optional,10,,Await separate approval
+MATCH-005,Authorized IR/convolution modeling,3,MATCH-001; DSP-037,INTELLIGENCE_LAB.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+MATCH-006,"Listen, compare, iterate, save original model and uncertainty report",3,MATCH-001; KNOWLEDGE-001,INTELLIGENCE_LAB.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+ML-001,Optional consented dataset capture and train/validation/test separation,3,SEC-005; MATCH-001,INTELLIGENCE_LAB.md,O,optional,10,,Await separate approval
+ML-002,Optional original model training and inference integration,3,ML-001,INTELLIGENCE_LAB.md,O,optional,10,,Await separate approval
+KNOWLEDGE-001,Local searchable provenance-aware profiles and recipe records,3,ANALYSIS-001; PROJECT-001,INTELLIGENCE_LAB.md,P,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+KNOWLEDGE-002,"Store algorithms, settings relationships, design components and engineering history",3,KNOWLEDGE-001,INTELLIGENCE_LAB.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+KNOWLEDGE-003,Semantic retrieval and deterministic metadata filters,3,KNOWLEDGE-001; SEC-005,INTELLIGENCE_LAB.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+KNOWLEDGE-004,AI retrieval and application of original recipes,3,AI-011; KNOWLEDGE-003,INTELLIGENCE_LAB.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+TEMPLATE-001,"Versioned template manifest, original layout, parameter defaults and presets",2,PROJECT-001; UI-001,TEMPLATES.md,N,partial,9,node --test tests/templates.test.cjs,Run Electron chooser on combined tree
+TEMPLATE-002,"Template validation, preview, documentation and user variants",2,TEMPLATE-001; QA-001,TEMPLATES.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+TEMPLATE-003,Template catalog and search by category,2,TEMPLATE-001,TEMPLATES.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+TPL-001,Vocal compressor,2,TEMPLATE-002; DSP_LIBRARY.md,TEMPLATES.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+TPL-002,Vocal pitch correction,3,TEMPLATE-002; DSP_LIBRARY.md,TEMPLATES.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+TPL-003,De-esser,2,TEMPLATE-002; DSP_LIBRARY.md,TEMPLATES.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+TPL-004,Vocal doubler,3,TEMPLATE-002; DSP_LIBRARY.md,TEMPLATES.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+TPL-005,Channel strip,2,TEMPLATE-002; DSP_LIBRARY.md,TEMPLATES.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+TPL-006,Parametric EQ,2,TEMPLATE-002; DSP_LIBRARY.md,TEMPLATES.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+TPL-007,Graphic EQ,2,TEMPLATE-002; DSP_LIBRARY.md,TEMPLATES.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+TPL-008,Mastering limiter,2,TEMPLATE-002; DSP_LIBRARY.md,TEMPLATES.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+TPL-009,Multiband compressor,2,TEMPLATE-002; DSP_LIBRARY.md,TEMPLATES.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+TPL-010,Noise gate,2,TEMPLATE-002; DSP_LIBRARY.md,TEMPLATES.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+TPL-011,Tape saturation,2,TEMPLATE-002; DSP_LIBRARY.md,TEMPLATES.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+TPL-012,Tube saturation,2,TEMPLATE-002; DSP_LIBRARY.md,TEMPLATES.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+TPL-013,Distortion,2,TEMPLATE-002; DSP_LIBRARY.md,TEMPLATES.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+TPL-014,Bitcrusher,2,TEMPLATE-002; DSP_LIBRARY.md,TEMPLATES.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+TPL-015,Stereo widener,2,TEMPLATE-002; DSP_LIBRARY.md,TEMPLATES.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+TPL-016,Transient shaper,2,TEMPLATE-002; DSP_LIBRARY.md,TEMPLATES.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+TPL-017,Chorus,2,TEMPLATE-002; DSP_LIBRARY.md,TEMPLATES.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+TPL-018,Flanger,2,TEMPLATE-002; DSP_LIBRARY.md,TEMPLATES.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+TPL-019,Phaser,2,TEMPLATE-002; DSP_LIBRARY.md,TEMPLATES.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+TPL-020,Delay,2,TEMPLATE-002; DSP_LIBRARY.md,TEMPLATES.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+TPL-021,Plate reverb,3,TEMPLATE-002; DSP_LIBRARY.md,TEMPLATES.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+TPL-022,Convolution reverb,3,TEMPLATE-002; DSP_LIBRARY.md,TEMPLATES.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+TPL-023,Sampler,3,TEMPLATE-002; DSP_LIBRARY.md,TEMPLATES.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+TPL-024,Synthesizer,3,TEMPLATE-002; DSP_LIBRARY.md,TEMPLATES.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+TPL-025,MIDI utility,3,TEMPLATE-002; DSP_LIBRARY.md,TEMPLATES.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+EXPORT-004,CLAP effect/instrument export,2,EXPORT-002,EXPORT_PIPELINE.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+EXPORT-005,AUv2 export on macOS,2,EXPORT-002,EXPORT_PIPELINE.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+EXPORT-006,Standalone executable export,2,EXPORT-002; AUDIO-003,EXPORT_PIPELINE.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+EXPORT-009,"Debug/release build options, artifacts, logs and build history",2,EXPORT-002; CODE-004,EXPORT_PIPELINE.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
+EXPORT-011,Instrument/MIDI and multi-output export,3,AUDIO-004; GRAPH-006,EXPORT_PIPELINE.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+SEC-005,"Data rights, provenance and explicit upload/training consent",3,KNOWLEDGE-001,SECURITY.md,P,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+SEC-009,OS-enforced third-party plugin sandbox and process-tree containment,3,HOST-004,SECURITY.md,B,blocked,10,,Prove OS containment and authorization before external loading
+QA-011,Reference analysis and matching held-out benchmarks,3,MATCH-001; HOST-005,TEST_PLAN.md,N,unverified,10,,Compare current implementation against domain acceptance and capture integrated job evidence
+PERF-001,"Realtime deadlines, bounded buffers and allocation tracking",2,DSP-SYS-004,TEST_PLAN.md,N,unverified,9,,Compare current implementation against domain acceptance and capture integrated job evidence
