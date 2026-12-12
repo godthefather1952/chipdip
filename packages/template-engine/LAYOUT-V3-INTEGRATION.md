@@ -1,0 +1,3 @@
+# W06 integration candidate
+
+Base: expanded source 8f05be2; selectively imported W06 template code, three unchanged CC0 manifests, license and tests from 9e4676e. The old workflow edit is deliberately excluded. Instantiation migrates layout to v3 at 96×100, preserves parameter bindings and fresh instance IDs. Header chooser works before layout creation; the W01 panel extension opens the same chooser. New project clears prior recovery file association only after successful validation. Added actual desktop scenario to existing designer QA. No macOS, license expansion, workflow changes or native build claims. Run npm test and existing desktop QA; native binary export of each template remains to be demonstrated.

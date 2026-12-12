@@ -10,6 +10,7 @@ const dspArgs=p=>p.version===2?['--v2-feedback',...p.modules.flatMap(m=>[m.kind,
 const {inspectPlugin}=require('../../packages/plugin-intelligence/inspect.cjs');
 const {registry}=require('../../packages/plugin-intelligence/registry.cjs');
 const {presetStore}=require('../../packages/preset-engine/presets.cjs');
+const templates=require('../../packages/template-engine/index.cjs');
 const {parseProposal,proposalContract}=require('../../packages/ai-engine/proposal.cjs');
 const {createEngine}=require('../../packages/ai-engine/engine.cjs');
 const {makeOllamaAdapter}=require('../../packages/ai-engine/ollama.cjs');
@@ -55,6 +56,8 @@ function setup(){
  handle('preset:list',()=>presets.list());
  handle('preset:save',(name,project)=>presets.save(name,project));
  handle('preset:remove',id=>presets.remove(id));
+ handle('template:list',()=>templates.list());
+ handle('template:instantiate',id=>exclusive(()=>{if(typeof id!=='string')throw Error('Invalid template');const p=validate(templates.instantiate(id,{nonce:randomUUID()}).project);projectFile=null;return p;}));
  handle('proposal:parse',raw=>parseProposal(raw));
  handle('proposal:contract',()=>proposalContract());
  handle('ai:generate',async(description)=>{
