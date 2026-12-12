@@ -61,3 +61,101 @@ jobs:
           path: qa-output/
           if-no-files-found: warn
           retention-days: 14
+
+  ai-desktop-e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - name: Install pinned QA driver (not shipped)
+        run: npm install --no-save --package-lock=false playwright@1.59.1
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      - if: runner.os == 'Linux'
+        name: Install native CLAP build prerequisites
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libx11-xcb-dev libxcb-util-dev libxcb-cursor-dev libxcb-keysyms1-dev libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libcairo2-dev libfreetype6-dev libpango1.0-dev libwayland-dev libwayland-bin wayland-protocols libgtkmm-3.0-dev xvfb xauth
+      - run: npm run native:build
+      - if: runner.os == 'Linux'
+        name: Preflight Electron and virtual display
+        shell: bash
+        run: bash qa/linux-preflight.sh
+      - name: Install and start Ollama (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          OLLAMA_HOST: '127.0.0.1:11434'
+        run: |
+          set -euo pipefail
+          mkdir -p qa-output
+          curl -fsSL https://ollama.com/install.sh | sh
+          if ! curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then
+            if ! sudo systemctl start ollama; then
+              nohup ollama serve >qa-output/ollama-server.log 2>&1 </dev/null &
+            fi
+          fi
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:11434/api/tags
+          ollama pull qwen2.5-coder:3b
+          ollama show qwen2.5-coder:3b
+      - name: Install and start Ollama (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          OLLAMA_HOST: '127.0.0.1:11434'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force qa-output | Out-Null
+          choco install ollama -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'Ollama installation failed' }
+          $env:Path += ";$env:LOCALAPPDATA\Programs\Ollama;$env:ProgramFiles\Ollama"
+          $ollama = (Get-Command ollama.exe -ErrorAction Stop).Source
+          function Test-Ollama {
+            try { $null = Invoke-RestMethod http://127.0.0.1:11434/api/tags -TimeoutSec 3; return $true }
+            catch { return $false }
+          }
+          if (-not (Test-Ollama)) {
+            Start-Process -FilePath $ollama -ArgumentList 'serve' -WindowStyle Hidden -RedirectStandardOutput "$PWD\qa-output\ollama-server.log" -RedirectStandardError "$PWD\qa-output\ollama-server-error.log"
+          }
+          for ($attempt = 0; $attempt -lt 60 -and -not (Test-Ollama); $attempt++) { Start-Sleep -Seconds 2 }
+          if (-not (Test-Ollama)) { throw 'Ollama API did not become ready' }
+          & $ollama pull qwen2.5-coder:3b
+          if ($LASTEXITCODE -ne 0) { throw 'Model pull failed' }
+          & $ollama show qwen2.5-coder:3b
+          if ($LASTEXITCODE -ne 0) { throw 'Model missing' }
+      - name: Run AI-to-desktop end-to-end test
+        shell: bash
+        env:
+          DEBUG: 'pw:browser*'
+          ELECTRON_ENABLE_LOGGING: '1'
+        run: |
+          set -o pipefail
+          mkdir -p qa-output
+          if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a -s "-screen 0 1600x1200x24" node qa/ai-desktop-e2e.cjs 2>&1 | tee qa-output/ai-desktop.log; else node qa/ai-desktop-e2e.cjs 2>&1 | tee qa-output/ai-desktop.log; fi
+      - name: Remove QA-only AppArmor profile
+        if: always() && runner.os == 'Linux'
+        shell: bash
+        run: |
+          if sudo test -f /etc/apparmor.d/chipdip-electron-qa; then
+            sudo apparmor_parser -R /etc/apparmor.d/chipdip-electron-qa
+            sudo rm -f /etc/apparmor.d/chipdip-electron-qa
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chipdip-ai-desktop-${{ matrix.os }}-evidence
+          path: qa-output/
+          if-no-files-found: warn
+          retention-days: 14
