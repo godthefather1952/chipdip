@@ -266,6 +266,12 @@ async function run(){
   });
 
   await check('DSP-051 independent mid/side designer controls, stereo WAV preview, save and reopen',async()=>{
+   const remove=page.locator('#chain .stage').last().getByRole('button',{name:'×',exact:true});
+   await remove.scrollIntoViewIfNeeded();
+   assert.ok(await remove.evaluate(e=>{
+    const r=e.getBoundingClientRect();
+    return e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+   }),'stage remove action must be reachable without library overlap');
    while(await page.locator('#chain .stage').count())await page.locator('#chain .stage').last().getByRole('button',{name:'×',exact:true}).click();
    await el('kind').selectOption('mid_side');await el('add').click();await el('layout-new').click();
    const mid=()=>page.locator('#chain .stage input').first(),side=()=>page.locator('#chain input[data-parameter="gain"]'),mix=()=>page.locator('#chain input[data-parameter="mix"]');
