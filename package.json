@@ -33,6 +33,7 @@
       "native/src/dsp.hpp",
       "native/src/block_chain.hpp",
     "native/src/dynamics.hpp",
+      "native/src/catalog_reverb.hpp",
       "native/src/module_registry.hpp",
       "native/export/auv2/Bundle.cmake",
       "native/export/standalone_main.cpp",

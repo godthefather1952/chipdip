@@ -32,7 +32,7 @@ static_assert(std::atomic<double>::is_always_lock_free);
 using Values=std::array<double,N+1>;
 double plain(size_t i,double v){const auto& q=generated::params[i];return std::clamp(q.min+(q.max-q.min)*v,q.min,q.max);}
 Values defaults(){Values v{};for(size_t i=0;i<N;++i){const auto& q=generated::params[i];v[i]=(q.initial-q.min)/(q.max-q.min);}return v;}
-bool hasTail(){for(const auto& q:generated::params)if(chipdip::Stage::isFrequency(q.kind)||!std::strcmp(q.kind,"delay")||!std::strcmp(q.kind,"chorus")||!std::strcmp(q.kind,"ambience"))return true;return false;}
+bool hasTail(){for(const auto& q:generated::params)if(chipdip::Stage::isFrequency(q.kind)||!std::strcmp(q.kind,"delay")||!std::strcmp(q.kind,"chorus")||!std::strcmp(q.kind,"ambience")||chipdip::reverb::kindFor(q.kind))return true;return false;}
 double effective(size_t i,double v,double sr){double x=plain(i,v);const auto& q=generated::params[i];if(q.key==0&&chipdip::Stage::isFrequency(q.kind))x=std::min(x,std::nextafter(sr/2.,0.));return x;}
 bool valid(double v){return std::isfinite(v)&&v>=0&&v<=1;}
 size_t index(ParamID id){if(id==bypassId)return N;for(size_t i=0;i<N;++i)if(generated::params[i].id==id)return i;return N+1;}

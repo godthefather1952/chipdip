@@ -11,7 +11,8 @@ inline constexpr ParameterSpec dynRatio{1,20,4,5},expRatio{1,8,2,5},dynAttack{0.
 inline constexpr ParameterSpec detectorFrequency{2000,12000,6000,5};
 inline constexpr ParameterSpec eqGain{-18,18,0,5},eqQ{0.25,8,0.7071067811865476,5};
 inline constexpr ParameterSpec upwardRange{0,24,12,5};
-inline constexpr std::array<ModuleSpec,48> registry{{
+inline constexpr ParameterSpec reverbDamping{0,1,0.35,5};
+inline constexpr std::array<ModuleSpec,51> registry{{
  {"gain",{-36,12,0,5},{0,1,1,5}},
  {"lowpass",{40,18000,1500,5},{0,1,1,5}},
  {"saturation",{1,8,2,5},{0,1,1,5}},
@@ -60,5 +61,8 @@ inline constexpr std::array<ModuleSpec,48> registry{{
  {"stereo_tremolo",{0.1,20,4,5},{0,1,1,5}},
  {"transient_shaper",{-18,18,0,5},{0,1,1,5}},
  {"upward_compressor",{-60,0,-30,5},{0,1,1,5}},
+ {"plate_reverb",{0.2,6,1.8,5},{0,1,1,5}},
+ {"room_reverb",{0.15,3,0.7,5},{0,1,1,5}},
+ {"hall_reverb",{0.5,12,3.5,5},{0,1,1,5}},
 }};
 }
