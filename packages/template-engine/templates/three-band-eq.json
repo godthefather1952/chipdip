@@ -1,0 +1,130 @@
+{
+  "manifestVersion": 1,
+  "id": "chipdip.three-band-eq",
+  "version": "1.0.0",
+  "title": "Three-Band EQ",
+  "description": "Low shelf, mid bell and high shelf. Flat by default; boost or cut each band.",
+  "category": "eq",
+  "provenance": {
+    "origin": "original",
+    "author": "CHIPDIP project",
+    "license": "CHIPDIP-first-party",
+    "created": "2026-12-12"
+  },
+  "requires": {
+    "projectVersion": 2,
+    "moduleKinds": [
+      "high_shelf",
+      "low_shelf",
+      "parametric_bell"
+    ]
+  },
+  "exportTargets": [
+    "clap",
+    "vst3",
+    "standalone"
+  ],
+  "project": {
+    "version": 2,
+    "name": "Three-Band EQ",
+    "toneHz": 1000,
+    "inputDb": -18,
+    "modules": [
+      {
+        "id": "low",
+        "kind": "low_shelf",
+        "parameters": {
+          "value": 120,
+          "mix": 1,
+          "gain": 0,
+          "q": 0.7071067811865476
+        }
+      },
+      {
+        "id": "mid",
+        "kind": "parametric_bell",
+        "parameters": {
+          "value": 1000,
+          "mix": 1,
+          "gain": 0,
+          "q": 1
+        }
+      },
+      {
+        "id": "high",
+        "kind": "high_shelf",
+        "parameters": {
+          "value": 8000,
+          "mix": 1,
+          "gain": 0,
+          "q": 0.7071067811865476
+        }
+      }
+    ],
+    "layout": {
+      "version": 2,
+      "width": 560,
+      "height": 360,
+      "background": "#1a1c24",
+      "accent": "#4fd1c5",
+      "controls": [
+        {
+          "moduleId": "low",
+          "type": "knob",
+          "label": "Low freq",
+          "x": 40,
+          "y": 30,
+          "key": "value"
+        },
+        {
+          "moduleId": "low",
+          "type": "knob",
+          "label": "Low gain",
+          "x": 40,
+          "y": 140,
+          "key": "gain"
+        },
+        {
+          "moduleId": "mid",
+          "type": "knob",
+          "label": "Mid freq",
+          "x": 232,
+          "y": 30,
+          "key": "value"
+        },
+        {
+          "moduleId": "mid",
+          "type": "knob",
+          "label": "Mid gain",
+          "x": 232,
+          "y": 140,
+          "key": "gain"
+        },
+        {
+          "moduleId": "mid",
+          "type": "knob",
+          "label": "Mid Q",
+          "x": 232,
+          "y": 250,
+          "key": "q"
+        },
+        {
+          "moduleId": "high",
+          "type": "knob",
+          "label": "High freq",
+          "x": 424,
+          "y": 30,
+          "key": "value"
+        },
+        {
+          "moduleId": "high",
+          "type": "knob",
+          "label": "High gain",
+          "x": 424,
+          "y": 140,
+          "key": "gain"
+        }
+      ]
+    }
+  }
+}

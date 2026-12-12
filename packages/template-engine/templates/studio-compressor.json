@@ -1,0 +1,102 @@
+{
+  "manifestVersion": 1,
+  "id": "chipdip.studio-compressor",
+  "version": "1.0.0",
+  "title": "Studio Compressor",
+  "description": "Feed-forward compressor with threshold, ratio, attack, release, makeup and parallel mix.",
+  "category": "dynamics",
+  "provenance": {
+    "origin": "original",
+    "author": "CHIPDIP project",
+    "license": "CHIPDIP-first-party",
+    "created": "2026-12-12"
+  },
+  "requires": {
+    "projectVersion": 2,
+    "moduleKinds": [
+      "studio_compressor"
+    ]
+  },
+  "exportTargets": [
+    "clap",
+    "vst3",
+    "standalone"
+  ],
+  "project": {
+    "version": 2,
+    "name": "Studio Compressor",
+    "toneHz": 1000,
+    "inputDb": -12,
+    "modules": [
+      {
+        "id": "comp",
+        "kind": "studio_compressor",
+        "parameters": {
+          "value": -18,
+          "mix": 1,
+          "ratio": 4,
+          "attack": 10,
+          "release": 100,
+          "makeup": 0
+        }
+      }
+    ],
+    "layout": {
+      "version": 2,
+      "width": 680,
+      "height": 240,
+      "background": "#17191e",
+      "accent": "#ff9f43",
+      "controls": [
+        {
+          "moduleId": "comp",
+          "type": "knob",
+          "label": "Threshold",
+          "x": 16,
+          "y": 70,
+          "key": "value"
+        },
+        {
+          "moduleId": "comp",
+          "type": "knob",
+          "label": "Ratio",
+          "x": 124,
+          "y": 70,
+          "key": "ratio"
+        },
+        {
+          "moduleId": "comp",
+          "type": "knob",
+          "label": "Attack",
+          "x": 232,
+          "y": 70,
+          "key": "attack"
+        },
+        {
+          "moduleId": "comp",
+          "type": "knob",
+          "label": "Release",
+          "x": 340,
+          "y": 70,
+          "key": "release"
+        },
+        {
+          "moduleId": "comp",
+          "type": "knob",
+          "label": "Makeup",
+          "x": 448,
+          "y": 70,
+          "key": "makeup"
+        },
+        {
+          "moduleId": "comp",
+          "type": "slider",
+          "label": "Mix",
+          "x": 556,
+          "y": 70,
+          "key": "mix"
+        }
+      ]
+    }
+  }
+}
