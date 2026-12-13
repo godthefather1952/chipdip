@@ -4,6 +4,8 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
 const {execFile}=require('node:child_process'),{promisify}=require('node:util'),{randomUUID}=require('node:crypto');
 const {validateProject:validate}=require('../../packages/project-engine/project-store.cjs');
 const {createRecoveryStore,checkRevisionId}=require('../../packages/project-engine/project-recovery.cjs');
+const {encodeDocument,decodeDocument}=require('../../packages/project-engine/graph-document.cjs');
+const graphEdit=require('../../packages/project-engine/graph-edit.cjs');
 let projectStore,projectFile=null,projectBusy=false;
 async function exclusive(fn){if(projectBusy)throw Error('Project operation already running');projectBusy=true;try{return await fn();}finally{projectBusy=false;}}
 const dspArgs=p=>p.version===2?['--v2-feedback',...p.modules.flatMap(m=>[m.kind,...['value','mix','gain','q','ratio','attack','release','makeup','range','frequency','feedback'].map(k=>String(m.parameters[k]??({gain:0,q:Math.SQRT1_2,ratio:4,attack:10,release:100,makeup:0,range:80,frequency:6000,feedback:.25})[k]))])]:p.modules.flatMap(m=>[m.kind,String(m.value)]);const exec=promisify(execFile);
@@ -112,10 +114,13 @@ function setup(){
  // Project paths come only from native dialogs and stay in the main process.
  // Recovery IPC takes no path: only a restore-point ID for the current project.
  projectStore=createRecoveryStore({root:path.join(app.getPath('userData'),'recovery-v1')});
- handle('project:save',p=>{p=validate(p);return exclusive(async()=>{const r=await dialog.showSaveDialog(window,{defaultPath:'project.chipdip',filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return false;await projectStore.saveProject(r.filePath,p);projectFile=r.filePath;return true;});});
- handle('project:open',()=>exclusive(async()=>{const r=await dialog.showOpenDialog(window,{properties:['openFile'],filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return null;projectFile=r.filePaths[0];return projectStore.openProject(projectFile);}));
+ handle('project:save',(p,session)=>{p=encodeDocument(validate(p),session);return exclusive(async()=>{const r=await dialog.showSaveDialog(window,{defaultPath:'project.chipdip',filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return false;await projectStore.saveProject(r.filePath,p);projectFile=r.filePath;return true;});});
+ handle('project:open',()=>exclusive(async()=>{const r=await dialog.showOpenDialog(window,{properties:['openFile'],filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return null;projectFile=r.filePaths[0];const result=await projectStore.openProject(projectFile);if(result.status!=='ok')return result;return {...result,...decodeDocument(result.project)};}));
  handle('project:revisions',async()=>projectFile?projectStore.listRevisions(projectFile):[]);
- handle('project:restore',id=>{checkRevisionId(id);if(!projectFile)throw Error('Open a project first');return exclusive(()=>projectStore.restoreRevision(projectFile,id));});
+ handle('project:restore',id=>{checkRevisionId(id);if(!projectFile)throw Error('Open a project first');return exclusive(async()=>{const doc=await projectStore.restoreRevision(projectFile,id);return doc.schema==='chipdip.graph-project.v1'?decodeDocument(doc):doc;});});
+ handle('graph:session',(p,channels)=>graphEdit.createSession(validate(p),channels));
+ handle('graph:apply',(p,session,ops)=>graphEdit.applyTransaction(validate(p),session,ops));
+ handle('graph:refresh',(p,session)=>graphEdit.refresh(validate(p),session));
  handle('plugin:exportSource',async(p,format,identity,folderName)=>{
   if(exportBusy||buildJob)throw Error('Export already running');
   p=validate(p);

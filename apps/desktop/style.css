@@ -47,3 +47,5 @@ body.designer-focus header{position:fixed;top:0;left:0;right:0;z-index:51;backgr
 /* Keep the final action reachable on stages with multiple parameters. */
 #chain .stage{flex-wrap:wrap}
 #chain .stage>label{max-width:100%}
+
+#graph-canvas{display:block;width:100%;height:auto;border:1px solid #44444a;border-radius:6px;touch-action:none;margin:8px 0}#graph-canvas g[data-node]{cursor:grab;outline:none}#graph-canvas g[role=button]:focus rect,#graph-canvas circle:focus{stroke:#fff}#graph-canvas circle[role=button],#graph-canvas g[data-edge-from]{cursor:pointer}#graph-status,#graph-summary{color:#dcef48;font-size:12px;min-height:18px}#graph-blocked{color:#ffb4a0;font-size:12px}#graph-blocked[hidden]{display:none}#graph-diagnostics{color:#ffb4a0;font-size:12px;margin:4px 0;padding-left:18px}
