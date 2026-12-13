@@ -209,14 +209,14 @@ function clearWav(){
  for(const id of ['wav-dry','wav-wet']){const audio=$(id);audio.pause();audio.removeAttribute('src');audio.load();}
  for(const u of wavUrls)URL.revokeObjectURL(u);wavUrls=[];$('wav-preview').hidden=true;$('wav-ab-level').textContent='';
 }
-$('wav-process').onclick=()=>run(async()=>{
+function processAudioFile(file){return run(async()=>{
  const b=$('wav-process');if(b.disabled)return;await graphQueue;graphGuard();b.disabled=true;clearWav();
- const p=project();$('wav-status').textContent='Choose a WAV file…';
+ const p=project();$('wav-status').textContent=file?'Importing local audio…':'Choose an audio file…';
  try{
-  const r=await api.processFile(p);
+  const r=await (file?api.dropAudio(p,file):api.processFile(p));
   if(!r){$('wav-status').textContent='Canceled.';return;}
   await graphQueue;if(graphBlocks()||JSON.stringify(p)!==JSON.stringify(project())){$('wav-status').textContent='Project changed; process again.';return;}
-  const AB=window.ChipdipPreviewAB,pair=AB.prepare(Uint8Array.from(r.dry),Uint8Array.from(r.wet));
+  const AB=window.ChipdipPreviewAB,pair=AB.prepare(Uint8Array.from(r.dry),Uint8Array.from(r.wet),{expanded:true});
   for(const [id,bytes] of [['wav-dry',r.dry],['wav-wet',r.wet]]){const u=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));wavUrls.push(u);$(id).src=u;}
   drawPreviewAnalysis(pair);
   abPair=pair;$('wav-match').disabled=!pair.available;$('wav-match').checked=pair.available;
@@ -226,8 +226,13 @@ $('wav-process').onclick=()=>run(async()=>{
   $('wav-preview').hidden=false;const m=r.metrics;showAB();
   $('wav-metrics').textContent=m.sampleRate+' Hz · '+m.channels+' channels · dry '+m.inputRmsDb.toFixed(2)+' dBFS RMS · wet '+m.outputRmsDb.toFixed(2)+' dBFS RMS · clipped samples '+m.clippedSamples;
   $('wav-status').textContent='Processed locally.';
- }catch(e){clearWav();$('wav-status').textContent=e.message||'WAV processing failed.';}finally{b.disabled=false;}
-});
+ }catch(e){clearWav();$('wav-status').textContent=e.message||'Audio processing failed.';}finally{b.disabled=false;}
+});}
+$('wav-process').onclick=()=>processAudioFile();
+const audioDrop=$('wav-drop');
+audioDrop.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='copy';audioDrop.classList.add('active');});
+audioDrop.addEventListener('dragleave',()=>audioDrop.classList.remove('active'));
+audioDrop.addEventListener('drop',e=>{e.preventDefault();audioDrop.classList.remove('active');const files=e.dataTransfer.files;if(files.length!==1){$('wav-status').textContent='Drop exactly one local audio file.';return;}void processAudioFile(files[0]);});
 for(const [a,b] of [['wav-dry','wav-wet'],['wav-wet','wav-dry']])$(a).addEventListener('play',()=>{stopAB();$(b).pause();});
 async function playAB(){
  const m=abMonitor;if(!m)return;

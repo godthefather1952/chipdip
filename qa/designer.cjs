@@ -421,9 +421,9 @@ async function run(){
 
   await check('W05 malformed and oversized WAV rejected without leaking temp audio',async()=>{
    const before=await w05Temp();
-   const bad24=w05Wav(48000,2,4800,()=>0,24),truncated=w05Wav(48000,2,4800,()=>100).subarray(0,1000),oversized=Buffer.alloc(12*1024*1024+2);
+   const bad24=w05Wav(48000,2,4800,()=>0,24),truncated=w05Wav(48000,2,4800,()=>100).subarray(0,1000),oversized=Buffer.alloc(64*1024*1024+2);
    oversized.write('RIFF');oversized.writeUInt32LE(oversized.length-8,4);oversized.write('WAVE',8);
-   for(const [name,bytes,message] of [['w05-24bit.wav',bad24,'WAV processing failed'],['w05-truncated.wav',truncated,'WAV processing failed'],['w05-oversized.wav',oversized,'WAV must be 12 MiB or less']]){
+   for(const [name,bytes,message] of [['w05-24bit.wav',bad24,'Audio import failed'],['w05-truncated.wav',truncated,'Audio import failed'],['w05-oversized.wav',oversized,'Audio must be 64 MiB or less']]){
     const file=path.join(work,name);await fs.writeFile(file,bytes);await w05Select(file);
     try{
      await el('wav-process').click();await waitText('wav-status',message);

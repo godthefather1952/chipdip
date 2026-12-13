@@ -83,26 +83,32 @@ function setup(){
   if(aiBusy)throw Error('AI generation already running');const base=validate(current);aiBusy=true;
   try{const result=await localAdvancedAI.generate(description,{base,includeDraft:true});return result.draft;}finally{aiBusy=false;}
  });
- handle('audio:processFile',async(p)=>{
+ const audioMax=64*1024*1024,audioExtensions=['wav','mp3','flac'];
+ async function processAudio(p,dropped){
   p=validate(p);if(busy)throw Error('Audio processing already running');busy=true;let dir;
   try{
-   const selected=await dialog.showOpenDialog(window,{properties:['openFile'],filters:[{name:'PCM16 WAV audio',extensions:['wav']}]});
-   if(selected.canceled)return null;
-   const source=await fs.open(selected.filePaths[0],'r');let dry;
+   let file=dropped;
+   if(file===undefined){const selected=await dialog.showOpenDialog(window,{properties:['openFile'],filters:[{name:'Supported audio',extensions:audioExtensions}]});if(selected.canceled)return null;file=selected.filePaths[0];}
+   if(typeof file!=='string'||!path.isAbsolute(file)||!audioExtensions.includes(path.extname(file).slice(1).toLowerCase()))throw Error('Choose a local WAV, MP3 or FLAC audio file.');
+   const source=await fs.open(file,'r');let data;
    try{
-    const stat=await source.stat();if(!stat.isFile()||stat.size<44||stat.size>12*1024*1024)throw Error('WAV must be 12 MiB or less');
-    dry=Buffer.alloc(stat.size);let offset=0;
-    while(offset<dry.length){const r=await source.read(dry,offset,dry.length-offset,offset);if(!r.bytesRead)throw Error('File changed during read');offset+=r.bytesRead;}
+    const stat=await source.stat();if(!stat.isFile()||stat.size<4||stat.size>audioMax)throw Error('Audio must be 64 MiB or less');
+    data=Buffer.alloc(stat.size);let offset=0;
+    while(offset<data.length){const r=await source.read(data,offset,data.length-offset,offset);if(!r.bytesRead)throw Error('File changed during read');offset+=r.bytesRead;}
     const extra=Buffer.alloc(1);if((await source.read(extra,0,1,offset)).bytesRead)throw Error('File changed during read');
    }finally{await source.close();}
-   dir=await fs.mkdtemp(path.join(os.tmpdir(),'chipdip-wav-'));const input=path.join(dir,'input.wav'),output=path.join(dir,'output.wav');
-   await fs.writeFile(input,dry,{mode:0o600,flag:'wx'});
-   let result;try{result=await exec(nativeBin('chipdip-wav-process'),[input,output,...dspArgs(p)],{timeout:30000,maxBuffer:65536,windowsHide:true});}catch{throw Error('WAV processing failed. Use PCM16 mono/stereo, 44.1/48/96 kHz, up to 30 seconds.');}
+   dir=await fs.mkdtemp(path.join(os.tmpdir(),'chipdip-wav-'));const original=path.join(dir,'source.audio'),input=path.join(dir,'input.wav'),output=path.join(dir,'output.wav');
+   await fs.writeFile(original,data,{mode:0o600,flag:'wx'});data=null;
+   const bin=nativeBin('chipdip-wav-process'),options={timeout:120000,maxBuffer:65536,windowsHide:true};
+   try{await exec(bin,['--decode-import',original,input],options);}catch{throw Error('Audio import failed. Use supported mono/stereo WAV, MP3 or FLAC, up to 120 seconds and 64 MiB decoded, at 44.1/48/88.2/96/176.4/192 kHz.');}
+   let result;try{result=await exec(bin,['--playground',input,output,...dspArgs(p)],options);}catch{throw Error('WAV processing failed. Check project parameters and sample rate.');}
    const metrics=JSON.parse(result.stdout);
-   const size=await fs.stat(output);if(size.size<44||size.size>12*1024*1024)throw Error('Invalid processed WAV');
-   return {metrics,dry:Uint8Array.from(dry),wet:Uint8Array.from(await fs.readFile(output))};
+   for(const f of [input,output]){const size=await fs.stat(f);if(size.size<44||size.size>audioMax)throw Error('Invalid processed WAV');}
+   return {metrics,dry:Uint8Array.from(await fs.readFile(input)),wet:Uint8Array.from(await fs.readFile(output))};
   }finally{busy=false;if(dir)await fs.rm(dir,{recursive:true,force:true,maxRetries:10,retryDelay:200});}
- });
+ }
+ handle('audio:processFile',p=>processAudio(p));
+ handle('audio:dropFile',(p,file)=>processAudio(p,file));
  async function importPlugin(selected){
   if(pluginBusy)throw Error('Plugin inspection already running');pluginBusy=true;
   try{return await pluginStore.upsert(await inspectPlugin(selected));}finally{pluginBusy=false;}

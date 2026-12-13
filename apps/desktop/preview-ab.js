@@ -6,8 +6,8 @@
  // Declared bounds for the monitor RMS match. RMS is not LUFS.
  const limits=Object.freeze({minRmsDb:-80,maxMatchDb:40});
  const fullScale=v=>v===32767||v===-32768;
- function parsePcm(bytes){
-  if(!(bytes instanceof Uint8Array)||bytes.byteLength<44||bytes.byteLength>12*1024*1024)throw Error('Invalid preview size');
+ function parsePcm(bytes,{expanded=false}={}){
+  if(!(bytes instanceof Uint8Array)||bytes.byteLength<44||bytes.byteLength>(expanded?64:12)*1024*1024)throw Error('Invalid preview size');
   const d=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),tag=(p,s)=>[...s].every((c,i)=>d.getUint8(p+i)===c.charCodeAt(0));
   if(!tag(0,'RIFF')||!tag(8,'WAVE')||d.getUint32(4,true)+8!==d.byteLength)throw Error('Invalid RIFF preview');
   let fmt,offset,length;
@@ -16,25 +16,27 @@
    const n=d.getUint32(p+4,true),start=p+8,end=start+n+(n&1);
    if(end>d.byteLength)throw Error('Invalid preview chunk');
    if(tag(p,'fmt ')){
-    if(fmt||n<16||d.getUint16(start,true)!==1||d.getUint16(start+14,true)!==16)throw Error('PCM16 preview required');
+    if(fmt||n<16)throw Error('PCM16 preview required');
+    const format=d.getUint16(start,true),bits=d.getUint16(start+14,true),stride=bits/8;
+    if(!(format===1&&bits===16)&&!(expanded&&format===3&&bits===32))throw Error('PCM16 preview required');
     const channels=d.getUint16(start+2,true),rate=d.getUint32(start+4,true);
-    if(![1,2].includes(channels)||![44100,48000,96000].includes(rate)||d.getUint16(start+12,true)!==channels*2||d.getUint32(start+8,true)!==rate*channels*2)throw Error('Invalid preview format');
-    fmt={channels,rate};
+    if(![1,2].includes(channels)||!(expanded?[44100,48000,88200,96000,176400,192000]:[44100,48000,96000]).includes(rate)||d.getUint16(start+12,true)!==channels*stride||d.getUint32(start+8,true)!==rate*channels*stride)throw Error('Invalid preview format');
+    fmt={channels,rate,format,bits,stride};
    }else if(tag(p,'data')){if(offset!==undefined)throw Error('Duplicate preview data');offset=start;length=n;}
    p=end;
   }
-  if(!fmt||offset===undefined||!length||length%(fmt.channels*2)||length/(fmt.channels*2)>30*fmt.rate)throw Error('Invalid preview data');
-  const frames=length/(fmt.channels*2),planes=Array.from({length:fmt.channels},()=>new Float32Array(frames));let sum=0,peak=0,clipped=0;
+  if(!fmt||offset===undefined||!length||length%(fmt.channels*fmt.stride)||length/(fmt.channels*fmt.stride)>(expanded?120:30)*fmt.rate)throw Error('Invalid preview data');
+  const frames=length/(fmt.channels*fmt.stride),planes=Array.from({length:fmt.channels},()=>new Float32Array(frames));let sum=0,peak=0,clipped=0;
   for(let i=0;i<frames;i++)for(let c=0;c<fmt.channels;c++){
-   const v=d.getInt16(offset+(i*fmt.channels+c)*2,true),x=v/32768;planes[c][i]=x;sum+=x*x;
-   if(Math.abs(x)>peak)peak=Math.abs(x);if(fullScale(v))clipped++;
+   const pos=offset+(i*fmt.channels+c)*fmt.stride,v=fmt.format===3?d.getFloat32(pos,true):d.getInt16(pos,true),x=fmt.format===3?v:v/32768;if(!Number.isFinite(x)||Math.abs(x)>1)throw Error('Invalid normalized preview sample');planes[c][i]=x;sum+=x*x;
+   if(Math.abs(x)>peak)peak=Math.abs(x);if(fmt.format===3?Math.abs(x)===1:fullScale(v))clipped++;
   }
   return {...fmt,frames,planes,rms:Math.sqrt(sum/(frames*fmt.channels)),peak,clipped};
  }
  const db=x=>20*Math.log10(x);
- function prepare(dryBytes,wetBytes){
-  const dry=parsePcm(dryBytes),wet=parsePcm(wetBytes);
-  if(dry.rate!==wet.rate||dry.channels!==wet.channels||dry.frames!==wet.frames)throw Error('Preview pair format mismatch');
+ function prepare(dryBytes,wetBytes,options){
+  const dry=parsePcm(dryBytes,options),wet=parsePcm(wetBytes,options);
+  if(dry.rate!==wet.rate||dry.channels!==wet.channels||dry.frames!==wet.frames||dry.format!==wet.format)throw Error('Preview pair format mismatch');
   const floor=10**(limits.minRmsDb/20);let reason=null;
   // Silence guard: below the floor the ratio is dominated by quantization noise, so no match is offered.
   if(!(dry.rms>=floor&&wet.rms>=floor))reason='silent';

@@ -1,12 +1,12 @@
 'use strict';
 // Analysis of decoded local PCM; no live callback, file access or provider.
 (function(root){
-const RATES=[44100,48000,88200,96000,192000];
+const RATES=[44100,48000,88200,96000,176400,192000];
 const db=x=>x===0?null:20*Math.log10(x);
-function analyzePreview({rate,planes},{buckets=256,fftSize=4096,offset=0}={}){
+function analyzePreview({rate,planes,format=1},{buckets=256,fftSize=4096,offset=0}={}){
  if(!RATES.includes(rate)||!Array.isArray(planes)||![1,2].includes(planes.length)||!Number.isInteger(buckets)||buckets<1||buckets>1024||![256,512,1024,2048,4096].includes(fftSize))throw Error('Invalid analysis configuration');
  const frames=planes[0]?.length;
- if(!Number.isInteger(frames)||frames<1||frames>rate*30||planes.some(p=>!(p instanceof Float32Array)&&!(p instanceof Float64Array)||p.length!==frames)||!Number.isInteger(offset)||offset<0||offset>=frames)throw Error('Invalid PCM planes or offset');
+ if(!Number.isInteger(frames)||frames<1||frames>rate*120||frames*planes.length*4>128*1024*1024||planes.some(p=>!(p instanceof Float32Array)&&!(p instanceof Float64Array)||p.length!==frames)||!Number.isInteger(offset)||offset<0||offset>=frames)throw Error('Invalid PCM planes or offset');
  const count=Math.min(buckets,frames);let cross=0,energyL=0,energyR=0;
  const channels=planes.map((samples,ch)=>{
   let peak=0,sum=0,fullScaleSamples=0;const wave=[];
@@ -14,7 +14,7 @@ function analyzePreview({rate,planes},{buckets=256,fftSize=4096,offset=0}={}){
    const start=Math.floor(b*frames/count),end=Math.floor((b+1)*frames/count);let min=Infinity,max=-Infinity;
    for(let i=start;i<end;i++){
     const x=samples[i];if(!Number.isFinite(x)||Math.abs(x)>1)throw Error('Invalid normalized PCM sample');
-    min=Math.min(min,x);max=Math.max(max,x);peak=Math.max(peak,Math.abs(x));sum+=x*x;if(x<=-1||x>=32767/32768)fullScaleSamples++;
+    min=Math.min(min,x);max=Math.max(max,x);peak=Math.max(peak,Math.abs(x));sum+=x*x;if(x<=-1||x>=(format===3?1:32767/32768))fullScaleSamples++;
     if(ch===1){cross+=planes[0][i]*x;energyL+=planes[0][i]**2;energyR+=x*x;}
    }
    wave.push({start,end,min,max});
