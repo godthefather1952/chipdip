@@ -12,12 +12,15 @@ const {registry}=require('../../packages/plugin-intelligence/registry.cjs');
 const {presetStore}=require('../../packages/preset-engine/presets.cjs');
 const {parseProposal,proposalContract}=require('../../packages/ai-engine/proposal.cjs');
 const {createEngine}=require('../../packages/ai-engine/engine.cjs');
+const templates=require('../../packages/template-engine/index.cjs');
 const {makeOllamaAdapter}=require('../../packages/ai-engine/ollama.cjs');
 const {plan,exportSource}=require('../../packages/export-engine/clap.cjs');
 const {vstPlan,exportVst3}=require('../../packages/export-engine/vst3.cjs');
 const {layoutPlan}=require('../../packages/export-engine/layout.cjs');
-let window,latest=null,busy=false,pluginStore,pluginBusy=false,presets,aiBusy=false,exportBusy=false;
+let window,latest=null,busy=false,pluginStore,pluginBusy=false,presets,aiBusy=false,exportBusy=false,sourceExplorer=null;
+const {createSourceExplorer}=require('../../packages/code-studio/source-explorer.cjs');
 const localAI=createEngine(makeOllamaAdapter());
+const localAdvancedAI=require('../../packages/ai-engine/proposal-engine-v2.cjs').createProposalEngine(makeOllamaAdapter({proposalVersion:2}));
 const {configureResources,nativeExecutable:nativeBin}=require('../../packages/build-engine/resources.cjs');
 configureResources({packaged:app.isPackaged,resourcesPath:process.resourcesPath});
 const library=()=>path.join(app.getPath('userData'),'intelligence-v1.json');
@@ -55,11 +58,28 @@ function setup(){
  handle('preset:list',()=>presets.list());
  handle('preset:save',(name,project)=>presets.save(name,project));
  handle('preset:remove',id=>presets.remove(id));
+ // W06 templates: fixed bundled catalog; instances get fresh IDs and pass the canonical validator.
+ handle('template:list',()=>templates.list());
+ handle('template:instantiate',id=>exclusive(()=>{
+  if(typeof id!=='string')throw Error('Invalid template');
+  const draft=validate(templates.instantiate(id,{nonce:randomUUID()}).project);
+  // A new unsaved project must never restore over the previous file.
+  projectFile=null;
+  return draft;
+ }));
  handle('proposal:parse',raw=>parseProposal(raw));
+ const review=require('./proposal-review.cjs').createReview();
+ handle('proposal:preview',review.preview);
+ handle('proposal:apply',review.apply);
+ handle('proposal:example-v2',review.example);
  handle('proposal:contract',()=>proposalContract());
  handle('ai:generate',async(description)=>{
   if(aiBusy)throw Error('AI generation already running');aiBusy=true;
   try{return await localAI.generateProject(description);}finally{aiBusy=false;}
+ });
+ handle('ai:generate-v2',async(description,current)=>{
+  if(aiBusy)throw Error('AI generation already running');const base=validate(current);aiBusy=true;
+  try{const result=await localAdvancedAI.generate(description,{base,includeDraft:true});return result.draft;}finally{aiBusy=false;}
  });
  handle('audio:processFile',async(p)=>{
   p=validate(p);if(busy)throw Error('Audio processing already running');busy=true;let dir;
@@ -115,9 +135,13 @@ function setup(){
    if(selected.canceled)return null;
    const destination=path.join(selected.filePaths[0],folderName);
    try{await (format==='clap'?exportSource:exportVst3)(p,identity,destination);}catch(e){if(e.code==='EEXIST')throw Error('That source folder already exists. Choose a new folder name.');throw e;}
-   return {format,folderName,destination,warnings};
+   sourceExplorer=null;
+   let sourceViewError;try{sourceExplorer=await createSourceExplorer(destination);}catch(e){sourceViewError=String(e.message||e).slice(0,200);}
+   return {format,folderName,destination,warnings,sourceViewError};
   }finally{exportBusy=false;}
  });
+ handle('source:list',async()=>{const e=sourceExplorer;if(!e)throw Error('Generate plugin source first.');const result=await e.list();if(e!==sourceExplorer)throw Error('Source export changed');return result;});
+ handle('source:read',async(name)=>{const e=sourceExplorer;if(!e)throw Error('Generate plugin source first.');const result=await e.read(name);if(e!==sourceExplorer)throw Error('Source export changed');return result;});
  handle('audio:render',async(p)=>{
   p=validate(p);if(busy)throw Error('Render already running');busy=true;latest=null;let dir;
   try{dir=await fs.mkdtemp(path.join(os.tmpdir(),'chipdip-'));const wav=path.join(dir,'tone.wav');
@@ -131,6 +155,6 @@ function setup(){
  handle('library:list',readLibrary);
  handle('library:save',async()=>{if(busy||!latest)throw Error('Render a tone first');busy=true;try{const records=await readLibrary();if(!records.some(r=>r.id===latest.id)){records.unshift(latest);await writeLibrary(records.slice(0,500));}return records.slice(0,500);}finally{busy=false;}});
 }
-function create(){window=new BrowserWindow({width:1200,height:820,minWidth:760,minHeight:600,backgroundColor:'#141416',webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true}});window.webContents.setWindowOpenHandler(()=>({action:'deny'}));window.webContents.on('will-navigate',e=>e.preventDefault());window.on('closed',()=>{buildJob?.abort();artifacts.clear();window=null;});window.loadFile(path.join(__dirname,'index.html'));}
+function create(){window=new BrowserWindow({width:1200,height:820,minWidth:760,minHeight:600,backgroundColor:'#141416',webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true}});window.webContents.setWindowOpenHandler(()=>({action:'deny'}));window.webContents.on('will-navigate',e=>e.preventDefault());window.on('closed',()=>{buildJob?.abort();artifacts.clear();sourceExplorer=null;window=null;});window.loadFile(path.join(__dirname,'index.html'));}
 app.whenReady().then(()=>{setup();create();app.on('activate',()=>{if(!window)create();});});
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});

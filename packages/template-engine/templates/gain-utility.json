@@ -1,0 +1,66 @@
+{
+  "manifestVersion": 1,
+  "id": "chipdip.gain-utility",
+  "version": "1.0.0",
+  "title": "Gain Utility",
+  "description": "Clean level trim with a wet-mix control. Unity gain by default.",
+  "category": "utility",
+  "provenance": {
+    "origin": "original",
+    "author": "CHIPDIP project",
+    "license": "CC0-1.0",
+    "created": "2026-12-12"
+  },
+  "requires": {
+    "projectVersion": 2,
+    "moduleKinds": [
+      "gain"
+    ]
+  },
+  "exportTargets": [
+    "clap",
+    "vst3",
+    "standalone"
+  ],
+  "project": {
+    "version": 2,
+    "name": "Gain Utility",
+    "toneHz": 440,
+    "inputDb": -18,
+    "modules": [
+      {
+        "id": "gain",
+        "kind": "gain",
+        "parameters": {
+          "value": 0,
+          "mix": 1
+        }
+      }
+    ],
+    "layout": {
+      "version": 2,
+      "width": 320,
+      "height": 240,
+      "background": "#1b1d22",
+      "accent": "#dcef48",
+      "controls": [
+        {
+          "moduleId": "gain",
+          "type": "knob",
+          "label": "Gain",
+          "x": 40,
+          "y": 70,
+          "key": "value"
+        },
+        {
+          "moduleId": "gain",
+          "type": "slider",
+          "label": "Mix",
+          "x": 184,
+          "y": 70,
+          "key": "mix"
+        }
+      ]
+    }
+  }
+}

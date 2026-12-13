@@ -280,6 +280,23 @@ async function run() {
       assert.match(text, /Preview-clipped frames 0/);
     });
 
+    await check('Live v2 local AI generates bound layout, preview, apply, native render and undo',async()=>{
+      const prior=await el('name').inputValue();
+      await el('ai-prompt').fill('Create a new project named Advanced Gain. Use a 1000 Hz tone at -18 dBFS. Exactly one gain stage, ID gain1, value -6 and mix 1. Panel 320 by 240, background #202024, accent #dcef48. Exactly one knob called Gain bound to gain1 value at x=40 y=40. No other modules or controls.');
+      await el('ai-generate-v2').click();await waitDraft();
+      const raw=JSON.parse(await el('proposal-json').inputValue());
+      assert.equal(raw.schema,'chipdip.project-proposal.v2');assert.equal(raw.project.name,'Advanced Gain');
+      assert.equal(raw.project.stages.length,1);assert.equal(raw.project.stages[0].module,'gain');assert.equal(raw.project.stages[0].parameters.value,-6);
+      assert.equal(raw.project.controls.length,1);assert.equal(raw.project.controls[0].parameter,'value');
+      await el('proposal-apply').click();await waitText('proposal-status','Full project replacement');assert.equal(await el('name').inputValue(),prior);
+      await el('proposal-apply').click();await waitText('proposal-status','Validated project applied');assert.equal(await el('name').inputValue(),'Advanced Gain');
+      assert.equal(await control().count(),1);assert.equal(await control().getAttribute('data-module'),raw.project.stages[0].id);
+      await measureGain(-6);await el('save').click();await waitText('status','Project saved.');
+      const saved=JSON.parse(await fs.readFile(path.join(work,'layout.chipdip'),'utf8'));assert.equal(saved.version,2);assert.equal(saved.modules[0].parameters.value,-6);
+      assert.equal(saved.layout.controls[0].moduleId,saved.modules[0].id);
+      await el('proposal-undo').click();await waitText('proposal-status','Previous project restored.');assert.equal(await el('name').inputValue(),prior);await measureGain(-6);
+      await close();await launch();await el('open').click();await waitText('status','Project opened.');assert.equal(await el('name').inputValue(),'Advanced Gain');await measureGain(-6);
+    });
     await check('No uncaught renderer errors', async () => assert.deepEqual(pageErrors, []));
 
   } catch (e) {
