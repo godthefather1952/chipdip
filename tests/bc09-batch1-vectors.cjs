@@ -7,11 +7,13 @@ const distortionKinds=['soft_clipper','hard_clipper','overdrive','tube_saturatio
 const modulationKinds=['vibrato','flanger','phaser','ring_modulator','auto_filter','harmonic_tremolo','auto_pan','stereo_tremolo'];
 const a9Kinds=['transient_shaper','upward_compressor'];
 // Master Plan V4 catalog utilities DSP-044 pan, DSP-046 mono, DSP-047 polarity: exact real 2x2 stereo matrices.
+const graphicCenters=[62.5,125,250,500,1000,2000,4000,8000],graphicKeys=graphicCenters.slice(1).map(f=>'graphic_band_'+f);
 const utilityKinds=['pan','mono','polarity_invert','mid_side'];
 const gainKinds=new Set([...kinds.slice(3,6),'tilt_eq']),qKinds=new Set([...kinds.slice(3),'resonant_lowpass','resonant_highpass']),q0=Math.SQRT1_2;
 const delayKinds=['feedback_delay','ping_pong_delay','rotary_speaker'];
 const reverbKinds=['plate_reverb','room_reverb','hall_reverb'];
 const mutations={
+ graphic_eq:['block_chain.hpp','if(db[k]!=0)wet=stage.process(wet);','if(db[k]!=0&&k!=3)wet=stage.process(wet);'],
  feedback_delay:['dsp.hpp','buffer[cursor]=x+delayFeedback*y;cursor=(cursor+1)%buffer.size();return .75*x+.25*y;','buffer[cursor]=x+.8*delayFeedback*y;cursor=(cursor+1)%buffer.size();return .75*x+.25*y;'],
  ping_pong_delay:['block_chain.hpp','fb*tap[channels.size()==2?1-c:c]','fb*tap[c]'],
  rotary_speaker:['dsp.hpp','rate*(.0025+.00075*horn)','rate*(.0025+.0005*horn)'],
@@ -94,7 +96,7 @@ function distortionTransfer(kind,v,x){
  }
 }
 function project(kind){const spec=registry[kind].parameters;return {version:2,name:'Batch '+kind,toneHz:440,inputDb:-18,modules:[{id:'batch-'+kind,kind,parameters:Object.fromEntries(Object.entries(spec).map(([k,v])=>[k,v.default]))}]};}
-function entries(){return [...kinds,...advancedKinds,...distortionKinds,...modulationKinds].flatMap((kind,i)=>[false,true].map(defect=>({p:project(kind),id:'batch'+i+(defect?'mutant':'good'),subtype:'B'+String(i*2+Number(defect)).padStart(3,'0'),batch:kind,defect}))).concat(a9Kinds.flatMap((kind,i)=>[false,true].map(defect=>({p:project(kind),id:'a9d'+i+(defect?'mutant':'good'),subtype:'N'+String(i*2+Number(defect)).padStart(3,'0'),batch:kind,defect})))).concat(reverbKinds.flatMap((kind,i)=>[false,true].map(defect=>({p:project(kind),id:'a12verb'+i+(defect?'mutant':'good'),subtype:'R'+String(i*2+Number(defect)).padStart(3,'0'),batch:kind,defect})))).concat(delayKinds.flatMap((kind,i)=>[false,true].map(defect=>({p:project(kind),id:'a11time'+i+(defect?'mutant':'good'),subtype:'T'+String(i*2+Number(defect)).padStart(3,'0'),batch:kind,defect})))).concat(utilityKinds.flatMap((kind,i)=>[false,true].map(defect=>({p:project(kind),id:'a8util'+i+(defect?'mutant':'good'),subtype:'U'+String(i*2+Number(defect)).padStart(3,'0'),batch:kind,defect}))));}
+function entries(){return [...kinds,...advancedKinds,...distortionKinds,...modulationKinds].flatMap((kind,i)=>[false,true].map(defect=>({p:project(kind),id:'batch'+i+(defect?'mutant':'good'),subtype:'B'+String(i*2+Number(defect)).padStart(3,'0'),batch:kind,defect}))).concat(a9Kinds.flatMap((kind,i)=>[false,true].map(defect=>({p:project(kind),id:'a9d'+i+(defect?'mutant':'good'),subtype:'N'+String(i*2+Number(defect)).padStart(3,'0'),batch:kind,defect})))).concat(reverbKinds.flatMap((kind,i)=>[false,true].map(defect=>({p:project(kind),id:'a12verb'+i+(defect?'mutant':'good'),subtype:'R'+String(i*2+Number(defect)).padStart(3,'0'),batch:kind,defect})))).concat(delayKinds.flatMap((kind,i)=>[false,true].map(defect=>({p:project(kind),id:'a11time'+i+(defect?'mutant':'good'),subtype:'T'+String(i*2+Number(defect)).padStart(3,'0'),batch:kind,defect})))).concat(utilityKinds.flatMap((kind,i)=>[false,true].map(defect=>({p:project(kind),id:'a8util'+i+(defect?'mutant':'good'),subtype:'U'+String(i*2+Number(defect)).padStart(3,'0'),batch:kind,defect})))).concat([false,true].map(defect=>({p:project('graphic_eq'),id:'a10eq'+(defect?'mutant':'good'),subtype:defect?'Q001':'Q000',batch:'graphic_eq',defect})));}
 async function mutate(folder,kind){const [name,before,after]=mutations[kind],file=path.join(folder,name),s=await fs.readFile(file,'utf8');assert.equal(s.split(before).length,2,'unique mutation anchor '+kind);await fs.writeFile(file,s.replace(before,after));}
 const mul=(a,b)=>[a[0]*b[0]-a[1]*b[1],a[0]*b[1]+a[1]*b[0]];
 const C=(r,i=0)=>[r,i],add=(a,b)=>C(a[0]+b[0],a[1]+b[1]),scale=(a,x)=>C(a[0]*x,a[1]*x),div=(a,b)=>{const d=b[0]**2+b[1]**2;return C((a[0]*b[0]+a[1]*b[1])/d,(a[1]*b[0]-a[0]*b[1])/d);};
@@ -127,6 +129,7 @@ function matrix(kind,rate,value,mix,gain,q,hz){
  const wet=add(C(1-mix),scale(h,mix));return [wet,C(0),C(0),wet];
 }
 function cases(kind){
+ if(kind==='graphic_eq')return [44100,48000,88200,96000,192000].flatMap(rate=>[[[0,0,0,0,0,0,0,0],1,1000],[[6,-5,4,-3,2,-7,8,-9],.65,500],[[0,0,0,12,0,0,0,0],1,500],[[0,0,0,0,0,0,0,-12],1,8000],[[12,0,0,0,0,0,0,0],1,62.5],[[6,-5,4,-3,2,-7,8,-9],0,250]].map(([g,mix,hz])=>({kind,rate,value:g[0],mix,gain:0,q:q0,hz,matrix:[...g.slice(1),0],...Object.fromEntries(graphicKeys.map((k,i)=>[k,g[i+1]]))})));
  if(delayKinds.includes(kind))return [44100,48000,88200,96000,192000].flatMap(rate=>{
  const settings=kind==='rotary_speaker'?[[1.5,1,.25],[4,.5,.25],[4,0,.25],[6,1,.25]]:kind==='feedback_delay'?[[75,1,.25],[20,.5,.5],[20,0,.8],[20,1,.8]]:[[250,1,.25],[40,.5,.5],[40,0,.8],[40,1,.8]];
  return settings.map(([value,mix,feedback])=>({kind,rate,value,mix,feedback,gain:0,q:q0,hz:0,matrix:[feedback,0,0,0,0,0,0,0]}));});
@@ -177,7 +180,10 @@ function reverbOracle(row){
   for(let c=0;c<2;c++)out[2*i+c]=x[c]+row.mix*(wet[c]-x[c]);
  }return out;
 }
-function expected(row,frame){
+function expected(row,frame){if(row.kind==='graphic_eq'){
+ if(!row.graphicH){let H=C(1);for(let k=0;k<8;k++){const p=C(0,Math.tan(Math.PI*row.hz/row.rate)/Math.tan(Math.PI*graphicCenters[k]/row.rate)),A=10**((k?row.matrix[k-1]:row.value)/40),p2=mul(p,p),d=Math.SQRT2;H=mul(H,div(add(add(p2,scale(p,A/d)),C(1)),add(add(p2,scale(p,1/(A*d))),C(1))));}row.graphicH=add(C(1-row.mix),scale(H,row.mix));}
+ const w=2*Math.PI*row.hz*frame/row.rate,[re,im]=row.graphicH;return [.08*(re*Math.cos(w)-im*Math.sin(w)),.055*(re*Math.cos(w+.8)-im*Math.sin(w+.8))];
+ }
  if(delayKinds.includes(row.kind)){
   if(!row.oracle){const n=Math.floor(row.rate*.4)+2048;row.oracle=new Float64Array(n*2);
    const w=[new Float64Array(n),new Float64Array(n)],lo=[new Float64Array(n),new Float64Array(n)],low=[0,0],a=Math.exp(-2*Math.PI*800/row.rate),D=Math.round(row.rate*row.value/1000);
