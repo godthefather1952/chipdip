@@ -179,6 +179,13 @@ function createRecoveryStore({root,io=fs,platform=process.platform,now=Date.now}
   await fsyncDir(path.dirname(path.resolve(file)));
   return saved;
  }
- return Object.freeze({saveProject,openProject,listRevisions,restoreRevision,recordRevision});
+ // Read-only comparison of two verified restore points. The renderer never supplies a path.
+ async function compareRevisions(file,leftId,rightId){
+  checkProjectPath(file);checkRevisionId(leftId);checkRevisionId(rightId);
+  const dir=await projectDir(file);if(!dir)throw Error('No restore points for this project');
+  const left=await readRevision(dir,leftId),right=await readRevision(dir,rightId);
+  return require('./revision-diff.cjs').compareDocuments(left,right);
+ }
+ return Object.freeze({saveProject,openProject,listRevisions,restoreRevision,recordRevision,compareRevisions});
 }
 module.exports={createRecoveryStore,checkRevisionId,MAX_REVISIONS,MAX_PROJECTS,MAX_QUARANTINE};
