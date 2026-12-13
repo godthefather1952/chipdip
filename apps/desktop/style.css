@@ -43,3 +43,13 @@ textarea{width:100%;resize:vertical;min-height:120px;font:12px ui-monospace,mono
 #layout-workspace.focus .designer-panel{max-height:calc(100vh - 235px)}
 #layout-focus[aria-pressed=true]{border-color:#dcef48;color:#dcef48}
 body.designer-focus header{position:fixed;top:0;left:0;right:0;z-index:51;background:#141416}body.designer-focus{overflow:hidden}
+
+/* Parameter-rich DSP stages must wrap inside their grid column. Keep the library
+   from overlapping an overflowing stage's real remove/reorder hit targets. */
+main>section{min-width:0}
+#chain .stage{flex-wrap:wrap;min-width:0;max-width:100%}
+#chain .stage>span{flex:1 1 120px;min-width:0;overflow-wrap:anywhere}
+#chain .stage>label{flex:0 1 92px;min-width:0;margin:0;overflow-wrap:anywhere}
+#chain .stage input{min-width:0;max-width:100%;margin-left:0}
+#chain .stage>input{flex:0 1 92px}
+#chain .stage>button{flex:0 0 auto}
