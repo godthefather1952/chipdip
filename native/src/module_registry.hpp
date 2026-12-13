@@ -13,7 +13,7 @@ inline constexpr ParameterSpec eqGain{-18,18,0,5},eqQ{0.25,8,0.7071067811865476,
 inline constexpr ParameterSpec delayFeedbackSpec{0,0.95,0.25,5};
 inline constexpr ParameterSpec upwardRange{0,24,12,5};
 inline constexpr ParameterSpec reverbDamping{0,1,0.35,5};
-inline constexpr std::array<ModuleSpec,54> registry{{
+inline constexpr std::array<ModuleSpec,58> registry{{
  {"gain",{-36,12,0,5},{0,1,1,5}},
  {"lowpass",{40,18000,1500,5},{0,1,1,5}},
  {"saturation",{1,8,2,5},{0,1,1,5}},
@@ -68,5 +68,9 @@ inline constexpr std::array<ModuleSpec,54> registry{{
  {"plate_reverb",{0.2,6,1.8,5},{0,1,1,5}},
  {"room_reverb",{0.15,3,0.7,5},{0,1,1,5}},
  {"hall_reverb",{0.5,12,3.5,5},{0,1,1,5}},
+ {"pan",{-1,1,0,5},{0,1,1,5}},
+ {"mono",{0,2,0,0},{0,1,1,5}},
+ {"polarity_invert",{0,3,3,0},{0,1,1,5}},
+ {"mid_side",{-18,18,0,5},{0,1,1,5}},
 }};
 }
