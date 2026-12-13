@@ -1,0 +1,3 @@
+# Graph-aware recovery candidate
+
+Base: independently accepted Creator Beta 5809514. Imported A7/W02 graph compiler/editor/envelope from dd84561. Reuse existing W07 bounded atomic project store and hashed restore points, preserve ordinary v1/v2 file format. Decode/revalidate graph drafts on save/open and restore, retain topology and positions, report correct revision metadata. Graph execution remains fail-closed for incomplete, mono and parallel graphs; native parallel preview/export is not enabled. Existing graph desktop scenario extended with corrupt-document recovery. Existing tests retained; combined Windows/Linux acceptance required before integration. No workflow edits or main/develop promotion.

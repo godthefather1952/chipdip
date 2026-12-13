@@ -642,6 +642,7 @@ async function run(){
    assert.equal(await page.locator('#layout-layers li').count(),2);
   });
 
+  await require('./graph-editor.cjs').graphScenario({page,app,work,snap,step:check});
   await check('No uncaught renderer errors',async()=>assert.deepEqual(pageErrors,[]));
  }catch(e){
   console.error('Desktop QA failure at '+phase+': '+String(e.message).slice(0,1500));
