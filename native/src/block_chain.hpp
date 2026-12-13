@@ -130,6 +130,18 @@ public:
    modules.emplace_back(c,*s,count,rate);
   }
  }
+ // A7 graph preparation and event preflight share the exact BlockChain parameter rules.
+ static size_t parameterCountForKind(std::string_view kind) noexcept {
+  const auto s=std::find_if(registry.begin(),registry.end(),[&](const auto& x){return x.kind==kind;});
+  if(s==registry.end())return 0;
+  size_t n=0;for(unsigned k=0;k<static_cast<unsigned>(Parameter::count);++k)if(parameterSpec(*s,static_cast<Parameter>(k)))++n;return n;
+ }
+ bool acceptsEvent(const Event& e)const noexcept {
+  if(e.module>=modules.size())return false;
+  const auto& m=modules[e.module];
+  if(e.parameter==Parameter::value)return validValue(e.target,m.spec);
+  const auto* spec=parameterSpec(m.spec,e.parameter);return spec&&valid(e.target,*spec);
+ }
  size_t latencyFrames()const noexcept{return bypassHistory.size();}
  void reset() noexcept {bypassCursor=0;std::fill(bypassHistory.begin(),bypassHistory.end(),std::array<double,2>{});for(auto& m:modules){for(auto& s:m.channels)s.reset();m.value.set(Module::timed(m.spec.kind)?m.delayTarget:m.value.target,0);m.fadeLeft=0;m.mix.set(m.mix.target,0);m.gain.set(m.gain.target,0);m.q.set(m.q.target,0);for(auto key:{Parameter::ratio,Parameter::attack,Parameter::release,Parameter::makeup,Parameter::range,Parameter::frequency,Parameter::feedback,Parameter::damping}){auto& r=m.ramp(key);r.set(r.target,0);}for(auto& g:m.graphic)g.set(g.target,0);if(m.spec.kind=="graphic_eq"){for(size_t ch=0;ch<count;++ch)for(size_t k=0;k<graphicCenters.size();++k)m.channels[ch*graphicCenters.size()+k].setRealtimeEq(graphicCenters[k],k?m.graphic[k-1].current:m.value.current,graphicQ);continue;}if(m.dyn){m.dyn->set({m.value.current,m.ratio.current,m.attack.current,m.release.current,m.spec.kind=="transient_shaper"?m.gain.current:m.makeup.current,m.range.current,m.mix.current,m.frequency.current});m.dyn->reset();}if(m.room)m.room->reset();for(auto& s:m.channels){if(Stage::hasEqQ(m.spec.kind)||Stage::hasEqGain(m.spec.kind))m.applyEq(s,m.value.current,m.gain.current,m.q.current);else s.setRealtimeValue(m.value.current);s.delayFeedback=m.feedback.current;}}}
  bool process(std::span<double*> audio,size_t frames,std::span<const Event> events={},std::span<const bool> bypass={}) noexcept {

@@ -17,7 +17,7 @@ function proposalSchemaV2(){
 function createProposalEngine(adapter,{repairAttempts=1}={}){
  if(!adapter||typeof adapter.generateText!=='function'||![0,1].includes(repairAttempts))throw Error('Invalid proposal engine options');
  let busy=false;
- return Object.freeze({async generate(description,{base=null,includeDraft=false}={}){
+ return Object.freeze({async generate(description,{base=null,includeDraft=false,signal}={}){
   if(typeof description!=='string'||!description.trim()||Buffer.byteLength(description)>4096)throw Error('Invalid generation prompt');
   if(typeof includeDraft!=='boolean')throw Error('Invalid draft option');
   if(busy)throw Error('AI_BUSY');busy=true;
@@ -33,7 +33,9 @@ function createProposalEngine(adapter,{repairAttempts=1}={}){
    ].join('\n');
    let instruction=prompt;
    for(let attempt=0;;attempt++){
-    const raw=await adapter.generateText(instruction);
+    if(signal?.aborted)throw Error('AI_CANCELLED');
+    const raw=await adapter.generateText(instruction,{signal});
+    if(signal?.aborted)throw Error('AI_CANCELLED');
     try{
      const tx=translateProposal(raw,{base:snapshot,baseRevision});
      if(tx.source!==SCHEMA_V2)throw new ProposalError('SCHEMA');

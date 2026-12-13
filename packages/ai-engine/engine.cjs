@@ -23,7 +23,7 @@ function createEngine(adapter,{repairAttempts=0,intentRepairAttempts=0,promptSty
  if(repairAttempts!==0&&repairAttempts!==1)throw Error('Invalid retry policy');
  if(!['example','compact'].includes(promptStyle)||typeof onAttempt!=='function')throw Error('Invalid generation options');
  if(!adapter||typeof adapter.generateText!=='function')throw Error('Invalid AI adapter');
- return Object.freeze({async generateProject(description,{checkIntent}={}){
+ return Object.freeze({async generateProject(description,{checkIntent,signal}={}){
   if(checkIntent!==undefined&&typeof checkIntent!=='function')throw Error('Invalid intent check');
   if(typeof description!=='string'||!description.trim()||Buffer.byteLength(description)>4096)throw Error('Invalid generation prompt');
   const {schema,project,supportedModules}=proposalContract();
@@ -45,7 +45,9 @@ function createEngine(adapter,{repairAttempts=0,intentRepairAttempts=0,promptSty
   ].join('\n');
   let instruction=prompt,schemaRepairs=0,intentRepairs=0;
   for(let attempt=1;;attempt++){
-   const raw=await adapter.generateText(instruction);
+   if(signal?.aborted)throw Error('AI_CANCELLED');
+   const raw=await adapter.generateText(instruction,{signal});
+   if(signal?.aborted)throw Error('AI_CANCELLED');
    onAttempt({attempt,phase:'received',bytes:typeof raw==='string'?Buffer.byteLength(raw):null});
    let p;
    try{p=parseDraft(raw);}catch(e){

@@ -2,6 +2,14 @@
 const {makeTransport,fail,checkPrompt}=require('./transport.cjs');
 const {proposalContract}=require('./proposal.cjs');
 const MODEL='qwen2.5-coder:3b';
+const BASIC_TIMEOUT_MS=240000,ADVANCED_TIMEOUT_MS=600000;
+async function checkOllamaReady({baseUrl='http://127.0.0.1:11434',fetchImpl,signal}={}){
+ const request=makeTransport({baseUrl,fetchImpl});
+ const result=await request('GET','/api/tags',undefined,5000,signal);
+ if(!Array.isArray(result?.models))fail('AI_RESPONSE');
+ if(!result.models.some(m=>m?.name===MODEL||m?.model===MODEL))fail('AI_MODEL_MISSING');
+ return {ready:true,model:MODEL};
+}
 function proposalSchema(){
  const {schema,supportedModules}=proposalContract();
  return {type:'object',additionalProperties:false,required:['schema','project'],properties:{
@@ -15,13 +23,13 @@ function makeOllamaAdapter({baseUrl='http://127.0.0.1:11434',fetchImpl,proposalV
  if(![1,2].includes(proposalVersion))fail('INVALID_PROPOSAL_VERSION');
  const format=proposalVersion===1?proposalSchema():require('./proposal-engine-v2.cjs').proposalSchemaV2();
  const request=makeTransport({baseUrl,fetchImpl});let busy=false;
- return Object.freeze({model:MODEL,async generateText(prompt){
+ return Object.freeze({model:MODEL,async generateText(prompt,{signal}={}){
   checkPrompt(prompt);if(busy)fail('AI_BUSY');busy=true;
   try{
-   const result=await request('POST','/api/generate',{model:MODEL,prompt,stream:false,format,options:{temperature:0,num_ctx:proposalVersion===1?4096:8192,num_predict:proposalVersion===1?1024:3072}},240000);
+   const result=await request('POST','/api/generate',{model:MODEL,prompt,stream:false,format,options:{temperature:0,num_ctx:proposalVersion===1?4096:8192,num_predict:proposalVersion===1?1024:3072}},proposalVersion===1?BASIC_TIMEOUT_MS:ADVANCED_TIMEOUT_MS,signal);
    if(result?.model!==MODEL||result.done!==true||result.done_reason==='length'||typeof result.response!=='string')fail('AI_RESPONSE');
    return result.response;
   }finally{busy=false;}
  }});
 }
-module.exports={makeOllamaAdapter,proposalSchema,MODEL};
+module.exports={makeOllamaAdapter,proposalSchema,MODEL,checkOllamaReady,BASIC_TIMEOUT_MS,ADVANCED_TIMEOUT_MS};

@@ -161,9 +161,24 @@ $('proposal-apply').onclick=async()=>{
  }catch(e){cancelPreview();$('proposal-status').textContent=e.message||String(e);}finally{btn.disabled=false;}
 };
 
+function aiFailureMessage(error){
+ const message=String(error?.message||'');
+ const messages={
+  AI_MODEL_MISSING:'Required model missing. Run: ollama pull qwen2.5-coder:3b',
+  AI_TRANSPORT:'Cannot reach local Ollama. Start Ollama and retry.',
+  AI_TIMEOUT:'Local AI timed out. Try a shorter prompt or the basic DSP draft. No project changes were applied.',
+  AI_RESPONSE_LIMIT:'AI response exceeded the safe size limit. Try a smaller project.',
+  AI_RESPONSE:'Local AI returned an incomplete or invalid response. Try a shorter prompt.',
+  AI_BUSY:'AI generation is already running.',
+  AI_HTTP:'Local Ollama returned an HTTP error. Check the server and retry.',
+  AI_PROPOSAL_INVALID:'AI draft did not pass project validation. Try a more specific prompt.'
+ };
+ const code=Object.keys(messages).find(k=>new RegExp('\\b'+k+'\\b').test(message));
+ return code?messages[code]:'Generation failed. No draft was applied. Review the prompt and retry.';
+}
 async function generateAI(advanced){
  const a=$('ai-generate'),b=$('ai-generate-v2'),description=$('ai-prompt').value;if(a.disabled||b.disabled)return;
- a.disabled=b.disabled=true;$('ai-status').textContent='Generating with local Ollama…';
+ a.disabled=b.disabled=true;$('ai-status').textContent='Checking local Ollama and generating draft…';
  try{
   if(advanced){
    const base=project(),snapshot=JSON.stringify(base),priorRaw=$('proposal-json').value;
@@ -172,7 +187,7 @@ async function generateAI(advanced){
    cancelPreview();$('proposal-json').value=raw;
   }else{const p=await api.generateProject(description);cancelPreview();$('proposal-json').value=JSON.stringify({schema:'chipdip.project-proposal.v1',project:p},null,2);}
   $('ai-status').textContent='Validated draft ready. Review and click Validate and apply.';
- }catch(e){$('ai-status').textContent='Generation failed. Check local Ollama and model availability. '+(e.message||'');}finally{a.disabled=b.disabled=false;}
+ }catch(e){$('ai-status').textContent=aiFailureMessage(e);}finally{a.disabled=b.disabled=false;}
 }
 $('ai-generate').onclick=()=>generateAI(false);
 $('ai-generate-v2').onclick=()=>generateAI(true);
@@ -209,14 +224,14 @@ function clearWav(){
  for(const id of ['wav-dry','wav-wet']){const audio=$(id);audio.pause();audio.removeAttribute('src');audio.load();}
  for(const u of wavUrls)URL.revokeObjectURL(u);wavUrls=[];$('wav-preview').hidden=true;$('wav-ab-level').textContent='';
 }
-$('wav-process').onclick=()=>run(async()=>{
+function processAudioFile(file){return run(async()=>{
  const b=$('wav-process');if(b.disabled)return;await graphQueue;graphGuard();b.disabled=true;clearWav();
- const p=project();$('wav-status').textContent='Choose a WAV file…';
+ const p=project();$('wav-status').textContent=file?'Importing local audio…':'Choose an audio file…';
  try{
-  const r=await api.processFile(p);
+  const r=await (file?api.dropAudio(p,file):api.processFile(p));
   if(!r){$('wav-status').textContent='Canceled.';return;}
   await graphQueue;if(graphBlocks()||JSON.stringify(p)!==JSON.stringify(project())){$('wav-status').textContent='Project changed; process again.';return;}
-  const AB=window.ChipdipPreviewAB,pair=AB.prepare(Uint8Array.from(r.dry),Uint8Array.from(r.wet));
+  const AB=window.ChipdipPreviewAB,pair=AB.prepare(Uint8Array.from(r.dry),Uint8Array.from(r.wet),{expanded:true});
   for(const [id,bytes] of [['wav-dry',r.dry],['wav-wet',r.wet]]){const u=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));wavUrls.push(u);$(id).src=u;}
   drawPreviewAnalysis(pair);
   abPair=pair;$('wav-match').disabled=!pair.available;$('wav-match').checked=pair.available;
@@ -226,8 +241,13 @@ $('wav-process').onclick=()=>run(async()=>{
   $('wav-preview').hidden=false;const m=r.metrics;showAB();
   $('wav-metrics').textContent=m.sampleRate+' Hz · '+m.channels+' channels · dry '+m.inputRmsDb.toFixed(2)+' dBFS RMS · wet '+m.outputRmsDb.toFixed(2)+' dBFS RMS · clipped samples '+m.clippedSamples;
   $('wav-status').textContent='Processed locally.';
- }catch(e){clearWav();$('wav-status').textContent=e.message||'WAV processing failed.';}finally{b.disabled=false;}
-});
+ }catch(e){clearWav();$('wav-status').textContent=e.message||'Audio processing failed.';}finally{b.disabled=false;}
+});}
+$('wav-process').onclick=()=>processAudioFile();
+const audioDrop=$('wav-drop');
+audioDrop.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='copy';audioDrop.classList.add('active');});
+audioDrop.addEventListener('dragleave',()=>audioDrop.classList.remove('active'));
+audioDrop.addEventListener('drop',e=>{e.preventDefault();audioDrop.classList.remove('active');const files=e.dataTransfer.files;if(files.length!==1){$('wav-status').textContent='Drop exactly one local audio file.';return;}void processAudioFile(files[0]);});
 for(const [a,b] of [['wav-dry','wav-wet'],['wav-wet','wav-dry']])$(a).addEventListener('play',()=>{stopAB();$(b).pause();});
 async function playAB(){
  const m=abMonitor;if(!m)return;
@@ -332,7 +352,8 @@ function drawDesigner(){
  for(const id of ['align-left','align-center','align-right','align-top','align-middle','align-bottom'])$('layout-'+id).disabled=n<2;
  for(const id of ['distribute-h','distribute-v'])$('layout-'+id).disabled=n<3;
  $('layout-duplicate').disabled=$('layout-copy').disabled=!n;$('layout-paste').disabled=!clipboard.length;
- $('layout-selection').textContent=n>1?n+' controls selected':'';
+ $('layout-select-all').disabled=!layout.controls.some(c=>editor.isEditable(view,controlKey(c)));$('layout-select-none').disabled=!n;
+ $('layout-selection').textContent=n?n+' control'+(n===1?'':'s')+' selected':'';
  const c=bound();$('layout-inspector').hidden=!c;
  if(c){
   const m=modules.find(m=>m.id===c.moduleId),key=c.key||'value',spec=specFor(m,key);
@@ -443,6 +464,9 @@ function insertCopies(sources,verb){
 function copySelection(){const items=selectedControls();if(!items.length)return;clipboard=items.map(snapshot);drawDesigner();layoutStatus('Copied '+items.length+' control'+(items.length>1?'s':'')+'.');}
 $('layout-duplicate').onclick=()=>insertCopies(selectedControls().map(snapshot),'Duplicated');
 $('layout-copy').onclick=copySelection;
+function selectAllEditable(){if(!layout||drag)return;selection=layout.controls.map(controlKey).filter(b=>editor.isEditable(view,b));drawDesigner();}
+$('layout-select-all').onclick=selectAllEditable;
+$('layout-select-none').onclick=()=>{if(!layout||drag)return;selection=[];drawDesigner();};
 $('layout-paste').onclick=()=>insertCopies(clipboard,'Pasted');
 function removeSelection(){const items=selectedControls();if(items.length)editLayout(()=>{layout.controls=layout.controls.filter(x=>!items.includes(x));selection=[];});}
 function nudge(dx,dy){const items=selectedControls();if(items.length)applyPositions(items,tools.moveGroup(items,dx,dy,layout),'Moved '+items.length+' control'+(items.length>1?'s':''));}
@@ -453,7 +477,7 @@ $('layout-canvas').addEventListener('keydown',e=>{
  else if(mod&&!e.altKey&&k==='d'){e.preventDefault();$('layout-duplicate').click();}
  else if(mod&&!e.altKey&&k==='c'){e.preventDefault();copySelection();}
  else if(mod&&!e.altKey&&k==='v'){e.preventDefault();$('layout-paste').click();}
- else if(mod&&!e.altKey&&k==='a'){e.preventDefault();selection=layout.controls.map(controlKey).filter(b=>editor.isEditable(view,b));drawDesigner();}
+ else if(mod&&!e.altKey&&k==='a'){e.preventDefault();selectAllEditable();}
  else if(mod&&!e.altKey&&(e.code==='BracketRight'||e.code==='BracketLeft')){e.preventDefault();reorderSelection(e.code==='BracketRight'?(e.shiftKey?'front':'forward'):(e.shiftKey?'back':'backward'));}
  else if(mod&&e.shiftKey&&!e.altKey&&(k==='h'||k==='l')){e.preventDefault();const keys=[...selection];if(keys.length)setLayerFlag(k==='h'?'hidden':'locked',keys,true);}
  else if(!mod&&!e.altKey&&(k==='+'||k==='=')){e.preventDefault();setZoom(editor.stepZoom(zoom,1));}
