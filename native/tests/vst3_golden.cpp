@@ -101,11 +101,11 @@ using FreshVst=std::function<std::pair<IPtr<IComponent>,IPtr<IEditController>>()
 // BC09-03 V2 state lifecycle: non-default value/mix saved, restored into a fresh component/controller,
 // parameters, re-save bytes and oracle audio verified; malformed and partially valid states rejected atomically.
 void distortionState(IComponent* component,IAudioProcessor* processor,const batch1::Fixture& f,const FreshVst& fresh){
- const bool fb=f.kind=="feedback_delay"||f.kind=="ping_pong_delay";const bool a9=f.kind=="transient_shaper"||f.kind=="upward_compressor";const bool reverb=batch1::isReverb(f.kind);const size_t n=a9?(f.kind=="transient_shaper"?3:6):(reverb||fb)?3:2;check(f.params.size()==n,"batch state parameters");const auto& row=f.stateRow();
+ const bool ms=f.kind=="mid_side";const bool fb=f.kind=="feedback_delay"||f.kind=="ping_pong_delay";const bool a9=f.kind=="transient_shaper"||f.kind=="upward_compressor";const bool reverb=batch1::isReverb(f.kind);const size_t n=a9?(f.kind=="transient_shaper"?3:6):(reverb||fb||ms)?3:2;check(f.params.size()==n,"batch state parameters");const auto& row=f.stateRow();
  ParameterChanges edits(static_cast<int32>(n));for(const auto& q:f.params)point(edits,q.id,0,(row.plain(q.key)-q.min)/(q.max-q.min));ProcessData edit{};edit.inputParameterChanges=&edits;ok(processor->process(edit),"distortion state edit");
  auto save=[](IComponent* c){MemoryStream s;ok(c->getState(&s),"distortion save");const auto* b=reinterpret_cast<const uint8_t*>(s.getData());return std::vector<uint8_t>(b,b+s.getSize());};
  auto load=[](IComponent* c,IEditController* e,std::vector<uint8_t> b){MemoryStream s(reinterpret_cast<char*>(b.data()),b.size());if(c->setState(&s)!=kResultOk)return false;ok(s.seek(0,IBStream::kIBSeekSet,nullptr),"distortion rewind");ok(e->setComponentState(&s),"distortion controller state");return true;};
- const auto bytes=save(component);check(bytes.size()==8+(n+1)*12&&bytes[0]==0x43&&bytes[1]==0x44&&bytes[2]==0x56&&bytes[3]==(fb?0x35:a9?0x34:reverb?0x33:0x32)&&bytes[4]==n+1,"distortion VST3 V2 state layout");
+ const auto bytes=save(component);check(bytes.size()==8+(n+1)*12&&bytes[0]==0x43&&bytes[1]==0x44&&bytes[2]==0x56&&bytes[3]==(fb?0x35:a9?0x34:(reverb||ms)?0x33:0x32)&&bytes[4]==n+1,"distortion VST3 V2 state layout");
  for(size_t i=0;i<n;++i){uint32_t id=0;std::memcpy(&id,bytes.data()+8+i*12,4);check(id==f.params[i].id,"distortion stable VST3 state ID");}
  auto [c2,e2]=fresh();FUnknownPtr<IAudioProcessor> p2(c2.get());check(p2!=nullptr,"fresh processor");
  check(load(c2.get(),e2.get(),bytes),"distortion fresh restore");
@@ -128,17 +128,32 @@ void distortionState(IComponent* component,IAudioProcessor* processor,const batc
   }
  }
  if(reverb){auto missing=bytes;missing.erase(missing.begin()+8+2*12,missing.begin()+8+3*12);missing[4]=3;check(!load(c2.get(),e2.get(),missing)&&save(c2.get())==bytes,"missing damping accepted");auto invalid=bytes;const double badDamp=1.01;std::memcpy(invalid.data()+8+2*12+4,&badDamp,8);check(!load(c2.get(),e2.get(),invalid)&&save(c2.get())==bytes,"invalid damping accepted");}
+ if(ms){
+  check(row.value!=0&&row.gain!=0&&row.mix>0&&row.mix<1,"non-default mid/side fixture");
+  const auto it=std::find_if(f.params.begin(),f.params.end(),[](const auto& x){return x.key=="gain";});check(it!=f.params.end(),"side parameter");
+  const size_t j=static_cast<size_t>(it-f.params.begin()),o=8+j*12;
+  auto sideRange=bytes;std::memcpy(sideRange.data()+o+4,&high,8);
+  auto sideNan=bytes;std::memcpy(sideNan.data()+o+4,&nan,8);
+  auto duplicate=bytes;duplicate.insert(duplicate.end(),bytes.begin()+o,bytes.begin()+o+12);duplicate[4]=5;
+  auto missing=bytes;missing.erase(missing.begin()+o,missing.begin()+o+12);missing[4]=3;
+  for(const auto& malformed:{truncated,range,bad,partial,sideRange,sideNan,duplicate,missing}){
+   check(!load(c2.get(),e2.get(),malformed)&&save(c2.get())==bytes,"malformed mid_side V3 state accepted or changed");
+   auto copy=malformed;MemoryStream stream(reinterpret_cast<char*>(copy.data()),copy.size());check(e2->setComponentState(&stream)!=kResultOk,"malformed mid_side controller state accepted");
+   for(const auto& q:f.params){const double plain=e2->normalizedParamToPlain(q.id,e2->getParamNormalized(q.id));check(std::abs(plain-row.plain(q.key))<=1e-9*std::max(1.,std::abs(q.max)),"mid_side rejected state changed controller");}
+  }
+ }
  renderRow(c2.get(),p2.get(),row);ok(e2->terminate(),"fresh controller terminate");ok(c2->terminate(),"fresh terminate");
- std::cout<<"PASS VST3 "<<f.kind<<(fb?" V5":a9?" V4":reverb?" V3":" V2")<<" state fresh-instance restore, audio and atomic rejection\n";
+ std::cout<<"PASS VST3 "<<f.kind<<(fb?" V5":a9?" V4":(reverb||ms)?" V3":" V2")<<" state fresh-instance restore, audio and atomic rejection\n";
 }
 void batchTest(IComponent* component,IEditController* controller,IAudioProcessor* processor,const batch1::Fixture& f,const FreshVst& fresh){
  check(controller->getParameterCount()==static_cast<int32>(f.params.size()+1),"batch parameter count");
- for(size_t i=0;i<f.params.size();++i){ParameterInfo info{};ok(controller->getParameterInfo(i,info),"batch info");const auto& q=f.params[i];check(info.id==q.id&&std::abs(controller->normalizedParamToPlain(q.id,0)-q.min)<1e-9&&std::abs(controller->normalizedParamToPlain(q.id,1)-q.max)<1e-9,"batch metadata");}
+ for(size_t i=0;i<f.params.size();++i){ParameterInfo info{};ok(controller->getParameterInfo(i,info),"batch info");const auto& q=f.params[i];check(info.id==q.id&&std::abs(controller->normalizedParamToPlain(q.id,0)-q.min)<1e-9&&std::abs(controller->normalizedParamToPlain(q.id,1)-q.max)<1e-9,"batch metadata");
+  const bool selector=q.key=="value"&&(f.kind=="mono"||f.kind=="polarity_invert");check(info.stepCount==(selector?static_cast<int32>(q.max-q.min):0),"discrete selector metadata");}
  for(const auto& row:f.rows){
   ParameterChanges edits(f.params.size());for(const auto& q:f.params)point(edits,q.id,0,(row.plain(q.key)-q.min)/(q.max-q.min));ProcessData edit{};edit.inputParameterChanges=&edits;ok(processor->process(edit),"batch untimed edit");
   renderRow(component,processor,row);
  }
- if(!f.rows.empty()&&(f.rows.front().distortion||f.rows.front().modulation||f.rows.front().a9()))distortionState(component,processor,f,fresh);
+ if(!f.rows.empty()&&(f.rows.front().distortion||f.rows.front().modulation||f.rows.front().utility||f.kind=="mid_side"||f.rows.front().a9()))distortionState(component,processor,f,fresh);
  f.passed();
 }
 void latencyTest(IComponent* component,IEditController* controller,IAudioProcessor* processor,bool capacity){

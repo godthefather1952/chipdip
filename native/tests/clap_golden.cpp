@@ -114,12 +114,12 @@ void renderRow(const clap_plugin_t* p,const batch1::Row& row){
 // BC09-03 V2 state lifecycle for value/mix distortion exports: save non-default values, restore into a
 // fresh instance, verify parameters and audio, and require atomic rejection of malformed records.
 void distortionState(const clap_plugin_t* p,const clap_plugin_params_t* params,const batch1::Fixture& f,const std::function<const clap_plugin_t*()>& fresh){
- auto* st=static_cast<const clap_plugin_state_t*>(p->get_extension(p,CLAP_EXT_STATE));const bool fb=f.kind=="feedback_delay"||f.kind=="ping_pong_delay";const bool a9=f.kind=="transient_shaper"||f.kind=="upward_compressor";const bool reverb=batch1::isReverb(f.kind);const size_t n=a9?(f.kind=="transient_shaper"?3:6):(reverb||fb)?3:2;req(st&&f.params.size()==n,"batch state interfaces");
+ auto* st=static_cast<const clap_plugin_state_t*>(p->get_extension(p,CLAP_EXT_STATE));const bool ms=f.kind=="mid_side";const bool fb=f.kind=="feedback_delay"||f.kind=="ping_pong_delay";const bool a9=f.kind=="transient_shaper"||f.kind=="upward_compressor";const bool reverb=batch1::isReverb(f.kind);const size_t n=a9?(f.kind=="transient_shaper"?3:6):(reverb||fb||ms)?3:2;req(st&&f.params.size()==n,"batch state interfaces");
  const auto& row=f.stateRow();
  for(const auto& q:f.params){Input edit(q.id,row.plain(q.key),0);params->flush(p,&edit.api,nullptr);}
  auto save=[](const clap_plugin_t* x){auto* s=static_cast<const clap_plugin_state_t*>(x->get_extension(x,CLAP_EXT_STATE));Stream b;clap_ostream_t out{&b,writeState};req(s&&s->save(x,&out),"distortion save");return b.bytes;};
  auto load=[](const clap_plugin_t* x,std::vector<uint8_t> bytes){auto* s=static_cast<const clap_plugin_state_t*>(x->get_extension(x,CLAP_EXT_STATE));Stream b{std::move(bytes)};clap_istream_t in{&b,readState};return s->load(x,&in);};
- const auto bytes=save(p);req(bytes.size()==8+(n+(a9?1:0))*12&&bytes[0]==0x43&&bytes[1]==0x44&&bytes[2]==0x50&&bytes[3]==(fb?0x35:a9?0x34:reverb?0x33:0x32)&&bytes[4]==n+(a9?1:0),"distortion V2 state layout");
+ const auto bytes=save(p);req(bytes.size()==8+(n+(a9?1:0))*12&&bytes[0]==0x43&&bytes[1]==0x44&&bytes[2]==0x50&&bytes[3]==(fb?0x35:a9?0x34:(reverb||ms)?0x33:0x32)&&bytes[4]==n+(a9?1:0),"distortion V2 state layout");
  for(size_t i=0;i<n;++i){uint32_t id=0;std::memcpy(&id,bytes.data()+8+i*12,4);req(id==f.params[i].id,"distortion stable state ID");}
  const auto* q=fresh();auto* qp=static_cast<const clap_plugin_params_t*>(q->get_extension(q,CLAP_EXT_PARAMS));
  req(load(q,bytes),"distortion fresh restore");for(const auto& x:f.params){double v=0;req(qp->get_value(q,x.id,&v)&&v==row.plain(x.key),"distortion restored value");}
@@ -140,17 +140,32 @@ void distortionState(const clap_plugin_t* p,const clap_plugin_params_t* params,c
   for(const auto& x:f.params){double v=0;req(qp->get_value(q,x.id,&v)&&v==row.plain(x.key),"A9 restored value after invalid state");}
  }
  if(reverb){auto missing=bytes;missing.resize(missing.size()-12);missing[4]=2;req(!load(q,missing)&&save(q)==bytes,"missing damping accepted");auto invalid=bytes;const double badDamp=1.01;std::memcpy(invalid.data()+invalid.size()-8,&badDamp,8);req(!load(q,invalid)&&save(q)==bytes,"invalid damping accepted");}
+ if(ms){
+  req(row.value!=0&&row.gain!=0&&row.mix>0&&row.mix<1,"non-default mid/side fixture");
+  const auto it=std::find_if(f.params.begin(),f.params.end(),[](const auto& x){return x.key=="gain";});req(it!=f.params.end(),"side parameter");
+  const size_t j=static_cast<size_t>(it-f.params.begin()),o=8+j*12;
+  const double high=it->max+1;
+  auto sideRange=bytes;std::memcpy(sideRange.data()+o+4,&high,8);
+  auto sideNan=bytes;std::memcpy(sideNan.data()+o+4,&qn,8);
+  auto duplicate=bytes;duplicate.insert(duplicate.end(),bytes.begin()+o,bytes.begin()+o+12);duplicate[4]=4;
+  auto missing=bytes;missing.erase(missing.begin()+o,missing.begin()+o+12);missing[4]=2;
+  for(const auto& malformed:{sideRange,sideNan,duplicate,missing}){
+   req(!load(q,malformed)&&save(q)==bytes,"malformed mid_side V3 state accepted or changed");
+   for(const auto& x:f.params){double v=0;req(qp->get_value(q,x.id,&v)&&v==row.plain(x.key),"mid_side rejected state altered value");}
+  }
+ }
  renderRow(q,row);q->destroy(q);
- std::cout<<"PASS CLAP "<<f.kind<<(fb?" V5":a9?" V4":reverb?" V3":" V2")<<" state fresh-instance restore, audio and atomic rejection\n";
+ std::cout<<"PASS CLAP "<<f.kind<<(fb?" V5":a9?" V4":(reverb||ms)?" V3":" V2")<<" state fresh-instance restore, audio and atomic rejection\n";
 }
 void batchTest(const clap_plugin_t* p,const clap_plugin_params_t* params,const batch1::Fixture& f,const std::function<const clap_plugin_t*()>& fresh){
  req(params&&params->count(p)==f.params.size()+((f.kind=="de_esser"||f.kind=="transient_shaper"||f.kind=="upward_compressor")?1:0),"batch parameter count");
- for(size_t i=0;i<f.params.size();++i){clap_param_info_t info{};const auto& q=f.params[i];req(params->get_info(p,i,&info)&&info.id==q.id&&info.min_value==q.min&&info.max_value==q.max,"batch metadata");}
+ for(size_t i=0;i<f.params.size();++i){clap_param_info_t info{};const auto& q=f.params[i];req(params->get_info(p,i,&info)&&info.id==q.id&&info.min_value==q.min&&info.max_value==q.max,"batch metadata");
+  const bool selector=q.key=="value"&&(f.kind=="mono"||f.kind=="polarity_invert");req(bool(info.flags&CLAP_PARAM_IS_STEPPED)==selector,"discrete selector metadata");}
  for(const auto& row:f.rows){
   for(const auto& q:f.params){Input edit(q.id,row.plain(q.key),0);params->flush(p,&edit.api,nullptr);double v=0;req(params->get_value(p,q.id,&v)&&v==row.plain(q.key),"batch edit");}
   renderRow(p,row);
  }
- if(!f.rows.empty()&&(f.rows.front().distortion||f.rows.front().modulation||f.rows.front().a9()))distortionState(p,params,f,fresh);
+ if(!f.rows.empty()&&(f.rows.front().distortion||f.rows.front().modulation||f.rows.front().utility||f.kind=="mid_side"||f.rows.front().a9()))distortionState(p,params,f,fresh);
  f.passed();
 }
 struct ManyInputs{
