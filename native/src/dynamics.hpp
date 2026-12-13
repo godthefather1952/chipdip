@@ -9,12 +9,14 @@
 #include <stdexcept>
 #include <vector>
 namespace chipdip::dynamics {
-enum class Kind {compressor,limiter,gate,expander,deesser};
+enum class Kind {compressor,limiter,gate,expander,deesser,transient,upward};
 struct Settings {
  double threshold=-18,ratio=4,attackMs=10,releaseMs=100,makeupDb=0,rangeDb=80,mix=1,frequency=6000;
 };
 inline bool bounded(double x,double lo,double hi)noexcept{return std::isfinite(x)&&x>=lo&&x<=hi;}
 inline bool valid(Kind k,const Settings& s)noexcept{
+ if(k==Kind::transient)return bounded(s.threshold,-18,18)&&bounded(s.makeupDb,-18,18)&&bounded(s.mix,0,1);
+ if(k==Kind::upward)return bounded(s.threshold,-60,0)&&bounded(s.ratio,1,20)&&bounded(s.attackMs,.1,100)&&bounded(s.releaseMs,5,1000)&&bounded(s.rangeDb,0,24)&&bounded(s.mix,0,1);
  const double lo=k==Kind::limiter?-24:((k==Kind::compressor||k==Kind::deesser)?-60:-80);
  return bounded(s.threshold,lo,0)&&bounded(s.ratio,1,k==Kind::expander?8:20)&&bounded(s.attackMs,.1,100)&&bounded(s.releaseMs,5,1000)&&bounded(s.makeupDb,-12,24)&&bounded(s.rangeDb,0,80)&&bounded(s.mix,0,1)&&bounded(s.frequency,2000,12000);
 }
@@ -31,6 +33,8 @@ class Processor {
  Settings settings;
  double attack=0,release=0,reductionDb=0,limitGain=1,ceiling=1,makeup=1;
  bool open=false;std::array<double,2> detectorLow{};double detectorPole=0;
+ // A9 linked catalog dynamics; no per-channel allocation or delay.
+ double fastEnv=0,slowEnv=0,liftDb=0,fastPole=0,slowPole=0;
  std::vector<std::array<double,2>> history;
  std::vector<Peak> queue;size_t write=0,head=0,used=0;uint64_t frame=0;
  void coefficients()noexcept{
@@ -47,11 +51,11 @@ class Processor {
 public:
  Processor(Kind k,double sr,size_t n,Settings s):kind(k),rate(sr),channels(n),delay(latency(k,sr)),settings(s){
   if((n!=1&&n!=2)||!valid(k,s))throw std::invalid_argument("invalid dynamics configuration");
-  if(delay){history.resize(delay);queue.resize(delay+2);}coefficients();reset();
+  if(delay){history.resize(delay);queue.resize(delay+2);}fastPole=std::exp(-1000./rate);slowPole=std::exp(-1000./(30*rate));if(kind!=Kind::transient)coefficients();reset();
  }
  size_t latencyFrames()const noexcept{return delay;}
- bool set(Settings next)noexcept{if(!valid(kind,next))return false;const bool update=next.attackMs!=settings.attackMs||next.releaseMs!=settings.releaseMs||next.threshold!=settings.threshold||next.makeupDb!=settings.makeupDb||next.frequency!=settings.frequency;settings=next;if(update)coefficients();return true;}
- void reset()noexcept{reductionDb=0;limitGain=1;open=false;detectorLow={};write=head=used=0;frame=0;std::fill(history.begin(),history.end(),std::array<double,2>{});}
+ bool set(Settings next)noexcept{if(!valid(kind,next))return false;if(kind==Kind::transient){settings=next;return true;}const bool update=next.attackMs!=settings.attackMs||next.releaseMs!=settings.releaseMs||next.threshold!=settings.threshold||next.makeupDb!=settings.makeupDb||next.frequency!=settings.frequency;settings=next;if(update)coefficients();return true;}
+ void reset()noexcept{fastEnv=slowEnv=liftDb=0;reductionDb=0;limitGain=1;open=false;detectorLow={};write=head=used=0;frame=0;std::fill(history.begin(),history.end(),std::array<double,2>{});}
  // Validate the entire block before processing any samples. This is the native
  // slice entry point until the shared BlockChain automation adapter is wired.
  bool process(std::span<double*> audio,size_t frames)noexcept{
@@ -65,6 +69,28 @@ public:
  // share one gain; mono ignores right. No allocation, external detector or host call.
  std::array<double,2> processFrame(std::array<double,2> in)noexcept{
   double peak=channels==2?std::max(std::abs(in[0]),std::abs(in[1])):std::abs(in[0]);
+  if(kind==Kind::transient||kind==Kind::upward){
+   double db=0;
+   if(kind==Kind::transient){
+    fastEnv=peak+(fastEnv-peak)*fastPole;slowEnv=peak+(slowEnv-peak)*slowPole;
+    const double norm=std::max({fastEnv,slowEnv,1e-12});
+    const double onset=std::max(0.,fastEnv-slowEnv)/norm,tail=std::max(0.,slowEnv-fastEnv)/norm;
+    db=settings.threshold*onset+settings.makeupDb*tail;
+   }else{
+    // Immediate unity above threshold and below noise floor, including prior lift history.
+    if(peak>=ceiling||peak<=1e-5||settings.ratio==1||settings.rangeDb==0)liftDb=0;
+    else{
+     const double level=20*std::log10(peak),floorWeight=std::clamp((level+100)/20,0.,1.);
+     const double target=std::min(settings.rangeDb,(settings.threshold-level)*(1-1/settings.ratio))*floorWeight;
+     const double c=target>liftDb?attack:release;
+     liftDb=std::clamp(target+(liftDb-target)*c,0.,settings.rangeDb);
+    }
+    db=liftDb;
+   }
+   const double g=db==0?1.:amplitude(db),mix=settings.mix;std::array<double,2> out{};
+   for(size_t c=0;c<channels;++c)out[c]=(db==0||mix==0)?in[c]:mix==1?in[c]*g:in[c]+(in[c]*g-in[c])*mix;
+   return out;
+  }
   if(kind==Kind::deesser){std::array<double,2> filtered{};for(size_t ch=0;ch<channels;++ch){detectorLow[ch]+=(1-detectorPole)*(in[ch]-detectorLow[ch]);filtered[ch]=in[ch]-detectorLow[ch];}peak=channels==2?std::max(std::abs(filtered[0]),std::abs(filtered[1])):std::abs(filtered[0]);}
   auto dry=in;double gain=1;
   if(kind==Kind::limiter){
