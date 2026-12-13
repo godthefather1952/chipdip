@@ -43,7 +43,7 @@ const mutations={
  stereo_tremolo:['dsp.hpp','(channel?.75-.25*s:.75+.25*s)','(channel?.75+.25*s:.75+.25*s)']
 };
 // BC09-04 rates/carriers (float32-exact) and an independent whole-array oracle for stereo exports.
-const modulationValues={chorus:[1,4],tremolo:[3,7],vibrato:[5,.75],flanger:[.3,3],phaser:[.5,4],ring_modulator:[440,1900],auto_filter:[1,7],harmonic_tremolo:[3,.25],auto_pan:[1,9],stereo_tremolo:[4,17]};
+const modulationValues={chorus:[.8,4],tremolo:[3,7],vibrato:[5,.75],flanger:[.3,3],phaser:[.5,4],ring_modulator:[440,1900],auto_filter:[1,7],harmonic_tremolo:[3,.25],auto_pan:[1,9],stereo_tremolo:[4,17]};
 function modulationWet(kind,f,rate,x,ch){
  const n=x.length,y=new Float64Array(n),lfo=i=>Math.sin((2*Math.PI*f*i/rate)%(2*Math.PI)),at=(s,i)=>i<0?0:s[i],interp=(s,p)=>{const i0=Math.floor(p),fr=p-i0;return at(s,i0)*(1-fr)+at(s,i0+1)*fr;};
  switch(kind){
