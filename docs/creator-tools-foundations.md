@@ -1,0 +1,3 @@
+# Creator tools foundations
+
+Base 5809514. Reuses the locally tested analysis, source-inspection and synthetic gain-fit foundations. Waveform/FFT and per-channel sample peak/RMS/correlation are connected to existing decoded dry/wet PCM; playback and native DSP are unchanged. Code Studio is restricted to the last successfully generated source folder with bounded UTF-8 text, SHA-256, no arbitrary path or code execution. Gain fitting is a test-only positive scalar recipe foundation with held-out errors, not an external plugin host or generic matching UI. Source explorer permits only regular top-level files and refuses symlinks/hard links. Physical devices, latency compensation, advanced analysis, revision comparison and syntax highlighting are outstanding. CI pending.

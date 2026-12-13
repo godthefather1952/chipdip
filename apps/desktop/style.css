@@ -47,3 +47,5 @@ body.designer-focus header{position:fixed;top:0;left:0;right:0;z-index:51;backgr
 /* Keep the final action reachable on stages with multiple parameters. */
 #chain .stage{flex-wrap:wrap}
 #chain .stage>label{max-width:100%}
+
+#wav-waveform,#wav-spectrum{display:block;width:100%;max-width:640px;height:auto;background:#17171b;border:1px solid #444;margin:8px 0}#source-text{width:100%;font-family:monospace;white-space:pre;overflow:auto}
