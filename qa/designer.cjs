@@ -579,11 +579,11 @@ async function run(){
   await check('W06 templates via W01 panel, independent layout v3 instances and recovery-safe save',async()=>{
    const create=async(trigger,title)=>{
     await el(trigger).click();await el('template-dialog').waitFor({state:'visible'});
-    const titles=await page.$eval('#template-list label strong',ns=>ns.map(n=>n.textContent.trim()));
+    const titles=await page.$$eval('#template-list label strong',ns=>ns.map(n=>n.textContent.trim()));
     assert.deepEqual(titles,['Gain Utility','Studio Compressor','Three-Band EQ']);
     await page.locator('#template-list label',{hasText:title}).locator('input').check();
     await el('template-create').click();await waitText('status','Project created from template: '+title);
-    return page.$eval('#layout-canvas g[data-module]',ns=>ns.map(n=>n.getAttribute('data-module')));
+    return page.$$eval('#layout-canvas g[data-module]',ns=>ns.map(n=>n.getAttribute('data-module')));
    };
    const first=await create('template-new','Studio Compressor');
    assert.equal(first.length,6);assert.ok(first.every(id=>/^comp-[0-9a-f]{12}$/.test(id)&&id===first[0]));
@@ -594,7 +594,7 @@ async function run(){
    await el('save').click();await waitText('status','Project saved.');
    const p=JSON.parse(await fs.readFile(path.join(work,'layout.chipdip'),'utf8'));assert.equal(p.layout.version,3);assert.ok(p.layout.controls.every(c=>c.w===96&&c.h===100&&c.moduleId===second[0]));
    await close();await launch();await el('open').click();await waitText('status','Project opened.');
-   assert.deepEqual(await page.$eval('#layout-canvas g[data-module]',ns=>ns.map(n=>n.getAttribute('data-module'))),second);
+   assert.deepEqual(await page.$$eval('#layout-canvas g[data-module]',ns=>ns.map(n=>n.getAttribute('data-module'))),second);
   });
   await check('No uncaught renderer errors',async()=>assert.deepEqual(pageErrors,[]));
  }catch(e){
