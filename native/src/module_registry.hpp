@@ -13,7 +13,10 @@ inline constexpr ParameterSpec eqGain{-18,18,0,5},eqQ{0.25,8,0.7071067811865476,
 inline constexpr ParameterSpec delayFeedbackSpec{0,0.95,0.25,5};
 inline constexpr ParameterSpec upwardRange{0,24,12,5};
 inline constexpr ParameterSpec reverbDamping{0,1,0.35,5};
-inline constexpr std::array<ModuleSpec,58> registry{{
+inline constexpr ParameterSpec graphicBandGain{-12,12,0,5};
+inline constexpr std::array<double,8> graphicCenters{62.5,125,250,500,1000,2000,4000,8000};
+inline constexpr double graphicQ=1.4142135623730950488;
+inline constexpr std::array<ModuleSpec,59> registry{{
  {"gain",{-36,12,0,5},{0,1,1,5}},
  {"lowpass",{40,18000,1500,5},{0,1,1,5}},
  {"saturation",{1,8,2,5},{0,1,1,5}},
@@ -72,5 +75,6 @@ inline constexpr std::array<ModuleSpec,58> registry{{
  {"mono",{0,2,0,0},{0,1,1,5}},
  {"polarity_invert",{0,3,3,0},{0,1,1,5}},
  {"mid_side",{-18,18,0,5},{0,1,1,5}},
+ {"graphic_eq",{-12,12,0,5},{0,1,1,5}},
 }};
 }
