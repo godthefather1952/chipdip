@@ -5,7 +5,7 @@ const {plan,header}=require('../packages/export-engine/clap.cjs'),{vstPlan}=requ
 const base={version:2,name:'Catalog delay',toneHz:440,inputDb:-18};
 const make=(kind,value,extra={})=>({...base,modules:[{id:'time-fixture',kind,parameters:{value,mix:.5,...extra}}]});
 test('A11 reserved feedback slot on new kinds only; legacy delay parameters unchanged',()=>{
- assert.deepEqual(Object.keys(registry).slice(-3),['rotary_speaker','ping_pong_delay','feedback_delay']);
+ assert.deepEqual(Object.keys(registry).slice(46,49),['rotary_speaker','ping_pong_delay','feedback_delay']);
  for(const [kind,value] of [['feedback_delay',75],['ping_pong_delay',250],['rotary_speaker',1.5]]){
   const p=normalize(make(kind,value));const keys=kind==='rotary_speaker'?['value','mix']:['value','mix','feedback'];
   assert.deepEqual(Object.keys(p.modules[0].parameters),keys);

@@ -7,7 +7,7 @@ const batch=require('./bc09-batch1-vectors.cjs');
 const defs=[['plate_reverb',.2,6,1.8],['room_reverb',.15,3,.7],['hall_reverb',.5,12,3.5]];
 const make=(kind,value,extra={})=>({version:2,name:'A12 reverb',toneHz:440,inputDb:-18,modules:[{id:'reverb-fixture',kind,parameters:{value,...extra}}]});
 test('A12 reserved append order, validated RT60/damping/mix and stable native bindings',()=>{
- assert.deepEqual(Object.keys(registry).slice(-3),defs.map(x=>x[0]));assert.deepEqual(registry.ambience.parameters.value,{min:0,max:.75,default:.5,label:'Comb ambience (feedback)',step:.01,smoothingMs:5});
+ assert.deepEqual(Object.keys(registry).slice(51,54),defs.map(x=>x[0]));assert.deepEqual(registry.ambience.parameters.value,{min:0,max:.75,default:.5,label:'Comb ambience (feedback)',step:.01,smoothingMs:5});
  for(const [kind,min,max,value] of defs){
   const spec=registry[kind].parameters;assert.deepEqual([spec.value.min,spec.value.max,spec.value.default,spec.value.smoothingMs],[min,max,value,5]);assert.deepEqual([spec.damping.min,spec.damping.max,spec.damping.default,spec.damping.smoothingMs],[0,1,.35,5]);
   const p=normalize(make(kind,value));assert.deepEqual(p.modules[0].parameters,{value,mix:1,damping:.35});assert.throws(()=>validate({...p,version:1,modules:[{id:'reverb-fixture',kind,value}]}));
