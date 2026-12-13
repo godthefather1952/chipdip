@@ -113,7 +113,7 @@ function createRecoveryStore({root,io=fs,platform=process.platform,now=Date.now}
  }
  async function describe(dir,name){
   const id=name.slice(0,-'.chipdip'.length),savedAt=new Date(Number(REVISION_FILE.exec(name)[1])).toISOString();
-  try{const p=await readRevision(dir,id);return {id,savedAt,valid:true,name:p.name,version:p.version,modules:p.modules.length};}
+  try{const doc=await readRevision(dir,id),p=doc.schema==='chipdip.graph-project.v1'?doc.project:doc;return {id,savedAt,valid:true,name:p.name,version:p.version,modules:p.modules.length};}
   catch(e){return {id,savedAt,valid:false,error:String(e.message||e).slice(0,200)};}
  }
  async function listRevisions(file){

@@ -5,7 +5,11 @@ const path=require('node:path'),{randomUUID}=require('node:crypto');
 const {validate:validateV1}=require('./project.cjs');
 const {normalize}=require('./module-registry.cjs');
 const MAX_PROJECT_BYTES=1000000;
-const validateProject=p=>p?.version===2?normalize(p):validateV1(p);
+const {decodeDocument,encodeDocument}=require('./graph-document.cjs');
+const validateProject=p=>{
+ if(p&&Object.hasOwn(p,'schema')){const {project,session}=decodeDocument(p);return encodeDocument(project,session);}
+ return p?.version===2?normalize(p):validateV1(p);
+};
 const sameFile=(a,b)=>a.dev===b.dev&&a.ino===b.ino;
 const unchanged=(a,b)=>sameFile(a,b)&&a.size===b.size&&a.mtimeNs===b.mtimeNs&&a.ctimeNs===b.ctimeNs;
 function regular(s){if(!s.isFile()||s.isSymbolicLink())throw Error('Project must be a regular file');return s;}
