@@ -61,6 +61,8 @@ async function run(){
    const names=await el('recovery-list').locator('strong').allTextContents();
    assert.deepEqual(names,['Recovery QA two','Recovery QA one']);
    assert.deepEqual(await fs.readFile(file),damaged);
+   await el('revision-compare-run').click();await waitText('revision-compare-result','"name"');
+   const diff=JSON.parse(await el('revision-compare-result').textContent());assert.deepEqual(diff.fields,['name']);assert.deepEqual(diff.modules.changed,[]);assert.deepEqual(await fs.readFile(file),damaged);
    await snap('recovery-01-chooser');
   });
   await check('Restore last valid revision with identical IDs and quarantined damaged bytes',async()=>{

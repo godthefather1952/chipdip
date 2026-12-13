@@ -18,7 +18,7 @@ const {checkOllamaReady}=require('../../packages/ai-engine/ollama.cjs');
 const {plan,exportSource}=require('../../packages/export-engine/clap.cjs');
 const {vstPlan,exportVst3}=require('../../packages/export-engine/vst3.cjs');
 const {layoutPlan}=require('../../packages/export-engine/layout.cjs');
-let window,latest=null,busy=false,pluginStore,pluginBusy=false,presets,aiBusy=false,exportBusy=false,sourceExplorer=null;
+let window,latest=null,busy=false,pluginStore,pluginBusy=false,presets,aiJob=null,exportBusy=false,sourceExplorer=null;
 const {createSourceExplorer}=require('../../packages/code-studio/source-explorer.cjs');
 const {createProviderRouter}=require('../../packages/ai-engine/provider-router.cjs');
 const aiProviders=createProviderRouter();
@@ -76,14 +76,24 @@ function setup(){
  handle('proposal:apply',review.apply);
  handle('proposal:example-v2',review.example);
  handle('proposal:contract',()=>proposalContract());
- handle('ai:generate',async(description)=>{
-  if(aiBusy)throw Error('AI generation already running');aiBusy=true;
-  try{await checkOllamaReady();return await localAI.generateProject(description);}finally{aiBusy=false;}
- });
- handle('ai:generate-v2',async(description,current)=>{
-  if(aiBusy)throw Error('AI generation already running');const base=validate(current);aiBusy=true;
-  try{await checkOllamaReady();const result=await localAdvancedAI.generate(description,{base,includeDraft:true});return result.draft;}finally{aiBusy=false;}
- });
+ async function runAI(description,advanced,current){
+  if(aiJob)throw Error('AI_BUSY');
+  const base=advanced?validate(current):null;
+  const controller=new AbortController(),signal=controller.signal,owner=window;
+  aiJob=controller;
+  const stage=value=>{if(window===owner&&!owner.isDestroyed())owner.webContents.send('ai:stage',value);};
+  try{
+   stage('checking');await checkOllamaReady({signal});
+   if(signal.aborted)throw Error('AI_CANCELLED');
+   stage('generating');
+   const result=advanced?await localAdvancedAI.generate(description,{base,includeDraft:true,signal}):await localAI.generateProject(description,{signal});
+   if(signal.aborted)throw Error('AI_CANCELLED');
+   stage('validated');return advanced?result.draft:result;
+  }finally{if(aiJob===controller)aiJob=null;}
+ }
+ handle('ai:generate',description=>runAI(description,false));
+ handle('ai:generate-v2',(description,current)=>runAI(description,true,current));
+ handle('ai:cancel',()=>{if(!aiJob)return false;aiJob.abort();return true;});
  const audioMax=64*1024*1024,audioExtensions=['wav','mp3','flac'];
  async function processAudio(p,dropped){
   p=validate(p);if(busy)throw Error('Audio processing already running');busy=true;let dir;
@@ -130,6 +140,7 @@ function setup(){
  handle('project:save',(p,session)=>{p=encodeDocument(validate(p),session);return exclusive(async()=>{const r=await dialog.showSaveDialog(window,{defaultPath:'project.chipdip',filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return false;await projectStore.saveProject(r.filePath,p);projectFile=r.filePath;return true;});});
  handle('project:open',()=>exclusive(async()=>{const r=await dialog.showOpenDialog(window,{properties:['openFile'],filters:[{name:'CHIPDIP project',extensions:['chipdip']}]});if(r.canceled)return null;projectFile=r.filePaths[0];const result=await projectStore.openProject(projectFile);if(result.status!=='ok')return result;return {...result,...decodeDocument(result.project)};}));
  handle('project:revisions',async()=>projectFile?projectStore.listRevisions(projectFile):[]);
+ handle('project:compareRevisions',(left,right)=>{checkRevisionId(left);checkRevisionId(right);if(!projectFile)throw Error('Open a project first');return exclusive(()=>projectStore.compareRevisions(projectFile,left,right));});
  handle('project:restore',id=>{checkRevisionId(id);if(!projectFile)throw Error('Open a project first');return exclusive(async()=>{const doc=await projectStore.restoreRevision(projectFile,id);return doc.schema==='chipdip.graph-project.v1'?decodeDocument(doc):doc;});});
  handle('graph:session',(p,channels)=>graphEdit.createSession(validate(p),channels));
  handle('graph:apply',(p,session,ops)=>graphEdit.applyTransaction(validate(p),session,ops));
@@ -167,6 +178,6 @@ function setup(){
  handle('library:list',readLibrary);
  handle('library:save',async()=>{if(busy||!latest)throw Error('Render a tone first');busy=true;try{const records=await readLibrary();if(!records.some(r=>r.id===latest.id)){records.unshift(latest);await writeLibrary(records.slice(0,500));}return records.slice(0,500);}finally{busy=false;}});
 }
-function create(){window=new BrowserWindow({width:1200,height:820,minWidth:760,minHeight:600,backgroundColor:'#141416',webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true}});window.webContents.setWindowOpenHandler(()=>({action:'deny'}));window.webContents.on('will-navigate',e=>e.preventDefault());window.on('closed',()=>{buildJob?.abort();artifacts.clear();sourceExplorer=null;window=null;});window.loadFile(path.join(__dirname,'index.html'));}
+function create(){window=new BrowserWindow({width:1200,height:820,minWidth:760,minHeight:600,backgroundColor:'#141416',webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true}});window.webContents.setWindowOpenHandler(()=>({action:'deny'}));window.webContents.on('will-navigate',e=>e.preventDefault());window.on('closed',()=>{aiJob?.abort();buildJob?.abort();artifacts.clear();sourceExplorer=null;window=null;});window.loadFile(path.join(__dirname,'index.html'));}
 app.whenReady().then(()=>{setup();create();app.on('activate',()=>{if(!window)create();});});
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});

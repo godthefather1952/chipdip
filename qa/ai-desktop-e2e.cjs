@@ -120,6 +120,16 @@ async function run() {
       assert.equal(await el('layout-canvas').getAttribute('viewBox'), '0 0 720 400');
     });
 
+    await check('AI cancellation leaves prior proposal untouched and unlocks controls',async()=>{
+      const previous=await el('proposal-json').inputValue();
+      await el('ai-prompt').fill('Create a complex vocal processor with several stages and controls.');
+      await el('ai-generate-v2').click();await el('ai-cancel').click();
+      await waitText('ai-status','Generation cancelled');
+      assert.equal(await el('proposal-json').inputValue(),previous);
+      assert.equal(await el('ai-generate').isEnabled(),true);
+      assert.equal(await el('ai-progress').isHidden(),true);
+    });
+
     await check('AI generate: single gain stage -6 dB at 1000 Hz', async () => {
       // Trigger AI generation via the desktop IPC
       await el('ai-prompt').fill('Create a project named AI Gain Test. Use a 1000 Hz tone at -18 dBFS peak and exactly one gain module with value -6 dB. No other modules.');

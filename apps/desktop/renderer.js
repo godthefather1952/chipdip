@@ -44,9 +44,24 @@ for(const id of ['name','hz','db'])$(id).oninput=invalidate;
 $('add').onclick=()=>{const k=$('kind').value;const count=parameterCount([...modules,{kind:k}]);if(count>maxChainParameters){status('Chain has '+count+' DSP parameters; maximum '+maxChainParameters+'. Remove a module.');return;}if(modules.length>=16){status('Maximum 16 modules.');return;}if(v2Only.has(k)&&schema!==2){status('Enable V2 to use this module.');return;}modules.push({id:crypto.randomUUID(),kind:k,value:config[k].value,mix:1,...extrasFor(k)});invalidate();chain();};
 $('save').onclick=()=>run(async()=>{await graphQueue;if(await api.save(project(),(graphRestored||graphEdited||graphSession?.revision)?graphSession:null))status('Project saved.');});
 $('open').onclick=()=>run(async()=>{const r=await api.open();if(!r)return;if(r.status==='ok'){load(r.project,r.session);status('Project opened.');if(r.newerRevision)showRecovery('A newer revision from an interrupted save was found. The opened file is unchanged.',[r.newerRevision]);else $('recovery').hidden=true;}else{showRecovery('This project file could not be opened ('+r.error+'). It has not been changed. Restore the last valid revision:',r.revisions);status('Project could not be opened: '+r.error+(r.revisions.length?' Recovery is available.':''));}});
-function showRecovery(message,revisions){const list=$('recovery-list');$('recovery-message').textContent=message;list.replaceChildren();if(!revisions.length)list.textContent='No valid restore points exist for this project.';for(const r of revisions){const d=document.createElement('div');d.className='entry';const name=document.createElement('strong');name.textContent=r.valid?r.name:'Damaged restore point';const detail=document.createElement('small');detail.textContent=new Date(r.savedAt).toLocaleString()+(r.valid?' · V'+r.version+' · '+r.modules+' modules':' · cannot be restored');d.append(name,detail);if(r.valid){const b=button('Restore',()=>run(async()=>{const p=await api.restoreRevision(r.id);load(p.project??p,p.session??null);$('recovery').hidden=true;status('Restored revision from '+new Date(r.savedAt).toLocaleString()+'.');}));b.dataset.revision=r.id;d.append(b);}list.append(d);}$('recovery').hidden=false;}
+function showRecovery(message,revisions){const list=$('recovery-list');$('recovery-message').textContent=message;list.replaceChildren();if(!revisions.length)list.textContent='No valid restore points exist for this project.';for(const r of revisions){const d=document.createElement('div');d.className='entry';const name=document.createElement('strong');name.textContent=r.valid?r.name:'Damaged restore point';const detail=document.createElement('small');detail.textContent=new Date(r.savedAt).toLocaleString()+(r.valid?' · V'+r.version+' · '+r.modules+' modules':' · cannot be restored');d.append(name,detail);if(r.valid){const b=button('Restore',()=>run(async()=>{const p=await api.restoreRevision(r.id);load(p.project??p,p.session??null);$('recovery').hidden=true;status('Restored revision from '+new Date(r.savedAt).toLocaleString()+'.');}));b.dataset.revision=r.id;d.append(b);}list.append(d);}$('recovery').hidden=false;showRevisionCompare(revisions);}
 $('revisions').onclick=()=>run(async()=>showRecovery('Restore points for the current project (newest first). Restoring keeps the current file as a restore point.',await api.revisions()));
-$('recovery-close').onclick=()=>{$('recovery').hidden=true;};
+let comparisonEpoch=0;
+function showRevisionCompare(revisions){
+ comparisonEpoch++;const valid=revisions.filter(r=>r.valid),left=$('revision-left'),right=$('revision-right');
+ $('revision-compare-result').textContent='';$('revision-compare').hidden=valid.length<2;$('revision-compare-run').disabled=valid.length<2;
+ for(const select of [left,right])select.replaceChildren(...valid.map(r=>{const option=document.createElement('option');option.value=r.id;option.textContent=r.name+' — '+new Date(r.savedAt).toLocaleString();return option;}));
+ if(valid.length>=2)left.selectedIndex=1;
+}
+$('revision-compare-run').onclick=async()=>{
+ const epoch=++comparisonEpoch,button=$('revision-compare-run');button.disabled=true;
+ try{const d=await api.compareRevisions($('revision-left').value,$('revision-right').value);
+  if(epoch!==comparisonEpoch||$('recovery').hidden)return;
+  $('revision-compare-result').textContent=JSON.stringify(d,null,2);
+ }catch(e){if(epoch===comparisonEpoch)$('revision-compare-result').textContent=e.message||'Comparison failed.';}
+ finally{if(epoch===comparisonEpoch)button.disabled=false;}
+};
+$('recovery-close').onclick=()=>{comparisonEpoch++;$('recovery').hidden=true;};
 let sourceViewEpoch=0;
 async function readSource(){
  const epoch=++sourceViewEpoch,name=$('source-file').value;$('source-text').value='';
@@ -164,6 +179,7 @@ $('proposal-apply').onclick=async()=>{
 function aiFailureMessage(error){
  const message=String(error?.message||'');
  const messages={
+  AI_CANCELLED:'Generation cancelled. No draft was applied.',
   AI_MODEL_MISSING:'Required model missing. Run: ollama pull qwen2.5-coder:3b',
   AI_TRANSPORT:'Cannot reach local Ollama. Start Ollama and retry.',
   AI_TIMEOUT:'Local AI timed out. Try a shorter prompt or the basic DSP draft. No project changes were applied.',
@@ -176,18 +192,30 @@ function aiFailureMessage(error){
  const code=Object.keys(messages).find(k=>new RegExp('\\b'+k+'\\b').test(message));
  return code?messages[code]:'Generation failed. No draft was applied. Review the prompt and retry.';
 }
+let generationActive=false,cancellationRequested=false;
+api.onAIStage(stage=>{
+ if(!generationActive||cancellationRequested)return;
+ const labels={checking:'Checking local Ollama…',generating:'Generating and validating local draft…',validated:'Draft validated.'};
+ if(Object.hasOwn(labels,stage))$('ai-status').textContent=labels[stage];
+});
+$('ai-cancel').onclick=async()=>{
+ if(!generationActive||cancellationRequested)return;
+ cancellationRequested=true;$('ai-cancel').disabled=true;$('ai-status').textContent='Cancelling generation…';
+ try{await api.cancelAI();}catch(e){$('ai-status').textContent=aiFailureMessage(e);}
+};
 async function generateAI(advanced){
  const a=$('ai-generate'),b=$('ai-generate-v2'),description=$('ai-prompt').value;if(a.disabled||b.disabled)return;
- a.disabled=b.disabled=true;$('ai-status').textContent='Checking local Ollama and generating draft…';
+ const priorRaw=$('proposal-json').value;
+ generationActive=true;cancellationRequested=false;a.disabled=b.disabled=true;$('ai-cancel').disabled=false;$('ai-progress').hidden=false;
+ $('ai-status').textContent='Checking local Ollama and generating draft…';
  try{
-  if(advanced){
-   const base=project(),snapshot=JSON.stringify(base),priorRaw=$('proposal-json').value;
-   const raw=await api.generateProjectV2(description,base);
-   if(snapshot!==JSON.stringify(project())||description!==$('ai-prompt').value||priorRaw!==$('proposal-json').value)throw Error('Project or proposal changed; generate again.');
-   cancelPreview();$('proposal-json').value=raw;
-  }else{const p=await api.generateProject(description);cancelPreview();$('proposal-json').value=JSON.stringify({schema:'chipdip.project-proposal.v1',project:p},null,2);}
+  const base=project(),snapshot=JSON.stringify(base);
+  const result=advanced?await api.generateProjectV2(description,base):await api.generateProject(description);
+  if(cancellationRequested)throw Error('AI_CANCELLED');
+  if(snapshot!==JSON.stringify(project())||description!==$('ai-prompt').value||priorRaw!==$('proposal-json').value)throw Error('Project or proposal changed; generate again.');
+  cancelPreview();$('proposal-json').value=advanced?result:JSON.stringify({schema:'chipdip.project-proposal.v1',project:result},null,2);
   $('ai-status').textContent='Validated draft ready. Review and click Validate and apply.';
- }catch(e){$('ai-status').textContent=aiFailureMessage(e);}finally{a.disabled=b.disabled=false;}
+ }catch(e){$('ai-status').textContent=aiFailureMessage(e);}finally{generationActive=false;a.disabled=b.disabled=false;$('ai-cancel').disabled=true;$('ai-progress').hidden=true;}
 }
 $('ai-generate').onclick=()=>generateAI(false);
 $('ai-generate-v2').onclick=()=>generateAI(true);
