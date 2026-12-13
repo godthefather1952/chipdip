@@ -15,7 +15,7 @@ function state(params,row){const b=Buffer.alloc(8+params.length*12);b.writeUInt3
    for(let j=row.kind==='de_esser'||batch.a9Kinds.includes(row.kind)||batch.distortionKinds.includes(row.kind)||(batch.modulationKinds.includes(row.kind)||batch.reverbKinds.includes(row.kind)||batch.delayKinds.includes(row.kind))?0:Math.floor(row.rate*.4);j<(b.length-44)/8;j++){const e=batch.expected(row,j);for(let ch=0;ch<2;ch++){const actual=out.readFloatLE(44+j*8+ch*4);if(!Number.isFinite(actual)||Math.abs(actual-e[ch])>2e-6){if(!c.defect)throw Error('GOLDEN_AUDIO_MISMATCH '+c.batch+' '+JSON.stringify(row)+' frame '+j);mismatch=true;break;}}if(mismatch)break;}
    await Promise.all([input,output,st].map(x=>fs.rm(x)));if(mismatch)break;passed++;
   }
-  if(!c.defect&&(batch.distortionKinds.includes(c.batch)||batch.modulationKinds.includes(c.batch)||batch.reverbKinds.includes(c.batch)||batch.delayKinds.includes(c.batch))){
+  if(!c.defect&&(batch.distortionKinds.includes(c.batch)||batch.modulationKinds.includes(c.batch)||batch.reverbKinds.includes(c.batch)||batch.delayKinds.includes(c.batch)||(batch.utilityKinds.includes(c.batch)&&c.batch!=='mid_side'))){
    // BC09-03: fresh-process V2 state rejection must be atomic (no output written, non-zero exit).
    const row=batch.cases(c.batch)[1],input=path.join(src,'reject.wav'),good=state(p.params,row);await fs.writeFile(input,wav(row));
    const bad=[good.subarray(0,good.length-1),Buffer.from(good),Buffer.from(good)];bad[1].writeDoubleLE(p.params[0].max+1,12);bad[2].writeDoubleLE(NaN,24);
@@ -51,5 +51,7 @@ function state(params,row){const b=Buffer.alloc(8+params.length*12);b.writeUInt3
    for(const [i,bytes] of [expected.subarray(0,expected.length-1),missing,nan,high,duplicate].entries()){const file=path.join(src,'a9-bad'+i),output=path.join(src,'a9-rejected'+i+'.wav');await fs.writeFile(file,bytes);const result=spawnSync(bin,['--render-state',file,input,output],{encoding:'utf8',timeout:180000,windowsHide:true});assert(!result.error);assert.equal(result.status,1);await assert.rejects(fs.stat(output));}console.log('PASS standalone '+c.batch+' V4 fresh save, restored audio and malformed state rejection');
   }
   if(c.defect){assert(mismatch,'mutant survived '+c.batch);console.log('PASS standalone exported mutant rejected '+c.batch+' GOLDEN_AUDIO_MISMATCH');}else{assert.equal(passed,batch.cases(c.batch).length);console.log('PASS standalone '+c.batch+' '+passed+' independent audio cases');}
- }}finally{await fs.rm(root,{recursive:true,force:true});}
+ }
+ await require('./catalog-midside-state.cjs').midSideState();
+ }finally{await fs.rm(root,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1;});
