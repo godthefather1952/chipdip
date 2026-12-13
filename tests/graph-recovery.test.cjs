@@ -37,7 +37,7 @@ test('interrupted graph and layout save retains exact prior bytes and recovers i
   assert.equal(opened.status,'ok');assert.deepEqual(opened.project,before);assert.ok(opened.newerRevision?.valid);
   assert.deepEqual(await relaunch.restoreRevision(file,opened.newerRevision.id),after);
   const restored=decodeDocument((await relaunch.openProject(file)).project);
-  assert.equal(restored.session.summary.serial,false);assert.deepEqual(restored.project.layout,project.layout);
+  assert.equal(restored.session.summary.serial,false);assert.deepEqual(restored.project.layout,after.project.layout);
   assert.deepEqual(restored.session.view,after.view);
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
