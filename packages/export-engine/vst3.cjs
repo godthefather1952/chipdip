@@ -21,7 +21,7 @@ async function exportVst3(project,identity,out){
  const p=vstPlan(project,identity),folder=path.resolve(out);
  await fs.mkdir(folder,{recursive:false,mode:0o700});
  try{
-  for(const [src,dest] of [['native/export/vst3/plugin.cpp','plugin.cpp'],['native/src/dsp.hpp','dsp.hpp'],['native/src/block_chain.hpp','block_chain.hpp'],['native/src/dynamics.hpp','dynamics.hpp'],['native/src/module_registry.hpp','module_registry.hpp'],['native/export/ui_model.hpp','ui_model.hpp'],['native/export/vst3/StandaloneCMake.txt','CMakeLists.txt']])await fs.copyFile(path.join(ROOT,src),path.join(folder,dest),require('node:fs').constants.COPYFILE_EXCL);
+  for(const [src,dest] of [['native/export/vst3/plugin.cpp','plugin.cpp'],['native/src/dsp.hpp','dsp.hpp'],['native/src/block_chain.hpp','block_chain.hpp'],['native/src/dynamics.hpp','dynamics.hpp'],['native/src/catalog_reverb.hpp','catalog_reverb.hpp'],['native/src/module_registry.hpp','module_registry.hpp'],['native/export/ui_model.hpp','ui_model.hpp'],['native/export/vst3/StandaloneCMake.txt','CMakeLists.txt']])await fs.copyFile(path.join(ROOT,src),path.join(folder,dest),require('node:fs').constants.COPYFILE_EXCL);
   await fs.writeFile(path.join(folder,'generated_project.hpp'),vstHeader(p),{flag:'wx'});
   await fs.writeFile(path.join(folder,'generated_layout.hpp'),layoutHeader(p),{flag:'wx'});
   const editor=editorXml(p);
