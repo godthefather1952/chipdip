@@ -40,10 +40,10 @@ struct Fir {
 class Interpolator {
  Format f;Fir fir;
  std::array<Frame,2*halfBase+1> history{};
- std::array<double,4> phaseNorm{};size_t cursor=0;
+ std::array<double,4> phaseNorm{};std::array<std::array<double,2*halfBase+1>,4> weights{};std::array<size_t,4> counts{};size_t cursor=0;
 public:
  Interpolator(double rate,size_t channels,Mode mode):f(rate,channels,mode),fir(f){
-  for(unsigned p=0;p<f.factor;++p){double sum=0;for(size_t k=p;k<f.taps();k+=f.factor)sum+=fir.h[k];phaseNorm[p]=1/sum;}
+  for(unsigned p=0;p<f.factor;++p){double sum=0;for(size_t k=p;k<f.taps();k+=f.factor)sum+=fir.h[k];phaseNorm[p]=1/sum;for(size_t k=p;k<f.taps();k+=f.factor)weights[p][counts[p]++]=fir.h[k]*phaseNorm[p];}
  }
  unsigned factor()const noexcept{return f.factor;}
  double highRate()const noexcept{return f.rate*f.factor;}
@@ -55,11 +55,18 @@ public:
   if(f.factor==1){for(size_t c=0;c<f.channels;++c)out[0][c]=x[c];return out;}
   history[cursor]=x;
   for(unsigned p=0;p<f.factor;++p){
-   size_t j=cursor;for(size_t k=p;k<f.taps();k+=f.factor){
-    const double w=fir.h[k]*phaseNorm[p];
-    for(size_t c=0;c<f.channels;++c)out[p][c]+=w*history[j][c];
-    j=j?j-1:history.size()-1;
+   // Prepared polyphase coefficients, same accumulation order. Mirror-free two
+   // contiguous ring spans remove the wrap branch and channel loop per tap.
+   size_t j=cursor,k=0;double l=0,r=0;
+   const size_t first=std::min(counts[p],cursor+1);
+   if(f.channels==2){
+    for(;k<first;++k,--j){const double w=weights[p][k];l+=w*history[j][0];r+=w*history[j][1];}
+    j=history.size()-1;for(;k<counts[p];++k,--j){const double w=weights[p][k];l+=w*history[j][0];r+=w*history[j][1];}
+   }else{
+    for(;k<first;++k,--j)l+=weights[p][k]*history[j][0];
+    j=history.size()-1;for(;k<counts[p];++k,--j)l+=weights[p][k]*history[j][0];
    }
+   out[p]={l,r};
   }
   if(++cursor==history.size())cursor=0;return out;
  }
@@ -89,11 +96,15 @@ public:
    for(unsigned p=0;p<f.factor;++p){
     history[cursor]=fn(phases[p],p);
     if(p==0){
-     size_t j=cursor;
-     for(size_t k=0;k<f.taps();++k){
-      for(size_t c=0;c<f.channels;++c)wet[c]+=down.h[k]*history[j][c];
-      j=j?j-1:f.taps()-1;
+     const size_t count=f.taps(),first=cursor+1;size_t j=cursor,k=0;double l=0,r=0;
+     if(f.channels==2){
+      for(;k<first;++k,--j){const double w=down.h[k];l+=w*history[j][0];r+=w*history[j][1];}
+      j=count-1;for(;k<count;++k,--j){const double w=down.h[k];l+=w*history[j][0];r+=w*history[j][1];}
+     }else{
+      for(;k<first;++k,--j)l+=down.h[k]*history[j][0];
+      j=count-1;for(;k<count;++k,--j)l+=down.h[k]*history[j][0];
      }
+     wet={l,r};
     }
     if(++cursor==f.taps())cursor=0;
    }
