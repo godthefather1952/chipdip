@@ -1,0 +1,10 @@
+# Creator catalog consolidation — entry gate
+
+Base expanded Windows source 8f05be25dd49b2b7370c2a79d87051f3cefb49cd. No production module changes in this preparation checkpoint. All A8/A10 repairs and A9/A12 catalog workflows passed on their respective exact heads, not yet on a combined tree. Reconcile in this order:
+1. ea561a46c14d0841aacabca9494a6dc0bdaf84c6 A9/A12: transient_shaper, upward_compressor, plate_reverb, room_reverb, hall_reverb.
+2. 985e44b32fe71d6371eaf60d873884d2ad15c03a A8: pan, mono, polarity_invert, mid_side. This lane branches from 4a68ac3; use a reviewed three-way merge and retain expanded modulation and feedback delay.
+3. 63be6dd06adc9f21bcadedfa3b7904563b6d20f3 A10: graphic_eq. Keep exact nine-parameter fixture validation and default-unity regression.
+
+Expected union: 59 registry kinds (49 expanded + 5 + 4 + 1). All shared JS registry definitions matched exactly. This is NOT 59 of 60 permanent DSP requirements. Preserve existing order/IDs, all ranges/defaults, legacy delay and states. Reference fixture creator-catalog-expected.json records exact union. Run `node scripts/verify-creator-catalog.cjs` only after production reconciliation; it intentionally rejects incomplete registries. It is a schema gate, not native verification.
+
+Native reconciliation: inspect 23 overlapping catalog/expanded paths, plus A8/A10 overlaps. Preserve slots 0–9, graphic bands 10–16, feedback 17, damping 18; inspect actual native enum positions/serialized identifiers independently. Unify stage configurations and versioned CLI argument formats, retaining old readers. Reconcile all preview and export adapters, CMake fixture generation and resource integrity/package inventory. Preserve expanded W01/W05/W07 and A1/A2/A3/A6. No wholesale ours/theirs. Run original goldens and mutants, registry/state compatibility, actual native CLAP/VST3/standalone processing, desktop QA, exact-commit Windows/Linux full integration matrix. AUv2/macOS deferred by owner. No publish/sign/paid resources or promote main/develop. Do not alter workflow scope without separate approval. Update permanent DSP matrix only against evidence.
