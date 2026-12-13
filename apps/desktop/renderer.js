@@ -161,9 +161,24 @@ $('proposal-apply').onclick=async()=>{
  }catch(e){cancelPreview();$('proposal-status').textContent=e.message||String(e);}finally{btn.disabled=false;}
 };
 
+function aiFailureMessage(error){
+ const message=String(error?.message||'');
+ const messages={
+  AI_MODEL_MISSING:'Required model missing. Run: ollama pull qwen2.5-coder:3b',
+  AI_TRANSPORT:'Cannot reach local Ollama. Start Ollama and retry.',
+  AI_TIMEOUT:'Local AI timed out. Try a shorter prompt or the basic DSP draft. No project changes were applied.',
+  AI_RESPONSE_LIMIT:'AI response exceeded the safe size limit. Try a smaller project.',
+  AI_RESPONSE:'Local AI returned an incomplete or invalid response. Try a shorter prompt.',
+  AI_BUSY:'AI generation is already running.',
+  AI_HTTP:'Local Ollama returned an HTTP error. Check the server and retry.',
+  AI_PROPOSAL_INVALID:'AI draft did not pass project validation. Try a more specific prompt.'
+ };
+ const code=Object.keys(messages).find(k=>new RegExp('\\b'+k+'\\b').test(message));
+ return code?messages[code]:'Generation failed. No draft was applied. Review the prompt and retry.';
+}
 async function generateAI(advanced){
  const a=$('ai-generate'),b=$('ai-generate-v2'),description=$('ai-prompt').value;if(a.disabled||b.disabled)return;
- a.disabled=b.disabled=true;$('ai-status').textContent='Generating with local Ollama…';
+ a.disabled=b.disabled=true;$('ai-status').textContent='Checking local Ollama and generating draft…';
  try{
   if(advanced){
    const base=project(),snapshot=JSON.stringify(base),priorRaw=$('proposal-json').value;
@@ -172,7 +187,7 @@ async function generateAI(advanced){
    cancelPreview();$('proposal-json').value=raw;
   }else{const p=await api.generateProject(description);cancelPreview();$('proposal-json').value=JSON.stringify({schema:'chipdip.project-proposal.v1',project:p},null,2);}
   $('ai-status').textContent='Validated draft ready. Review and click Validate and apply.';
- }catch(e){$('ai-status').textContent='Generation failed. Check local Ollama and model availability. '+(e.message||'');}finally{a.disabled=b.disabled=false;}
+ }catch(e){$('ai-status').textContent=aiFailureMessage(e);}finally{a.disabled=b.disabled=false;}
 }
 $('ai-generate').onclick=()=>generateAI(false);
 $('ai-generate-v2').onclick=()=>generateAI(true);

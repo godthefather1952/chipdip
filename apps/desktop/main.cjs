@@ -15,7 +15,7 @@ const {presetStore}=require('../../packages/preset-engine/presets.cjs');
 const {parseProposal,proposalContract}=require('../../packages/ai-engine/proposal.cjs');
 const {createEngine}=require('../../packages/ai-engine/engine.cjs');
 const templates=require('../../packages/template-engine/index.cjs');
-const {makeOllamaAdapter}=require('../../packages/ai-engine/ollama.cjs');
+const {makeOllamaAdapter,checkOllamaReady}=require('../../packages/ai-engine/ollama.cjs');
 const {plan,exportSource}=require('../../packages/export-engine/clap.cjs');
 const {vstPlan,exportVst3}=require('../../packages/export-engine/vst3.cjs');
 const {layoutPlan}=require('../../packages/export-engine/layout.cjs');
@@ -77,11 +77,11 @@ function setup(){
  handle('proposal:contract',()=>proposalContract());
  handle('ai:generate',async(description)=>{
   if(aiBusy)throw Error('AI generation already running');aiBusy=true;
-  try{return await localAI.generateProject(description);}finally{aiBusy=false;}
+  try{await checkOllamaReady();return await localAI.generateProject(description);}finally{aiBusy=false;}
  });
  handle('ai:generate-v2',async(description,current)=>{
   if(aiBusy)throw Error('AI generation already running');const base=validate(current);aiBusy=true;
-  try{const result=await localAdvancedAI.generate(description,{base,includeDraft:true});return result.draft;}finally{aiBusy=false;}
+  try{await checkOllamaReady();const result=await localAdvancedAI.generate(description,{base,includeDraft:true});return result.draft;}finally{aiBusy=false;}
  });
  handle('audio:processFile',async(p)=>{
   p=validate(p);if(busy)throw Error('Audio processing already running');busy=true;let dir;
