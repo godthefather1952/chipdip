@@ -72,7 +72,14 @@ void serialParity(double sr,size_t ch){
  render(a,x,ch,73,ev,true);render(b,y,ch,257,ev,true);
  req(a.latencyFrames()==b.latencyFrames(),"serial latency parity");for(size_t i=0;i<x.size();++i)for(size_t c=0;c<ch;++c)exact(x[i][c],y[i][c],"serial bit parity");
  // All existing registry entries on the shared path; no registry changes.
- for(const auto& spec:v2::registry){ModuleConfig m{std::string(spec.kind),spec.value.initial,spec.mix.initial};Runtime g(std::span(&m,1),serial(1),ch,sr);BlockChain old(std::span(&m,1),ch,sr);
+ for(const auto& spec:v2::registry){ModuleConfig m{std::string(spec.kind),spec.value.initial,spec.mix.initial};
+  // Populate the registered per-kind defaults rather than generic ModuleConfig
+  // defaults. In particular upward compression has a 24 dB maximum range.
+  if(spec.kind=="upward_compressor")m.range=12;
+  if(spec.kind=="studio_gate")m.attack=2;
+  if(spec.kind=="downward_expander"){m.ratio=2;m.range=60;}
+  if(spec.kind=="de_esser"){m.attack=2;m.release=60;m.range=12;}
+  Runtime g(std::span(&m,1),serial(1),ch,sr);BlockChain old(std::span(&m,1),ch,sr);
   std::vector<Frame> u(257),v(257);for(size_t i=0;i<u.size();++i)u[i]=v[i]=sample(i);render(g,u,ch,73);render(old,v,ch,257);
   for(size_t i=0;i<u.size();++i)for(size_t c=0;c<ch;++c)exact(u[i][c],v[i][c],"registered stage parity");
  }
