@@ -174,7 +174,7 @@ function expected(row,frame){
    }
   }return [row.oracle[2*frame],row.oracle[2*frame+1]];
  }
- if(modulationKinds.includes(row.kind)){if(reverbKinds.includes(row.kind)){if(!row.oracle)row.oracle=reverbOracle(row);return [row.oracle[2*frame],row.oracle[2*frame+1]];}
+ if(reverbKinds.includes(row.kind)){if(!row.oracle)row.oracle=reverbOracle(row);return [row.oracle[2*frame],row.oracle[2*frame+1]];}
  if(a9Kinds.includes(row.kind)){
  if(!row.oracle){const n=Math.floor(row.rate*.4)+2048;row.oracle=new Float64Array(n*2);let fast=0,slow=0,lift=0;const alpha=t=>-Math.expm1(-1000/(row.rate*t)),af=alpha(1),as=alpha(30),at=alpha(row.attack),rel=alpha(row.release);for(let i=0;i<n;i++){const x=a9Sample(row.rate,i),p=Math.max(Math.abs(x[0]),Math.abs(x[1]));let d=0;if(row.kind==='transient_shaper'){fast+=(p-fast)*af;slow+=(p-slow)*as;d=fast>slow?row.value*(fast-slow)/Math.max(fast,1e-12):row.gain*(slow-fast)/Math.max(slow,1e-12);}else{if(p<=1e-5||p>=10**(row.value/20)||row.ratio===1||row.range===0)lift=0;else{const level=20*Math.log10(p),target=Math.min(row.range,(row.value-level)*(row.ratio-1)/row.ratio)*Math.min(1,Math.max(0,(level+100)/20));lift=Math.min(row.range,lift+(target-lift)*(target>lift?at:rel));}d=lift;}const g=1+row.mix*(10**(d/20)-1);for(let ch=0;ch<2;ch++)row.oracle[i*2+ch]=x[ch]*g;}}
  return [row.oracle[frame*2],row.oracle[frame*2+1]];

@@ -1,0 +1,3 @@
+# W03: A9/A12 integration candidate (54 kinds)
+
+This candidate combines the native A9/A12 algorithms and independent fixtures with the expanded 49-kind source. Preserves feedback_delay, rotary_speaker, ping_pong_delay, legacy delay, and the original desktop feature set. Native slot 17 feedback, slot 18 damping; legacy CLI readers retained, new --v2-catalog accepts both. Combined test gate is pending; this is not an accepted installer source. A8/A10 still need to land before the exact 59-kind union script can pass. AUv2 acceptance remains deferred. Verify exact-commit CI, native state and binary audio, including mixed dynamics/reverb/delay. Preserve all pre-existing tests. No main/develop promotion or workflow changes.
