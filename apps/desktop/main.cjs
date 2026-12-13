@@ -19,6 +19,7 @@ const {vstPlan,exportVst3}=require('../../packages/export-engine/vst3.cjs');
 const {layoutPlan}=require('../../packages/export-engine/layout.cjs');
 let window,latest=null,busy=false,pluginStore,pluginBusy=false,presets,aiBusy=false,exportBusy=false;
 const localAI=createEngine(makeOllamaAdapter());
+const localAdvancedAI=require('../../packages/ai-engine/proposal-engine-v2.cjs').createProposalEngine(makeOllamaAdapter({proposalVersion:2}));
 const {configureResources,nativeExecutable:nativeBin}=require('../../packages/build-engine/resources.cjs');
 configureResources({packaged:app.isPackaged,resourcesPath:process.resourcesPath});
 const library=()=>path.join(app.getPath('userData'),'intelligence-v1.json');
@@ -74,6 +75,10 @@ function setup(){
  handle('ai:generate',async(description)=>{
   if(aiBusy)throw Error('AI generation already running');aiBusy=true;
   try{return await localAI.generateProject(description);}finally{aiBusy=false;}
+ });
+ handle('ai:generate-v2',async(description,current)=>{
+  if(aiBusy)throw Error('AI generation already running');const base=validate(current);aiBusy=true;
+  try{const result=await localAdvancedAI.generate(description,{base,includeDraft:true});return result.draft;}finally{aiBusy=false;}
  });
  handle('audio:processFile',async(p)=>{
   p=validate(p);if(busy)throw Error('Audio processing already running');busy=true;let dir;

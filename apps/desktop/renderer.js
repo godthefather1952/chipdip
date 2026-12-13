@@ -110,7 +110,8 @@ presetRun(()=>api.listPresets());
 $('proposal-example').onclick=async()=>{
  try{cancelPreview();const {schema,project}=await api.proposalContract();$('proposal-json').value=JSON.stringify({schema,project},null,2);$('proposal-status').textContent='Example only. Edit it or paste a proposal.';}catch(e){$('proposal-status').textContent=e.message||String(e);}
 };
-let proposalPreview=null;
+let proposalPreview=null,proposalUndo=null;
+$('proposal-undo').onclick=()=>{try{if(!proposalUndo||JSON.stringify(project())!==proposalUndo.applied)throw Error('Project changed; proposal undo is no longer safe.');const prior=proposalUndo.prior;proposalUndo=null;load(prior);cancelPreview();$('proposal-undo').hidden=true;$('proposal-status').textContent='Previous project restored.';}catch(e){proposalUndo=null;$('proposal-undo').hidden=true;$('proposal-status').textContent=e.message;}};
 function cancelPreview(){
  proposalPreview=null;
  $('proposal-apply').textContent='Validate and apply';
@@ -144,19 +145,25 @@ $('proposal-apply').onclick=async()=>{
    p=await api.applyProposal(base,review.revision);
    if(!unchanged()||review!==proposalPreview)throw Error('Project or proposal changed. Review again.');
   }else p=await api.parseProposal(raw);
-  cancelPreview();load(p);$('proposal-status').textContent='Validated project applied. Render to hear it.';
+  const prior=project();cancelPreview();load(p);proposalUndo={prior,applied:JSON.stringify(project())};$('proposal-undo').hidden=false;$('proposal-status').textContent='Validated project applied. Render to hear it.';
  }catch(e){cancelPreview();$('proposal-status').textContent=e.message||String(e);}finally{btn.disabled=false;}
 };
 
-$('ai-generate').onclick=async()=>{
- const b=$('ai-generate'),text=$('ai-prompt').value;if(b.disabled)return;b.disabled=true;
- $('ai-status').textContent='Generating with local Ollama…';
+async function generateAI(advanced){
+ const a=$('ai-generate'),b=$('ai-generate-v2'),description=$('ai-prompt').value;if(a.disabled||b.disabled)return;
+ a.disabled=b.disabled=true;$('ai-status').textContent='Generating with local Ollama…';
  try{
-  const p=await api.generateProject(text);cancelPreview();
-  $('proposal-json').value=JSON.stringify({schema:'chipdip.project-proposal.v1',project:p},null,2);
+  if(advanced){
+   const base=project(),snapshot=JSON.stringify(base),priorRaw=$('proposal-json').value;
+   const raw=await api.generateProjectV2(description,base);
+   if(snapshot!==JSON.stringify(project())||description!==$('ai-prompt').value||priorRaw!==$('proposal-json').value)throw Error('Project or proposal changed; generate again.');
+   cancelPreview();$('proposal-json').value=raw;
+  }else{const p=await api.generateProject(description);cancelPreview();$('proposal-json').value=JSON.stringify({schema:'chipdip.project-proposal.v1',project:p},null,2);}
   $('ai-status').textContent='Validated draft ready. Review and click Validate and apply.';
- }catch(e){$('ai-status').textContent='Generation failed. Check local Ollama and model availability. '+(e.message||'');}finally{b.disabled=false;}
-};
+ }catch(e){$('ai-status').textContent='Generation failed. Check local Ollama and model availability. '+(e.message||'');}finally{a.disabled=b.disabled=false;}
+}
+$('ai-generate').onclick=()=>generateAI(false);
+$('ai-generate-v2').onclick=()=>generateAI(true);
 let abPair=null,abMonitor=null,abTimer=null;
 const fmtTime=t=>t.toFixed(3);
 function showAB(){
