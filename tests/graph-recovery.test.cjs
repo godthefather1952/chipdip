@@ -21,3 +21,23 @@ test('graph envelope uses original atomic store and revision recovery without fl
   assert.deepEqual(decodeDocument((await store.openProject(file)).project).session.view,doc.view);
  }finally{await fs.rm(root,{recursive:true,force:true});}
 });
+
+test('interrupted graph and layout save retains exact prior bytes and recovers intended topology',async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'chipdip-graph-fault-')),file=path.join(dir,'project.chipdip'),root=path.join(dir,'revisions');
+ try{
+  const project={...p,layout:{version:1,width:720,height:400,background:'#111111',accent:'#FFDD00',controls:[{moduleId:'a',type:'knob',label:'Gain',x:20,y:30},{moduleId:'b',type:'slider',label:'Output',x:200,y:30}]}};
+  const before=encodeDocument(project,createSession(project,2)),after=encodeDocument(project,parallel());
+  const normal=createRecoveryStore({root});await normal.saveProject(file,before);
+  const priorBytes=await fs.readFile(file);
+  const io={...fs,rename:async(a,b)=>{if(b===file)throw Object.assign(Error('injected graph rename failure'),{code:'EIO'});return fs.rename(a,b);}};
+  await assert.rejects(createRecoveryStore({root,io}).saveProject(file,after),/injected graph rename failure/);
+  assert.deepEqual(await fs.readFile(file),priorBytes);
+  const past=new Date(Date.now()-60000);await fs.utimes(file,past,past);
+  const relaunch=createRecoveryStore({root}),opened=await relaunch.openProject(file);
+  assert.equal(opened.status,'ok');assert.deepEqual(opened.project,before);assert.ok(opened.newerRevision?.valid);
+  assert.deepEqual(await relaunch.restoreRevision(file,opened.newerRevision.id),after);
+  const restored=decodeDocument((await relaunch.openProject(file)).project);
+  assert.equal(restored.session.summary.serial,false);assert.deepEqual(restored.project.layout,project.layout);
+  assert.deepEqual(restored.session.view,after.view);
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
