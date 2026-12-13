@@ -6,7 +6,7 @@ const {validateProject:validate}=require('../../packages/project-engine/project-
 const {createRecoveryStore,checkRevisionId}=require('../../packages/project-engine/project-recovery.cjs');
 let projectStore,projectFile=null,projectBusy=false;
 async function exclusive(fn){if(projectBusy)throw Error('Project operation already running');projectBusy=true;try{return await fn();}finally{projectBusy=false;}}
-const dspArgs=p=>p.version===2?['--v2-catalog',...p.modules.flatMap(m=>[m.kind,...['value','mix','gain','q','ratio','attack','release','makeup','range','frequency','feedback','damping'].map(k=>String(m.parameters[k]??({gain:0,q:Math.SQRT1_2,ratio:4,attack:10,release:100,makeup:0,range:80,frequency:6000,feedback:.25,damping:.35})[k]))])]:p.modules.flatMap(m=>[m.kind,String(m.value)]);const exec=promisify(execFile);
+const dspArgs=p=>p.version===2?['--v2-catalog-graphic',...p.modules.flatMap(m=>[m.kind,...['value','mix','gain','q','ratio','attack','release','makeup','range','frequency','feedback','damping',...[125,250,500,1000,2000,4000,8000].map(f=>'graphic_band_'+f)].map(k=>String(m.parameters[k]??({gain:0,q:Math.SQRT1_2,ratio:4,attack:10,release:100,makeup:0,range:80,frequency:6000,feedback:.25,damping:.35,...Object.fromEntries([125,250,500,1000,2000,4000,8000].map(f=>['graphic_band_'+f,0]))})[k]))])]:p.modules.flatMap(m=>[m.kind,String(m.value)]);const exec=promisify(execFile);
 const {inspectPlugin}=require('../../packages/plugin-intelligence/inspect.cjs');
 const {registry}=require('../../packages/plugin-intelligence/registry.cjs');
 const {presetStore}=require('../../packages/preset-engine/presets.cjs');

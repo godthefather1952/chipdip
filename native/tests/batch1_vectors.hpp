@@ -3,6 +3,7 @@
 #include <array>
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -95,13 +96,20 @@ struct Row{
   switch(static_cast<size_t>((q/R)%5)){case 0:x=(ch?-1.:1.)*1.4*local*std::sin(2*pi*(ch?331.:220.)*t);break;case 1:x=ch?-.4:.7;break;case 2:x=0;break;case 3:x=.5*std::sin(2*pi*220*t+double(ch))+.4*std::sin(2*pi*1330*t);break;default:x=(ch?.03:-.02)*std::sin(2*pi*97*t);}
   return static_cast<double>(static_cast<float>(x));
  }
+ bool graphic()const{return kind=="graphic_eq";}
+ std::array<double,2> graphicH{1,0};
  bool a9()const{return kind=="transient_shaper"||kind=="upward_compressor";}
- double plain(const std::string& key)const{if(kind=="upward_compressor"){if(key=="ratio")return matrix[0];if(key=="attack")return matrix[1];if(key=="release")return matrix[2];if(key=="range")return matrix[3];}if(key=="value")return value;if(key=="mix")return mix;if(key=="feedback"&&delayFamily())return matrix[0];if(key=="damping"&&isReverb(kind))return matrix[0];if(key=="gain")return gain;if(key=="q")return q;if(deesser){if(key=="frequency")return gain;if(key=="range")return q;if(key=="attack")return matrix[0];if(key=="release")return matrix[1];}throw std::runtime_error("unknown fixture parameter");}
+ double plain(const std::string& key)const{if(graphic()){const std::array<std::string,7> keys{"graphic_band_125","graphic_band_250","graphic_band_500","graphic_band_1000","graphic_band_2000","graphic_band_4000","graphic_band_8000"};for(size_t i=0;i<keys.size();++i)if(key==keys[i])return matrix[i];}if(kind=="upward_compressor"){if(key=="ratio")return matrix[0];if(key=="attack")return matrix[1];if(key=="release")return matrix[2];if(key=="range")return matrix[3];}if(key=="value")return value;if(key=="mix")return mix;if(key=="feedback"&&delayFamily())return matrix[0];if(key=="damping"&&isReverb(kind))return matrix[0];if(key=="gain")return gain;if(key=="q")return q;if(deesser){if(key=="frequency")return gain;if(key=="range")return q;if(key=="attack")return matrix[0];if(key=="release")return matrix[1];}throw std::runtime_error("unknown fixture parameter");}
  size_t settle()const{return static_cast<size_t>(rate*.4);}
  size_t frames()const{return settle()+2048;}
  double phase(size_t i)const{return 2*pi*hz*double(i)/rate;}
  double sample(size_t i,size_t ch)const{if(a9()){const auto R=integralRate(),n=uint64_t(i)%(R/5),seg=n*1000/R;double p=seg==0?.5:seg<20?.125:seg<75?.015625:seg<120?.25:seg<160?std::ldexp(1.,-20):0;if(n%(R/100)==0&&seg<75)p=.5;return i%2?(ch?-p:p/4):(ch?p/4:-p);}if(modulation)return modulationStimulus(i,ch);if(distortion)return stimulus(i,ch);if(deesser){const double phase=2*pi*i/rate,lo=.035*std::sin(phase*250),hi=.18*std::sin(phase*9000);const auto s=static_cast<size_t>(i/(rate*.1))%4;return s==0?(ch?hi:lo):s==1?(ch?lo:hi):s==2?(ch?-lo:lo):(ch?-hi*.7:hi);}return ch?.055*std::cos(phase(i)+.8):.08*std::cos(phase(i));}
  void prepare(){
+  if(graphic()){
+   using C=std::complex<double>;C H=1;const std::array<double,8> centers{62.5,125,250,500,1000,2000,4000,8000};
+   for(size_t k=0;k<centers.size();++k){const C p(0,std::tan(pi*hz/rate)/std::tan(pi*centers[k]/rate));const double A=std::pow(10.,(k?matrix[k-1]:value)/40),Q=std::sqrt(2.);H*=(p*p+A*p/Q+1.)/(p*p+p/(A*Q)+1.);}
+   H=1.+mix*(H-1.);graphicH={H.real(),H.imag()};return;
+  }
   if(delayFamily()){
    const size_t n=frames(),D=static_cast<size_t>(std::round(rate*value/1000));oracle.resize(n);
    std::array<std::vector<double>,2>w{std::vector<double>(n),std::vector<double>(n)},lo=w;std::array<double,2> low{};
@@ -130,7 +138,7 @@ struct Row{
   if(distortion){oracle.resize(frames());for(size_t c=0;c<2;++c){double held=0;const bool hold=kind=="sample_rate_reducer";const uint64_t hz=hold?static_cast<uint64_t>(std::min(rate,std::nearbyint(value))):0,sr=hold?static_cast<uint64_t>(rate):1;
    for(size_t i=0;i<frames();++i){const double x=sample(i,c);double y;if(kind=="sample_rate_reducer"){if((i+1)*hz/sr>i*hz/sr)held=x;y=held;}else y=transfer(x);oracle[i][c]=x+(y-x)*mix;}}return;}
   if(!deesser)return;oracle.resize(frames());const double a=std::exp(-2*pi*gain/rate),at=std::exp(-1000/(rate*matrix[0])),rel=std::exp(-1000/(rate*matrix[1]));std::array<double,2> prior{},hp{};double g=0;for(size_t i=0;i<frames();++i){std::array<double,2>x{sample(i,0),sample(i,1)};for(size_t c=0;c<2;++c){hp[c]=a*(hp[c]+x[c]-prior[c]);prior[c]=x[c];}const double peak=std::max(std::abs(hp[0]),std::abs(hp[1])),target=-std::min(q,std::max(0.,20*std::log10(std::max(peak,1e-30))-value)*.75),coef=target<g?at:rel;g=coef*g+(1-coef)*target;const double wet=1-mix+mix*std::pow(10.,g/20);for(size_t c=0;c<2;++c)oracle[i][c]=x[c]*wet;}}
- double expected(size_t i,size_t ch)const{if(deesser||distortion||modulation||a9())return oracle.at(i)[ch];const auto w=phase(i);const auto k=ch*4;return .08*(matrix[k]*std::cos(w)-matrix[k+1]*std::sin(w))+.055*(matrix[k+2]*std::cos(w+.8)-matrix[k+3]*std::sin(w+.8));}
+ double expected(size_t i,size_t ch)const{if(deesser||distortion||modulation||a9())return oracle.at(i)[ch];const auto w=phase(i);if(graphic()){const double p=w+(ch?.8:0.);return (ch?.055:.08)*(graphicH[0]*std::cos(p)-graphicH[1]*std::sin(p));}const auto k=ch*4;return .08*(matrix[k]*std::cos(w)-matrix[k+1]*std::sin(w))+.055*(matrix[k+2]*std::cos(w+.8)-matrix[k+3]*std::sin(w+.8));}
  void verify(size_t i,size_t ch,double actual,double tolerance)const{
   if(i<settle()&&!deesser&&!distortion&&!modulation&&!a9())return;const auto e=expected(i,ch);
   if(!std::isfinite(actual)||std::abs(actual-e)>tolerance){std::cerr<<"GOLDEN_AUDIO_MISMATCH batch rate="<<rate<<" value="<<value<<" gain="<<gain<<" Q="<<q<<" mix="<<mix<<" Hz="<<hz<<" frame="<<i<<" channel="<<ch<<" actual="<<actual<<" expected="<<e<<"\n";throw Mismatch("batch audio mismatch");}
@@ -138,7 +146,7 @@ struct Row{
 };
 struct Fixture{
  std::string kind;std::vector<Parameter> params;std::vector<Row> rows;
- explicit Fixture(const std::filesystem::path& path){std::ifstream in(path);size_t n=0,m=0;if(!(in>>kind>>n>>m)||n<2||n>6||m<1||m>256)throw std::runtime_error("invalid vector header");
+ explicit Fixture(const std::filesystem::path& path){std::ifstream in(path);size_t n=0,m=0;if(!(in>>kind>>n>>m)||(kind=="graphic_eq"?n!=9:(n<2||n>6))||m<1||m>256)throw std::runtime_error("invalid vector header");
   params.resize(n);rows.resize(m);for(auto& p:params)if(!(in>>p.id>>p.min>>p.max>>p.key)||!(p.min<p.max))throw std::runtime_error("invalid vector metadata");
   for(auto& r:rows){if(!(in>>r.rate>>r.value>>r.mix>>r.gain>>r.q>>r.hz))throw std::runtime_error("invalid vector row");for(auto& x:r.matrix)if(!(in>>x)||!std::isfinite(x))throw std::runtime_error("invalid matrix");r.deesser=kind=="de_esser";r.kind=kind;r.distortion=Row::isDistortion(kind);r.modulation=Row::isModulation(kind);r.utility=kind=="pan"||kind=="mono"||kind=="polarity_invert";r.prepare();}
   std::string trailing;if(in>>trailing)throw std::runtime_error("trailing fixture data");
