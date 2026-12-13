@@ -57,7 +57,11 @@ class Processor {
  size_t channels_,taps_,parts,pos=0,head=0,steps,left=0;double current,target,delta=0;FFT fft;std::array<Channel,2> ch;
  void block(Channel& c)noexcept{
   c.work.fill({});for(size_t i=0;i<partition;++i)c.work[i]=c.input[i];fft.transform(c.work);c.history[head]=c.work;c.sum.fill({});
-  for(size_t k=0;k<parts;++k){const auto& x=c.history[(head+parts-k)%parts];const auto& h=c.filters[k];for(size_t j=0;j<fftSize;++j)c.sum[j]+=x[j]*h[j];}
+  // Real PCM has conjugate-symmetric spectra: accumulate only unique bins.
+  // Retain the original FFT, per-bin accumulation order, storage cap and delay.
+  for(size_t k=0;k<parts;++k){const auto& x=c.history[(head+parts-k)%parts];const auto& h=c.filters[k];for(size_t j=0;j<=partition;++j)c.sum[j]+=x[j]*h[j];}
+  c.sum[0]={c.sum[0].real(),0};c.sum[partition]={c.sum[partition].real(),0};
+  for(size_t j=1;j<partition;++j)c.sum[fftSize-j]=std::conj(c.sum[j]);
   fft.transform(c.sum,true);for(size_t i=0;i<partition;++i){c.output[i]=c.sum[i].real()+c.overlap[i];c.overlap[i]=c.sum[i+partition].real();}
  }
 public:
