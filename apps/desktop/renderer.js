@@ -46,11 +46,22 @@ $('open').onclick=()=>run(async()=>{const r=await api.open();if(!r)return;if(r.s
 function showRecovery(message,revisions){const list=$('recovery-list');$('recovery-message').textContent=message;list.replaceChildren();if(!revisions.length)list.textContent='No valid restore points exist for this project.';for(const r of revisions){const d=document.createElement('div');d.className='entry';const name=document.createElement('strong');name.textContent=r.valid?r.name:'Damaged restore point';const detail=document.createElement('small');detail.textContent=new Date(r.savedAt).toLocaleString()+(r.valid?' · V'+r.version+' · '+r.modules+' modules':' · cannot be restored');d.append(name,detail);if(r.valid){const b=button('Restore',()=>run(async()=>{const p=await api.restoreRevision(r.id);load(p);$('recovery').hidden=true;status('Restored revision from '+new Date(r.savedAt).toLocaleString()+'.');}));b.dataset.revision=r.id;d.append(b);}list.append(d);}$('recovery').hidden=false;}
 $('revisions').onclick=()=>run(async()=>showRecovery('Restore points for the current project (newest first). Restoring keeps the current file as a restore point.',await api.revisions()));
 $('recovery-close').onclick=()=>{$('recovery').hidden=true;};
+let sourceViewEpoch=0;
+async function readSource(){
+ const epoch=++sourceViewEpoch,name=$('source-file').value;$('source-text').value='';
+ try{const r=await api.sourceRead(name);if(epoch!==sourceViewEpoch)return;$('source-text').value=r.text;$('source-status').textContent=r.name+' · '+r.bytes+' bytes · SHA-256 '+r.sha256;}catch(e){if(epoch===sourceViewEpoch)$('source-status').textContent=e.message;}
+}
+async function refreshSource(){
+ const epoch=++sourceViewEpoch,select=$('source-file');select.disabled=true;select.replaceChildren();$('source-text').value='';
+ try{const files=await api.sourceList();if(epoch!==sourceViewEpoch)return;for(const f of files.filter(x=>x.readable)){const o=document.createElement('option');o.value=f.name;o.textContent=f.name;select.append(o);}select.disabled=!select.options.length;if(!select.disabled)await readSource();}catch(e){if(epoch===sourceViewEpoch)$('source-status').textContent=e.message;}
+}
+$('source-file').onchange=readSource;
 $('export-source').onclick=async()=>{
  const b=$('export-source');if(b.disabled)return;let snapshot;try{snapshot=project();}catch(e){$('export-status').textContent=e.message;return;}b.disabled=true;
  $('export-status').textContent='Choose a destination for generated source…';
  try{const r=await api.exportSource(snapshot,$('export-format').value,$('export-identity').value.trim(),$('export-folder').value);
   $('export-status').textContent=r?'Source exported to '+r.destination+'. Build instructions are inside the folder.'+(r.warnings?.length?' Preflight warnings: '+r.warnings.join(' '):''):'Export canceled.';
+  if(r)await refreshSource();
  }catch(e){$('export-status').textContent=e.message||'Source export failed.';}finally{$('build-format').disabled=false;b.disabled=false;}
 };
 $('render').onclick=()=>run(async()=>{const p=project();invalidate();$('render').disabled=true;status('Rendering native DSP…');try{const r=await api.render(p);if(JSON.stringify(p)!==JSON.stringify(project())){status('Project changed; render again.');return;}url=URL.createObjectURL(new Blob([r.bytes],{type:'audio/wav'}));$('audio').src=url;const m=r.metrics;$('metrics').textContent='Input RMS '+m.inputRmsDb.toFixed(2)+' dBFS | Output RMS '+m.outputRmsDb.toFixed(2)+' dBFS | Pre-protection peak '+m.outputPeakDb.toFixed(2)+' dBFS | Preview-clipped frames '+m.previewClippedFrames;showAnalysis(m);$('remember').disabled=false;status('Native render and measurement complete.');}finally{$('render').disabled=false;}});
@@ -178,8 +189,22 @@ function showAB(){
 }
 function stopAB(){if(abMonitor)abMonitor.stop();showAB();}
 function closeAB(){if(abTimer){clearInterval(abTimer);abTimer=null;}if(abMonitor){const m=abMonitor;abMonitor=null;void m.close();}showAB();}
+function drawPreviewAnalysis(pair){
+ const {analyzePreview}=window.ChipdipPreviewAnalysis,dry=analyzePreview(pair.dry),wet=analyzePreview(pair.wet);
+ const fmt=v=>v===null?'silence':v.toFixed(2)+' dBFS',corr=v=>v===null?'n/a':v.toFixed(3);
+ $('wav-analysis').textContent=[['Dry',dry],['Wet',wet]].map(([name,a])=>name+' '+a.channels.map((c,i)=>'Ch '+(i+1)+' peak '+fmt(c.peakDbfs)+', RMS '+fmt(c.rmsDbfs)+', full-scale '+c.fullScaleSamples).join(' / ')+' · correlation '+corr(a.correlation)).join(' | ')+' · sample peak, not true peak; RMS, not LUFS. 0–'+(dry.rate/2)+' Hz.';
+ for(const id of ['wav-waveform','wav-spectrum']){
+  const c=$(id),ctx=c.getContext('2d'),w=c.width,h=c.height;ctx.clearRect(0,0,w,h);
+  for(const [a,color] of [[dry,'#999999'],[wet,'#dcef48']]){
+   const ch=a.channels[0];ctx.strokeStyle=color;ctx.beginPath();
+   if(id==='wav-waveform'){ch.wave.forEach((b,i)=>{const x=i*w/ch.wave.length;ctx.moveTo(x,h*(1-b.min)/2);ctx.lineTo(x,h*(1-b.max)/2);});}
+   else ch.spectrum.forEach((b,i)=>{const x=i*(w-1)/(ch.spectrum.length-1),y=h-1-Math.max(0,Math.min(1,((b.dbfs??-100)+100)/100))*(h-1);if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);});
+   ctx.stroke();
+  }
+ }
+}
 function clearWav(){
- closeAB();abPair=null;$('wav-match').checked=false;$('wav-match').disabled=true;
+ closeAB();abPair=null;$('wav-analysis').textContent='';for(const id of ['wav-waveform','wav-spectrum']){const c=$(id);c.getContext('2d').clearRect(0,0,c.width,c.height);}$('wav-match').checked=false;$('wav-match').disabled=true;
  for(const id of ['wav-dry','wav-wet']){const audio=$(id);audio.pause();audio.removeAttribute('src');audio.load();}
  for(const u of wavUrls)URL.revokeObjectURL(u);wavUrls=[];$('wav-preview').hidden=true;$('wav-ab-level').textContent='';
 }
@@ -192,6 +217,7 @@ $('wav-process').onclick=()=>run(async()=>{
   if(JSON.stringify(p)!==JSON.stringify(project())){$('wav-status').textContent='Project changed; process again.';return;}
   const AB=window.ChipdipPreviewAB,pair=AB.prepare(Uint8Array.from(r.dry),Uint8Array.from(r.wet));
   for(const [id,bytes] of [['wav-dry',r.dry],['wav-wet',r.wet]]){const u=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));wavUrls.push(u);$(id).src=u;}
+  drawPreviewAnalysis(pair);
   abPair=pair;$('wav-match').disabled=!pair.available;$('wav-match').checked=pair.available;
   abMonitor=AB.monitor(pair,{createContext:()=>new AudioContext(),matched:pair.available,onchange:showAB});
   $('wav-seek').max=String(abMonitor.duration);
