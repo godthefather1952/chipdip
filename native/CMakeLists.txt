@@ -51,6 +51,18 @@ if(CHIPDIP_CLAP_HOST_TESTS)
   add_test(NAME native_clap_fixture_host
     COMMAND "${CHIPDIP_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/host-tests/verify.cjs" "$<TARGET_FILE:chipdip-clap-worker>")
   set_tests_properties(native_clap_fixture_host PROPERTIES TIMEOUT 45)
+  if(WIN32)
+    # AD.01: test-only resource constrained variant; never packaged or exposed in IPC.
+    add_executable(chipdip-reference-test-job src/build_job_win.cpp)
+    target_compile_definitions(chipdip-reference-test-job PRIVATE CHIPDIP_REFERENCE_TEST_JOB)
+    add_executable(chipdip-reference-limit-fixture host-tests/reference_limit_win.cpp)
+    add_test(NAME native_reference_resource_limits
+      COMMAND "${CHIPDIP_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/host-tests/verify_limits_win.cjs"
+        "$<TARGET_FILE:chipdip-reference-test-job>" "$<TARGET_FILE:chipdip-reference-limit-fixture>"
+        "$<TARGET_FILE:chipdip-clap-worker>")
+    set_tests_properties(native_reference_resource_limits PROPERTIES TIMEOUT 45)
+  endif()
+
 
   # Export a repository-owned project through the same source generator offered by the CLI.
   set(export_source "${CMAKE_CURRENT_BINARY_DIR}/generated-export-source")

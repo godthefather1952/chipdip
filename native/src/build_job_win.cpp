@@ -10,6 +10,13 @@ int wmain(int argc,wchar_t** argv){
  if(argc<2)return 125;
  HANDLE job=CreateJobObjectW(nullptr,nullptr);if(!job)return 125;
  JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};limits.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+#ifdef CHIPDIP_REFERENCE_TEST_JOB
+ // Test-only resource containment, never used to authorize external plugins.
+ limits.BasicLimitInformation.LimitFlags|=JOB_OBJECT_LIMIT_ACTIVE_PROCESS|JOB_OBJECT_LIMIT_PROCESS_MEMORY|JOB_OBJECT_LIMIT_PROCESS_TIME;
+ limits.BasicLimitInformation.ActiveProcessLimit=1;
+ limits.ProcessMemoryLimit=128ull*1024*1024;
+ limits.BasicLimitInformation.PerProcessUserTimeLimit.QuadPart=20000000LL;
+#endif
  if(!SetInformationJobObject(job,JobObjectExtendedLimitInformation,&limits,sizeof(limits))){CloseHandle(job);return 125;}
  std::wstring cmd;for(int i=1;i<argc;++i){if(i>1)cmd+=L" ";cmd+=quote(argv[i]);}
  STARTUPINFOW si{};si.cb=sizeof(si);si.dwFlags=STARTF_USESTDHANDLES;si.hStdInput=GetStdHandle(STD_INPUT_HANDLE);si.hStdOutput=GetStdHandle(STD_OUTPUT_HANDLE);si.hStdError=GetStdHandle(STD_ERROR_HANDLE);
