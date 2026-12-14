@@ -11,6 +11,9 @@ function editorXml(p){
  const q=layoutPlan(p);
  if(!q.enabled)return null;
  const color=v=>'#'+v.toString(16).padStart(6,'0')+'ff';
+ const linear=v=>{const s=v/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;};
+ const bg=q.background,l=.2126*linear((bg>>16)&255)+.7152*linear((bg>>8)&255)+.0722*linear(bg&255);
+ const foreground=l>.179128784747792?0x000000:0xffffff;
  const views=q.controls.map(c=>{
   const tag='p'+c.paramId,normal=(c.initial-c.min)/(c.max-c.min);
   const origin=(x,y)=>`${x}, ${y}`;
@@ -22,6 +25,6 @@ function editorXml(p){
    : `<view class="CSlider" control-tag="${tag}" origin="${origin(c.x+Math.round((c.width-sw)/2),c.y+top)}" size="${sw}, ${sh}" default-value="${normal}" orientation="vertical" reverse-orientation="false" draw-frame="true" draw-back="true" draw-value="true" draw-frame-color="Accent" draw-back-color="Track" draw-value-color="Accent" mode="free click" mouse-enabled="true" wants-focus="true"/>`;
   return `    ${control}\n    <view class="CTextLabel" title="${xmlAttribute(c.label)}" origin="${origin(c.x,c.y+c.height-24)}" size="${c.width}, 20" font="~ NormalFont" font-color="Foreground" text-alignment="center" transparent="true" mouse-enabled="false"/>`;
  });
- return `<?xml version="1.0" encoding="UTF-8"?>\n<vstgui-ui-description version="1">\n  <colors>\n    <color name="Background" rgba="${color(q.background)}"/>\n    <color name="Accent" rgba="${color(q.accent)}"/>\n    <color name="Track" rgba="#44444cff"/>\n    <color name="Foreground" rgba="#f5f5f5ff"/>\n  </colors>\n  <template class="CViewContainer" name="view" origin="0, 0" size="${q.width}, ${q.height}" background-color="Background" background-color-draw-style="filled" transparent="false">\n${views.join('\n')}\n  </template>\n  <control-tags>\n${q.controls.map(c=>`    <control-tag name="p${c.paramId}" tag="${c.paramId}"/>`).join('\n')}\n  </control-tags>\n</vstgui-ui-description>\n`;
+ return `<?xml version="1.0" encoding="UTF-8"?>\n<vstgui-ui-description version="1">\n  <colors>\n    <color name="Background" rgba="${color(q.background)}"/>\n    <color name="Accent" rgba="${color(q.accent)}"/>\n    <color name="Track" rgba="#44444cff"/>\n    <color name="Foreground" rgba="${color(foreground)}"/>\n  </colors>\n  <template class="CViewContainer" name="view" origin="0, 0" size="${q.width}, ${q.height}" background-color="Background" background-color-draw-style="filled" transparent="false">\n${views.join('\n')}\n  </template>\n  <control-tags>\n${q.controls.map(c=>`    <control-tag name="p${c.paramId}" tag="${c.paramId}"/>`).join('\n')}\n  </control-tags>\n</vstgui-ui-description>\n`;
 }
 module.exports={editorXml};

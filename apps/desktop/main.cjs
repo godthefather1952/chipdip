@@ -18,6 +18,11 @@ const {checkOllamaReady}=require('../../packages/ai-engine/ollama.cjs');
 const {plan,exportSource}=require('../../packages/export-engine/clap.cjs');
 const {vstPlan,exportVst3}=require('../../packages/export-engine/vst3.cjs');
 const {layoutPlan}=require('../../packages/export-engine/layout.cjs');
+const {auditNativeLayout}=require('../../packages/export-engine/visual-parity.cjs');
+const {measureVisualBlock}=require('../../packages/project-engine/visual-meter.cjs');
+const {parsePcm}=require('./preview-ab.js');
+const {makeLocalVision}=require('../../packages/ai-engine/local-vision.cjs');
+let visionJob=null;
 let window,latest=null,busy=false,pluginStore,pluginBusy=false,presets,aiBusy=false,exportBusy=false,sourceExplorer=null;
 const {createSourceExplorer}=require('../../packages/code-studio/source-explorer.cjs');
 const {createProviderRouter}=require('../../packages/ai-engine/provider-router.cjs');
@@ -114,6 +119,29 @@ function setup(){
   if(pluginBusy)throw Error('Plugin inspection already running');pluginBusy=true;
   try{return await pluginStore.upsert(await inspectPlugin(selected));}finally{pluginBusy=false;}
  }
+ handle('intelligence:hostingStatus',()=>({externalExecution:false,reason:'HOST_005_SEC_009_BLOCKED',mode:'metadata-only',limitations:['External binary execution disabled until platform containment and authorization are verified.']}));
+ handle('designer:auditNative',(p,format)=>{
+  if(!['clap','vst3'].includes(format))throw Error('Unsupported audit format');
+  p=validate(p);const planned=(format==='clap'?plan:vstPlan)(p,'com.chipdip.layout.audit');
+  return auditNativeLayout(planned.project,planned.params);
+ });
+ handle('designer:visionDraft',async(p,model)=>{
+  p=validate(p);if(visionJob)throw Error('Vision request already running');
+  if(typeof model!=='string'||!/^[A-Za-z0-9_.:-]{1,100}$/.test(model)||/cloud/i.test(model))throw Error('Choose a locally installed vision model');
+  const controller=new AbortController(),owner=window;visionJob=controller;
+  try{
+   const consent=await dialog.showMessageBox(owner,{type:'question',buttons:['Cancel','Choose authorized PNG'],defaultId:0,cancelId:0,title:'Local visual reference',message:'Use an authorized reference image?',detail:'The image is sent only to your configured loopback Ollama server. Use an offline local vision model and verify that your server does not forward requests. The result is a review-only draft; no project is changed.'});
+   if(consent.response!==1||controller.signal.aborted)return null;
+   const selected=await dialog.showOpenDialog(owner,{properties:['openFile'],filters:[{name:'PNG image (up to 1 MiB)',extensions:['png']}]});
+   if(selected.canceled||controller.signal.aborted)return null;
+   const file=selected.filePaths[0],s=await fs.lstat(file);if(s.isSymbolicLink()||!s.isFile()||s.size<45||s.size>1024*1024)throw Error('Choose a regular PNG up to 1 MiB');
+   if(process.platform==='win32'&&file.startsWith('\\\\'))throw Error('Network paths are not supported');
+   const source=await fs.open(file,'r');let png;
+   try{const stat=await source.stat();if(!stat.isFile()||stat.size!==s.size)throw Error('Image changed');png=Buffer.alloc(stat.size+1);let offset=0;while(offset<png.length){const r=await source.read(png,offset,png.length-offset,offset);if(!r.bytesRead)break;offset+=r.bytesRead;}if(offset!==stat.size)throw Error('Image changed');png=png.subarray(0,offset);}finally{await source.close();}
+   const v=makeLocalVision({model});return await v.propose({authorized:true,png,width:p.layout?.width||640,height:p.layout?.height||360,modules:p.modules,signal:controller.signal});
+  }finally{visionJob=null;}
+ });
+ handle('designer:cancelVision',()=>{visionJob?.abort();return !!visionJob;});
  handle('plugin:list',()=>pluginStore.list());
  handle('plugin:remove',id=>pluginStore.remove(id));
  handle('plugin:choose',async mode=>{
@@ -161,12 +189,14 @@ function setup(){
    const {stdout}=await exec(bin,[wav,String(p.toneHz),String(p.inputDb),...dspArgs(p)],{timeout:10000,maxBuffer:65536,windowsHide:true});
    const metrics=JSON.parse(stdout);const data=await fs.readFile(wav);if(data.length!==384044)throw Error('Unexpected WAV size');
    latest={id:randomUUID(),date:new Date().toISOString(),source:'builtin-tone-measurement',project:p,metrics};
-   return {metrics,bytes:Uint8Array.from(data)};
+   const pcm=parsePcm(Uint8Array.from(data),{expanded:true});
+   const meter=measureVisualBlock(pcm.planes.map(ch=>Float64Array.from(ch.subarray(0,4096))),pcm.rate);
+   return {metrics,bytes:Uint8Array.from(data),meter};
   }finally{busy=false;if(dir)await fs.rm(dir,{recursive:true,force:true,maxRetries:10,retryDelay:200});}
  });
  handle('library:list',readLibrary);
  handle('library:save',async()=>{if(busy||!latest)throw Error('Render a tone first');busy=true;try{const records=await readLibrary();if(!records.some(r=>r.id===latest.id)){records.unshift(latest);await writeLibrary(records.slice(0,500));}return records.slice(0,500);}finally{busy=false;}});
 }
-function create(){window=new BrowserWindow({width:1200,height:820,minWidth:760,minHeight:600,backgroundColor:'#141416',webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true}});window.webContents.setWindowOpenHandler(()=>({action:'deny'}));window.webContents.on('will-navigate',e=>e.preventDefault());window.on('closed',()=>{buildJob?.abort();artifacts.clear();sourceExplorer=null;window=null;});window.loadFile(path.join(__dirname,'index.html'));}
+function create(){window=new BrowserWindow({width:1200,height:820,minWidth:760,minHeight:600,backgroundColor:'#141416',webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true}});window.webContents.setWindowOpenHandler(()=>({action:'deny'}));window.webContents.on('will-navigate',e=>e.preventDefault());window.on('closed',()=>{buildJob?.abort();visionJob?.abort();artifacts.clear();sourceExplorer=null;window=null;});window.loadFile(path.join(__dirname,'index.html'));}
 app.whenReady().then(()=>{setup();create();app.on('activate',()=>{if(!window)create();});});
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});

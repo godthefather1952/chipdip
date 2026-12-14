@@ -18,6 +18,7 @@ struct Host{
 };
 int main(){try{
  constexpr auto c=generated::canvas;
+ check(foregroundColor(0xffffff)==0&&foregroundColor(0)==0xffffff&&foregroundColor(0xeeeeee)==0&&foregroundColor(0x202024)==0xffffff,"contrast-aware native label color");
  static_assert(valid(c)&&c.enabled&&c.width==720&&c.height==400);
  static_assert(c.background==0x202024&&c.accent==0xdcef48&&c.controls.size()==2);
  static_assert(c.controls[0].id==generated::params[1].id&&c.controls[1].id==generated::params[0].id);

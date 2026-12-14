@@ -7,9 +7,9 @@ template<class Adapter> void paintCocoa(NSRect bounds,const Canvas& canvas,Adapt
  [color(canvas.background) setFill];NSRectFill(bounds);
  for(const auto& q:canvas.controls){[color(canvas.accent) set];double v=a.read(q.id);
  NSBezierPath* line=[NSBezierPath bezierPath];[line setLineWidth:2];
- if(q.kind==Kind::knob){[[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(q.x+24,q.y+12,48,48)] stroke];auto l=knobIndicator(q,v);[line moveToPoint:NSMakePoint(l.start.x,l.start.y)];[line lineToPoint:NSMakePoint(l.end.x,l.end.y)];}
- else{[line moveToPoint:NSMakePoint(q.x+48,q.y+12)];[line lineToPoint:NSMakePoint(q.x+48,q.y+55)];NSRectFill(NSMakeRect(q.x+38,sliderThumbY(q,v)-3,20,6));}[line stroke];
- NSString* label=[[[NSString alloc] initWithBytes:q.label.data() length:q.label.size() encoding:NSUTF8StringEncoding] autorelease];[label drawAtPoint:NSMakePoint(q.x+4,q.y+65) withAttributes:@{NSForegroundColorAttributeName:NSColor.whiteColor}];
+ if(q.kind==Kind::knob){auto k=knobGeometry(q);[[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(k.cx-k.r,k.cy-k.r,2*k.r,2*k.r)] stroke];auto l=knobIndicator(q,v);[line moveToPoint:NSMakePoint(l.start.x,l.start.y)];[line lineToPoint:NSMakePoint(l.end.x,l.end.y)];}
+ else{auto s=sliderGeometry(q);[line moveToPoint:NSMakePoint(s.x,s.top)];[line lineToPoint:NSMakePoint(s.x,s.bottom)];NSRectFill(NSMakeRect(s.x-s.thumbWidth/2,sliderThumbY(q,v)-3,s.thumbWidth,6));}[line stroke];
+ NSString* label=[[[NSString alloc] initWithBytes:q.label.data() length:q.label.size() encoding:NSUTF8StringEncoding] autorelease];[label drawAtPoint:NSMakePoint(q.x+4,q.y+q.height-35) withAttributes:@{NSForegroundColorAttributeName:color(foregroundColor(canvas.background))}];
  }
 }
 }

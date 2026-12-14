@@ -77,6 +77,9 @@ async function run(){
    assert.ok(match,text.slice(0,200));assert.ok(Math.abs(Number(match[2])-Number(match[1])+6)<.02);
    assert.match(text,/Preview-clipped frames 0/);
    assert.match(await el('audio').getAttribute('src'),/^blob:/);
+   await waitText('studio-meter-status','Offline native PCM · 4096 frames');
+   await el('studio-audit').click();await waitText('studio-audit-status','Authored geometry and bindings match.');
+   await waitText('studio-host-status','External execution disabled');
   });
   await check('Save project through real IPC and filesystem',async()=>{
    await el('name').fill('QA layout');await el('save').click();await waitText('status','Project saved.');

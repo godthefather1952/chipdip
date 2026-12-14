@@ -8,7 +8,7 @@ function auditNativeLayout(project,params){
   const key=c.key||'value',q=plan.controls.find(p=>p.moduleId===c.moduleId&&(p.key||'value')===key);
   if(c.hidden){if(q)differences.push({moduleId:c.moduleId,key,reason:'hidden control exported'});continue;}
   if(!q){differences.push({moduleId:c.moduleId,key,reason:'missing authored control'});continue;}
-  const p=params.find(p=>p.moduleId===c.moduleId&&p.key===key);
+  const p=params.find(p=>p.moduleId===c.moduleId&&(p.key||'value')===key);
   if(q.x!==c.x||q.y!==c.y||q.width!==(c.w??96)||q.height!==(c.h??100)||q.type!==c.type||q.label!==c.label||!p||q.paramId!==p.id)differences.push({moduleId:c.moduleId,key,reason:'geometry or binding mismatch'});
  }
  const added=plan.controls.filter(c=>!authored.some(a=>a.moduleId===c.moduleId&&(a.key||'value')===(c.key||'value'))).map(c=>({moduleId:c.moduleId,key:c.key}));

@@ -32,6 +32,13 @@ constexpr bool valid(Canvas c){
  }
  return true;
 }
+// Choose black or white text against the authored solid background using relative luminance.
+// The cutoff is the equal-contrast point for black versus white.
+inline std::uint32_t foregroundColor(std::uint32_t rgb)noexcept{
+ auto linear=[](unsigned v){const double s=v/255.;return s<=.04045?s/12.92:std::pow((s+.055)/1.055,2.4);};
+ const double l=.2126*linear((rgb>>16)&255)+.7152*linear((rgb>>8)&255)+.0722*linear(rgb&255);
+ return l>.179128784747792?0x000000u:0xffffffu;
+}
 inline double clamp(double v)noexcept{return std::isfinite(v)?std::clamp(v,0.,1.):0.;}
 inline double normalized(const Control& c,double plain)noexcept{return clamp((plain-c.min)/(c.max-c.min));}
 inline double physical(const Control& c,double value)noexcept{return std::clamp(c.min+(c.max-c.min)*clamp(value),c.min,c.max);}

@@ -47,3 +47,5 @@ test('VST3 editor resource binds stable parameter IDs, draws validated controls 
  const copy=structuredClone(project);copy.layout.controls[0].label='A & <B> "quoted"';
  assert.match(editorXml(vstPlan(copy,identity)),/A &amp; &lt;B&gt; &quot;quoted&quot;/);
 });
+
+test('VSTGUI foreground adapts to light and dark authored backgrounds',()=>{const light=structuredClone(project);light.layout.background='#eeeeee';assert.match(editorXml(vstPlan(light,identity)),/name="Foreground" rgba="#000000ff"/);assert.match(editorXml(vstPlan(project,identity)),/name="Foreground" rgba="#ffffffff"/);});
