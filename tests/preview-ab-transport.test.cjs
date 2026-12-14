@@ -170,3 +170,19 @@ test('W05 natural end, stop, match toggle, stale play and close release the cont
  assert.throws(()=>nodes(fakeContext(),pair,true,'dry',0,1),/offset/);
  assert.throws(()=>nodes(fakeContext(),pair,true,'left',0,0),/side/);
 });
+
+test('declared latency aligns the common interval without changing raw samples',()=>{
+ const {alignPair}=require('../apps/desktop/preview-ab.js'),d=48,N=4800;
+ const dry=wave(48000,2,N,(i,c)=>i===10?1000*(c+1):0),wet=wave(48000,2,N,(i,c)=>i===10+d?1000*(c+1):0);
+ const raw=prepare(dry,wet),a=alignPair(raw,d);assert.equal(a.dry.frames,N-d);assert.equal(a.wet.frames,N-d);assert.deepEqual(a.dry.planes,a.wet.planes);assert.equal(raw.wet.planes[0][10+d],1000/32768);assert.equal(raw.dry.frames,N);
+ assert.throws(()=>alignPair(raw,-1));assert.throws(()=>alignPair(raw,N));assert.throws(()=>alignPair(raw,.5));
+});
+test('loop uses one clock and the same region for both playback sources',async()=>{
+ const ctx=fakeContext(),m=monitor(pairOf(),{createContext:()=>ctx});
+ assert.throws(()=>m.setLoop({start:1,end:1.001}));assert.throws(()=>m.setLoop({start:0,end:5}));
+ m.setLoop({start:1,end:2});await m.play();
+ for(const s of ctx.sources){assert.equal(s.loop,true);assert.equal(s.loopStart,1);assert.equal(s.loopEnd,2);assert.equal(s.started.offset,1);}
+ ctx.currentTime=1.275;near(m.position(),1.25);m.toggle();near(m.position(),1.25);
+ m.pause();near(m.position(),1.25);await m.play();assert.equal(ctx.sources.at(-1).started.offset,1.25);
+ m.setLoop(null);assert.equal(m.loop,null);assert.equal(ctx.sources.at(-1).loop,undefined);await m.close();
+});

@@ -25,3 +25,13 @@ test('reject malformed, unsupported and overlong WAV files',()=>{
   }
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('expanded native render reports actual lookahead latency, not intentional echo delay',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'chipdip-latency-'));try{
+ const src=path.join(dir,'in.wav'),dst=path.join(dir,'out.wav');const b=wav(48000,1,1024);b.fill(0,44);b.writeInt16LE(5000,44);fs.writeFileSync(src,b);
+ const run=(...args)=>JSON.parse(execFileSync(binary,['--playground',src,dst,...args],{encoding:'utf8',timeout:10000}));
+ assert.equal(run('gain','0').latencyFrames,0);assert.equal(run('delay','75').latencyFrames,0);
+ const m=run('--v2-dynamics','lookahead_limiter','-1','1','0','0.7071067811865476','4','10','100','0','80');
+ assert.equal(m.latencyFrames,48);const wet=fs.readFileSync(dst);assert.equal(wet.readInt16LE(44+48*2),5000);assert.equal(wet.readInt16LE(44),0);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});

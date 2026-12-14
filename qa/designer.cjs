@@ -384,7 +384,7 @@ async function run(){
    try{
     await el('wav-process').click();await waitText('wav-status','Processed locally.');await el('wav-preview').waitFor({state:'visible'});
     assert.deepEqual(await w05Pos(),[0,4]);await waitText('wav-ab-state','Stopped');
-    assert.match(await el('wav-latency').innerText(),/Latency: not compensated/);
+    assert.equal(await el('wav-latency').innerText(),'A/B latency: 0 frames (0.00 ms). No compensation needed. Raw audio players and measurements are unchanged.');
     assert.match(await el('wav-ab-level').innerText(),/not LUFS/);
     await el('wav-play').click();await waitText('wav-ab-state','Playing dry');assert.equal(await el('wav-play').innerText(),'Pause');
     await page.waitForTimeout(500);const [p1]=await w05Pos();assert(p1>.2&&p1<2,'playhead advanced '+p1);
@@ -400,6 +400,18 @@ async function run(){
     await el('wav-seek').evaluate(n=>{n.value='1.25';n.dispatchEvent(new Event('input',{bubbles:true}));});
     assert.deepEqual(await w05Pos(),[1.25,4]);
     await el('wav-ab').click();await waitText('wav-ab-state','Paused wet');assert.deepEqual(await w05Pos(),[1.25,4]);
+    await el('wav-stop').click();await waitText('wav-ab-state','Stopped');assert.deepEqual(await w05Pos(),[0,4]);
+    // Exercise the real loop UI, including invalid regions and shared paused position.
+    await el('wav-loop-start').fill('1');await el('wav-loop-end').fill('1.001');
+    await el('wav-loop').click();await waitText('wav-status','Loop must be at least 20 ms inside the preview');
+    assert.equal(await el('wav-loop').isChecked(),false);
+    await el('wav-loop-end').fill('2');await el('wav-loop').check();await waitText('wav-status','Loop region applied.');
+    await el('wav-play').click();await waitText('wav-ab-state','Playing dry');
+    await page.waitForTimeout(1300);const [loopPosition]=await w05Pos();
+    assert(loopPosition>=1&&loopPosition<2,'loop position remains in region '+loopPosition);
+    await el('wav-play').click();await waitText('wav-ab-state','Paused dry');
+    const loopPaused=await w05Pos();await el('wav-ab').click();await waitText('wav-ab-state','Paused wet');assert.deepEqual(await w05Pos(),loopPaused);
+    await el('wav-loop').uncheck();await waitText('wav-status','Loop disabled.');
     await el('wav-stop').click();await waitText('wav-ab-state','Stopped');assert.deepEqual(await w05Pos(),[0,4]);
     // Sample-level oracle on the same code path: resume/seek at 1.0 s fades in on wet, pause at 0.3 s fades out; matched RMS from rendered output.
     const evidence=await page.evaluate(async p=>{

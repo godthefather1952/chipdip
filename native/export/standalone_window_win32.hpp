@@ -43,7 +43,8 @@ struct WinWindow {
  rect(20,40,600,32,0x333438);label(30,48,"Input: "+inputs[input]+" (click to cycle)");
  rect(20,82,600,32,0x333438);label(30,90,"Output: "+outputs[output]+" (click to cycle)");
  rect(20,125,180,35,session.running()?0x8b3333:0x32774a);label(35,135,session.running()?"STOP AUDIO":"START AUDIO");label(220,135,status);
- auto m=session.meters();for(int i=0;i<4;++i){int y=180+i*30;label(20,y,i==0?"IN L":i==1?"IN R":i==2?"OUT L":"OUT R");rect(90,y,500,16,0x333438);rect(90,y,int(500*std::clamp(m[i],0.f,1.f)),16,0xe5c34b);}
+ label(20,163,"Block peak (gold) / RMS (white marker)");
+ auto m=session.meters(),r=session.rmsMeters();for(int i=0;i<4;++i){int y=180+i*30;label(20,y,i==0?"IN L":i==1?"IN R":i==2?"OUT L":"OUT R");rect(90,y,500,16,0x333438);rect(90,y,int(500*std::clamp(m[i],0.f,1.f)),16,0xe5c34b);if(r[i]>0)rect(90+int(498*std::clamp(r[i],0.f,1.f)),y,2,16,0xffffff);}
  rect(20,294,180,25,0x333438);label(30,298,"Save session");rect(210,294,180,25,0x333438);label(220,298,"Load session");label(400,298,"Local snapshot");
  }
  static LRESULT CALLBACK proc(HWND w,UINT msg,WPARAM wp,LPARAM lp){

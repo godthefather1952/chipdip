@@ -1,0 +1,2 @@
+# AD.02 narrow Linux isolation evidence candidate
+Test-only owned fixture checks Landlock denial of read and create, plus seccomp socket denial in a forked process. No imported binaries, inherited descriptor audit, path allowlist for actual plugin loading, complete syscall allowlist, io_uring restriction, Windows AppContainer proof, or authorization change. CI must pass; missing kernel capability fails this test rather than pretending containment. External execution remains disabled.

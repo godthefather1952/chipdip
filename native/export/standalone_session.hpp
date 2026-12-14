@@ -11,15 +11,18 @@ class Session {
  struct State {
   Callback dsp;
   explicit State(const Values& values):dsp(48000,values){}
-  std::array<std::atomic<float>,4> peaks{};
+  std::array<std::atomic<float>,4> peaks{},rms{};
   void process(const float* in,float* out,unsigned n) noexcept {
    dsp.process(in,out,n);
-   float p[4]{};
+   float p[4]{};double squares[4]{};
    for(unsigned i=0;i<n;++i)for(unsigned c=0;c<2;++c){
-    if(in&&std::isfinite(in[2*i+c]))p[c]=std::max(p[c],std::abs(in[2*i+c]));
-    p[2+c]=std::max(p[2+c],std::abs(out[2*i+c]));
+    const float x=in&&std::isfinite(in[2*i+c])?in[2*i+c]:0.f;
+    const float y=std::isfinite(out[2*i+c])?out[2*i+c]:0.f;
+    p[c]=std::max(p[c],std::abs(x));p[2+c]=std::max(p[2+c],std::abs(y));
+    squares[c]+=double(x)*x;squares[2+c]+=double(y)*y;
    }
-   for(unsigned i=0;i<4;++i)peaks[i].store(p[i],std::memory_order_relaxed);
+   // Four lock-free atomic stores per metric per audio block; no UI, heap or IO.
+   for(unsigned i=0;i<4;++i){peaks[i].store(p[i],std::memory_order_relaxed);rms[i].store(n?float(std::sqrt(squares[i]/n)):0.f,std::memory_order_relaxed);}
   }
  };
  static_assert(std::atomic<float>::is_always_lock_free);
@@ -94,6 +97,9 @@ public:
  std::array<float,4> meters()const noexcept{
   std::array<float,4> p{};if(state)for(unsigned i=0;i<4;++i)p[i]=state->peaks[i].load(std::memory_order_relaxed);return p;
  }
+ std::array<float,4> rmsMeters()const noexcept{
+  std::array<float,4> p{};if(state)for(unsigned i=0;i<4;++i)p[i]=state->rms[i].load(std::memory_order_relaxed);return p;
+ }
 };
 // A single explicit per-plugin quick-save slot. Test slots are temporary and isolated.
 class SnapshotSlot {
@@ -124,7 +130,12 @@ inline bool sessionTest(){
  for(unsigned i=0;i<256;++i){in[2*i]=.1f;in[2*i+1]=-.2f;}
  for(int i=0;i<20;++i)if(!s.tick(in.data(),out.data(),256))return false;
  auto m=s.meters();if(std::abs(m[0]-.1f)>1e-6||std::abs(m[1]-.2f)>1e-6||std::abs(m[2]-.1f*chipdip::linear(-6))>1e-5||std::abs(m[3]-.2f*chipdip::linear(-6))>1e-5)return false;
- s.stop();if(s.running()||s.tick(in.data(),out.data(),256)||s.meters()!=std::array<float,4>{})return false;
+ const auto rms=s.rmsMeters();for(unsigned i=0;i<4;++i)if(std::abs(rms[i]-m[i])>1e-5)return false;
+ // Independent alternating zero/constant oracle: RMS differs from sample peak.
+ for(unsigned i=0;i<256;++i){in[2*i]=i%2?.2f:0.f;in[2*i+1]=0.f;}
+ if(!s.tick(in.data(),out.data(),256))return false;
+ if(std::abs(s.rmsMeters()[0]-.2/std::sqrt(2.))>1e-6||s.rmsMeters()[1]!=0.f||std::abs(s.meters()[0]-.2f)>1e-6)return false;
+ s.stop();if(s.running()||s.tick(in.data(),out.data(),256)||s.meters()!=std::array<float,4>{}||s.rmsMeters()!=std::array<float,4>{})return false;
  if(!s.start(0,0))return false;s.stop();return true;
 }
 }
