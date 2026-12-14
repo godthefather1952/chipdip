@@ -109,3 +109,8 @@ test('editor results remain valid saved layouts for the existing validator',()=>
  // A duplicate that kept the same binding would be rejected by the model, which is why planCopies rebinds.
  assert.throws(()=>validateLayout({...layout,controls:[...layout.controls,{...layout.controls[0]}]},modules),/control/);
 });
+
+test('exact smart-guide alignment cannot be replaced by a less accurate nearby guide',()=>{
+ const box={x:0,y:0,w:96,h:100},r=t.snapBox(box,200,40,{canvas,others:[c(200,40),c(203,44)],grid:8});
+ assert.equal(r.x,200);assert.equal(r.y,40);assert.ok(r.guides.some(g=>g.axis==='x'&&g.at===200));
+});

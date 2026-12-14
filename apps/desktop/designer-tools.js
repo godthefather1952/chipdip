@@ -22,7 +22,7 @@
  const lines=(start,size)=>[start,start+size/2,start+size];
  function bestSnap(start,size,targets,threshold){
   let best=null;
-  for(const line of lines(start,size))for(const t of targets){const d=t-line;if(Math.abs(d)<=threshold&&(!best||Math.abs(d)<Math.abs(best)))best=d;}
+  for(const line of lines(start,size))for(const t of targets){const d=t-line;if(Math.abs(d)<=threshold&&(best===null||Math.abs(d)<Math.abs(best)))best=d;}
   return best;
  }
  // Target lines from the non-moving controls and the canvas (edges and centre).
