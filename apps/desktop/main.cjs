@@ -22,7 +22,25 @@ const {auditNativeLayout}=require('../../packages/export-engine/visual-parity.cj
 const {measureVisualBlock}=require('../../packages/project-engine/visual-meter.cjs');
 const {parsePcm}=require('./preview-ab.js');
 const {makeLocalVision}=require('../../packages/ai-engine/local-vision.cjs');
-let visionJob=null;
+let visionJob=null,fitBusy=false;
+const {fitOwnedGainLowpass}=require('../../packages/plugin-intelligence/owned-chain-fit.cjs');
+const {scoreOwnedComparison}=require('../../packages/plugin-intelligence/owned-comparison.cjs');
+const {validateReviewedControls}=require('../../packages/project-engine/reviewed-controls.cjs');
+const {constants}=require('node:fs');
+async function readFitWav(file){
+ if(typeof file!=='string'||!path.isAbsolute(file)||path.extname(file).toLowerCase()!=='.wav'||(process.platform==='win32'&&file.startsWith('\\\\')))throw Error('Choose a local WAV');
+ const before=await fs.lstat(file,{bigint:true});
+ if(!before.isFile()||before.isSymbolicLink()||before.size>1024n*1024n||before.size<44n)throw Error('Choose a regular WAV up to 1 MiB');
+ const same=(a,b)=>a.dev===b.dev&&a.ino===b.ino&&a.size===b.size&&a.mtimeNs===b.mtimeNs&&a.ctimeNs===b.ctimeNs;
+ const h=await fs.open(file,constants.O_RDONLY|(process.platform==='win32'?0:((constants.O_NOFOLLOW||0)|(constants.O_NONBLOCK||0))));
+ try{const opened=await h.stat({bigint:true});if(!opened.isFile()||!same(before,opened))throw Error('WAV changed');
+  const bytes=Buffer.alloc(Number(opened.size)+1);let n=0;while(n<bytes.length){const r=await h.read(bytes,n,bytes.length-n,n);if(!r.bytesRead)break;n+=r.bytesRead;}
+  const after=await h.stat({bigint:true}),named=await fs.lstat(file,{bigint:true});if(!same(opened,after)||!same(after,named)||BigInt(n)!==opened.size)throw Error('WAV changed');
+  const p=parsePcm(Uint8Array.from(bytes.subarray(0,n)),{expanded:true});
+  if(p.channels!==1||p.frames<256||p.frames>16384||p.clipped)throw Error('Use unclipped mono WAV with 256–16384 frames');
+  return {rate:p.rate,samples:Float64Array.from(p.planes[0])};
+ }finally{await h.close();}
+}
 let window,latest=null,busy=false,pluginStore,pluginBusy=false,presets,aiBusy=false,exportBusy=false,sourceExplorer=null;
 const {createSourceExplorer}=require('../../packages/code-studio/source-explorer.cjs');
 const {createProviderRouter}=require('../../packages/ai-engine/provider-router.cjs');
@@ -119,6 +137,26 @@ function setup(){
   if(pluginBusy)throw Error('Plugin inspection already running');pluginBusy=true;
   try{return await pluginStore.upsert(await inspectPlugin(selected));}finally{pluginBusy=false;}
  }
+ handle('intelligence:fitAudio',async()=>{
+  if(fitBusy)throw Error('Fit already running');fitBusy=true;const owner=window;
+  try{
+   const consent=await dialog.showMessageBox(owner,{type:'question',buttons:['Cancel','Choose four WAV files'],defaultId:0,cancelId:0,title:'Local reference fitting',message:'Use authorized, aligned reference audio?',detail:'Select separate training dry/wet and held-out dry/wet clips. Files must be short mono WAVs, matching sample rate and pair length, unclipped, aligned and generated from the same reset processing chain. Local gain/low-pass fitting only; no third-party binary is loaded.'});
+   if(consent.response!==1)return null;
+   const samples=[];for(const title of ['Training dry input','Training processed reference','Held-out dry input','Held-out processed reference']){
+    if(window!==owner||owner.isDestroyed())return null;
+    const r=await dialog.showOpenDialog(owner,{title,properties:['openFile'],filters:[{name:'WAV',extensions:['wav']}]});
+    if(r.canceled)return null;samples.push(await readFitWav(r.filePaths[0]));
+   }
+   if(samples.some(x=>x.rate!==samples[0].rate))throw Error('All four WAVs must share a sample rate');
+   const [a,b,c,d]=samples.map(x=>x.samples),sampleRate=samples[0].rate;
+   const result=fitOwnedGainLowpass({training:{input:a,reference:b},heldOut:{input:c,reference:d},sampleRate});
+   const lp=result.project.modules.find(m=>m.kind==='lowpass'),g=result.project.modules.find(m=>m.kind==='gain');
+   const alpha=lp?-Math.expm1(-2*Math.PI*lp.parameters.value/sampleRate):1,gain=10**(g.parameters.value/20);let state=0;
+   const candidate=Float64Array.from(c,x=>{state+=alpha*(x-state);return state*gain;});
+   return {...result,comparison:scoreOwnedComparison({dry:c,reference:d,candidate}),source:'authorized aligned WAV pairs; offline model prediction only'};
+  }finally{fitBusy=false;}
+ });
+ handle('designer:reviewedControls',(p,draft,bindings)=>validateReviewedControls(validate(p),draft,bindings));
  handle('intelligence:hostingStatus',()=>({externalExecution:false,reason:'HOST_005_SEC_009_BLOCKED',mode:'metadata-only',limitations:['External binary execution disabled until platform containment and authorization are verified.']}));
  handle('designer:auditNative',(p,format)=>{
   if(!['clap','vst3'].includes(format))throw Error('Unsupported audit format');
