@@ -51,3 +51,17 @@ assert.deepEqual(profile(-6,256),firstProfile,'deterministic profile');
 profile(12,127);
 const wrongRate=run([44100,256,0,'profile']);assert.equal(wrongRate.error,undefined);assert.notEqual(wrongRate.status,0);
 console.log('Hosted CLAP profile: measured frequency, phase, harmonics, level curves and deterministic results passed.');
+
+ // AE/AF: exercise existing fixed, repository-owned CLAP gain worker through planned sweeps.
+ // No imported executable/path, external plugin or new host ABI is accepted.
+const {planOwnedSweeps}=require('../../packages/plugin-intelligence/owned-sweeps.cjs');
+const sweep=planOwnedSweeps({parameters:[{id:'1',steps:36,defaultNormalized:24/36,readOnly:false,hidden:false}],points:3,repeats:2,sampleRate:48000,blockSize:256,frames:48000});
+assert.equal(sweep.entries.length,8);
+const seen=new Map();
+for(const entry of sweep.entries){
+ const gain=Math.round(-24+36*entry.normalized);
+ const m=measure(sweep.sampleRate,sweep.blockSize,gain);
+ if(seen.has(gain))assert.deepEqual(m,seen.get(gain),'repeatable hosted sweep');else seen.set(gain,m);
+}
+assert.deepEqual([...seen.keys()],[-24,-6,0,12]);
+console.log('AE/AF: deterministic planned gain sweep executed on trusted owned CLAP fixture.');
