@@ -22,3 +22,12 @@ function gainFixture(family,fn,g=.5){const input=Float64Array.from({length:2048}
 test('gain fit improves held-out multitone',()=>{const r=fitOwnedGain({fit:gainFixture('sine',i=>Math.sin(i*.1)),evaluate:gainFixture('two-tone',i=>.6*Math.cos(i*.3)+.4*Math.sin(i*.17))});assert.ok(Math.abs(r.gainDb-20*Math.log10(.5))<1e-12);assert.ok(r.heldOutRelativeRmsError<1e-12);assert.ok(r.baselineRelativeRmsError>.99);});
 test('mismatch remains visible',()=>{const r=fitOwnedGain({fit:gainFixture('sine',i=>Math.sin(i*.1)),evaluate:gainFixture('step',i=>i%100<50?1:-1,.7)});assert.ok(r.heldOutRelativeRmsError>.25);});
 test('gain fit refuses unsupported fixtures',()=>{const f=gainFixture('a',i=>Math.sin(i));assert.throws(()=>fitOwnedGain({fit:f,evaluate:gainFixture('a',i=>Math.cos(i))}),/independent/);assert.throws(()=>fitOwnedGain({fit:gainFixture('a',()=>0),evaluate:gainFixture('b',i=>Math.cos(i))}),/Silent/);assert.throws(()=>fitOwnedGain({fit:gainFixture('a',i=>Math.sin(i),-1),evaluate:gainFixture('b',i=>Math.cos(i))}),/Positive/);});
+
+test('source explorer refuses later modifications and additions to its authorized snapshot',()=>fixture(async root=>{
+ const e=await createSourceExplorer(root),old=await e.read('generated_project.hpp');
+ await fs.writeFile(path.join(root,'generated_project.hpp'),'#pragma once\n// replaced\n');
+ await assert.rejects(e.read('generated_project.hpp'),/snapshot changed/);
+ await fs.writeFile(path.join(root,'late.cpp'),'int x;');await assert.rejects(e.read('late.cpp'),/snapshot changed/);
+ assert.ok(!(await e.list()).some(x=>x.name==='late.cpp'));
+ const fresh=await createSourceExplorer(root);assert.notEqual((await fresh.read('generated_project.hpp')).sha256,old.sha256);
+}));
