@@ -529,3 +529,10 @@ foreach(kind graph_parallel graph_latency)
  add_test(NAME bc09_a7_defect_${kind}
   COMMAND "${CMAKE_COMMAND}" "-DHOST=$<TARGET_FILE:chipdip-a7-${kind}-mutant>" "-DKIND=${kind}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_batch1_defect.cmake")
 endforeach()
+
+# AD.02 Linux owned fixture, no external binary loading or installed resource.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+ add_executable(chipdip-reference-linux-isolation host-tests/reference_isolation_linux.cpp)
+ add_test(NAME native_reference_linux_isolation COMMAND chipdip-reference-linux-isolation)
+ set_tests_properties(native_reference_linux_isolation PROPERTIES TIMEOUT 15)
+endif()
