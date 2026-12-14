@@ -16,3 +16,11 @@ test('component insertion uses an unbound native-supported parameter and nonover
  const a=p.layout.controls[0],b=p.layout.controls[1];assert.ok(b.x+96<=a.x||b.x>=a.x+96||b.y+100<=a.y||b.y>=a.y+100);
  assert.throws(()=>insert(p.layout,slot,'knob'),/already bound/);
 });
+
+test('sized component presets use canonical v3 geometry and never add unsupported fields',()=>{
+ const {PRESETS}=require('../apps/desktop/designer-components.js'),{migrateLayoutV3}=require('../packages/project-engine/layout.cjs');
+ const {project:p}=instantiate('chipdip.gain-utility',{nonce:'preset-test'});
+ const c=p.layout.controls.pop(),slot={moduleId:c.moduleId,key:c.key,label:c.label};assert.throws(()=>insert(p.layout,slot,'slider','tall-fader'),/v3/);
+ p.layout=migrateLayoutV3({...p.layout,width:720,height:400},p.modules);
+ insert(p.layout,slot,'slider','tall-fader');const last=p.layout.controls.at(-1);assert.equal(last.w,64);assert.equal(last.h,200);assert.doesNotThrow(()=>validateLayout(p.layout,p.modules));assert.equal(PRESETS.length,4);
+});
