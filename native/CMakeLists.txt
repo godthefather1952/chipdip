@@ -346,7 +346,7 @@ add_test(NAME bc09_catalog_convolution_golden COMMAND chipdip-catalog-convolutio
 set(convolution_mutant_dir "${CMAKE_CURRENT_BINARY_DIR}/catalog-convolution-mutant")
 file(MAKE_DIRECTORY "${convolution_mutant_dir}")
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/src/catalog_convolution.hpp" convolution_mutant)
-bc09_mutate(convolution_mutant "c.sum[j]+=x[j]*h[j];" "c.sum[j]+=.9*x[j]*h[j];")
+bc09_mutate(convolution_mutant "c.sum[j]+=finiteProduct(x[j],h[j]);" "c.sum[j]+=.9*finiteProduct(x[j],h[j]);")
 file(WRITE "${convolution_mutant_dir}/catalog_convolution.hpp" "${convolution_mutant}")
 configure_file(tests/catalog_convolution.cpp "${convolution_mutant_dir}/catalog_convolution.cpp" COPYONLY)
 add_executable(chipdip-catalog-convolution-mutant "${convolution_mutant_dir}/catalog_convolution.cpp")

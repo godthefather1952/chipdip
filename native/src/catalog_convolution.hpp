@@ -41,13 +41,19 @@ public:
 };
 using Complex=std::complex<double>;
 using Spectrum=std::array<Complex,fftSize>;
+// PCM and prepared IR are finite and bounded before reaching the FFT.
+// Avoid generic complex multiplication's nonfinite recovery path in hot loops.
+inline Complex finiteProduct(const Complex& a,const Complex& b)noexcept{
+ const double ar=a.real(),ai=a.imag(),br=b.real(),bi=b.imag();
+ return {ar*br-ai*bi,ar*bi+ai*br};
+}
 class FFT {
  std::array<size_t,fftSize> reverse{};std::array<Complex,fftSize/2> roots{};
 public:
  FFT(){for(size_t i=0;i<fftSize;++i){size_t v=i,b=0;for(size_t n=fftSize;n>1;n>>=1){b=(b<<1)|(v&1);v>>=1;}reverse[i]=b;}for(size_t i=0;i<roots.size();++i){double angle=-2*std::numbers::pi*i/fftSize;roots[i]={std::cos(angle),std::sin(angle)};}}
  void transform(Spectrum& a,bool inverse=false)const noexcept{
   for(size_t i=0;i<fftSize;++i)if(i<reverse[i])std::swap(a[i],a[reverse[i]]);
-  for(size_t len=2;len<=fftSize;len*=2)for(size_t i=0;i<fftSize;i+=len)for(size_t j=0;j<len/2;++j){const auto w=roots[j*(fftSize/len)],u=a[i+j],v=a[i+j+len/2]*(inverse?std::conj(w):w);a[i+j]=u+v;a[i+j+len/2]=u-v;}
+  for(size_t len=2;len<=fftSize;len*=2)for(size_t i=0;i<fftSize;i+=len)for(size_t j=0;j<len/2;++j){const auto w=roots[j*(fftSize/len)],u=a[i+j],v=finiteProduct(a[i+j+len/2],inverse?std::conj(w):w);a[i+j]=u+v;a[i+j+len/2]=u-v;}
   if(inverse)for(auto& v:a)v/=double(fftSize);
  }
 };
@@ -59,7 +65,7 @@ class Processor {
   c.work.fill({});for(size_t i=0;i<partition;++i)c.work[i]=c.input[i];fft.transform(c.work);c.history[head]=c.work;c.sum.fill({});
   // Real PCM has conjugate-symmetric spectra: accumulate only unique bins.
   // Retain the original FFT, per-bin accumulation order, storage cap and delay.
-  for(size_t k=0;k<parts;++k){const auto& x=c.history[(head+parts-k)%parts];const auto& h=c.filters[k];for(size_t j=0;j<=partition;++j)c.sum[j]+=x[j]*h[j];}
+  for(size_t k=0;k<parts;++k){const auto& x=c.history[(head+parts-k)%parts];const auto& h=c.filters[k];for(size_t j=0;j<=partition;++j)c.sum[j]+=finiteProduct(x[j],h[j]);}
   c.sum[0]={c.sum[0].real(),0};c.sum[partition]={c.sum[partition].real(),0};
   for(size_t j=1;j<partition;++j)c.sum[fftSize-j]=std::conj(c.sum[j]);
   fft.transform(c.sum,true);for(size_t i=0;i<partition;++i){c.output[i]=c.sum[i].real()+c.overlap[i];c.overlap[i]=c.sum[i+partition].real();}
