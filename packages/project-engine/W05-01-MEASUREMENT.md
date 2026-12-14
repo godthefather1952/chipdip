@@ -11,3 +11,6 @@ Baseline: consolidated Windows alpha d795381. This contract describes the existi
 - Independent tests use analytic DC/Nyquist/sinusoidal/impulse fixtures and a direct complex DFT oracle for off-bin tones and short windows, plus invalid input and stereo energy checks. Test results and exact SHA must be linked on #10 before acceptance.
 
 Future latency compensation must use verified native latency metadata, compare an impulse through dry and wet paths, specify length/truncation semantics, and preserve unmodified source measurements. Real-time telemetry needs separate permission, device selection, throttling and allocation-free native transport.
+
+## Expanded monitor candidate
+Native expanded render reports prepared BlockChain latencyFrames; legacy stages report zero compensation latency (intentional echo is not host latency). Monitor aligns dry [0,N-L) with wet [L,N), recomputes RMS matching over that common interval, and leaves raw audio and pre-monitor measurements unchanged. Clips with unavailable/invalid/excessive latency explicitly remain uncompensated. Native render does not flush a tail. Loop is session-local, shared-clock, minimum 20 ms; hard loop boundaries may click. No persistence of imported paths/audio or live device claim. Save/reopen transport state remains outstanding.

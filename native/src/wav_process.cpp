@@ -108,7 +108,9 @@ int main(int argc,char** argv){
     else{if(x>32767.0/32768||x<-1)++clips;const long quant=std::lround(std::clamp(x,-1.0,32767.0/32768)*32768);put16(o,static_cast<uint16_t>(static_cast<int16_t>(quant)));}}
   }
   o.close();if(!o)throw std::runtime_error("write failed");
-  std::cout<<std::setprecision(9)<<"{\"sampleRate\":"<<w.rate<<",\"channels\":"<<w.channels<<",\"frames\":"<<samples/w.channels<<",\"inputRmsDb\":"<<dry.rmsDb()<<",\"outputRmsDb\":"<<wet.rmsDb()<<",\"outputPeakDb\":"<<wet.peakDb()<<",\"clippedSamples\":"<<clips<<"}\n";
+  std::cout<<std::setprecision(9)<<"{\"sampleRate\":"<<w.rate<<",\"channels\":"<<w.channels<<",\"frames\":"<<samples/w.channels<<",\"inputRmsDb\":"<<dry.rmsDb()<<",\"outputRmsDb\":"<<wet.rmsDb()<<",\"outputPeakDb\":"<<wet.peakDb()<<",\"clippedSamples\":"<<clips;
+  if(expanded)std::cout<<",\"latencyFrames\":"<<(block?block->latencyFrames():0);
+  std::cout<<"}\n";
   return 0;
  }catch(const std::exception&){std::cerr<<"Invalid WAV or DSP processing request\n";return 1;}
 }

@@ -231,12 +231,15 @@ function processAudioFile(file){return run(async()=>{
   const r=await (file?api.dropAudio(p,file):api.processFile(p));
   if(!r){$('wav-status').textContent='Canceled.';return;}
   await graphQueue;if(graphBlocks()||JSON.stringify(p)!==JSON.stringify(project())){$('wav-status').textContent='Project changed; process again.';return;}
-  const AB=window.ChipdipPreviewAB,pair=AB.prepare(Uint8Array.from(r.dry),Uint8Array.from(r.wet),{expanded:true});
+  const AB=window.ChipdipPreviewAB,rawPair=AB.prepare(Uint8Array.from(r.dry),Uint8Array.from(r.wet),{expanded:true});
+  let pair=rawPair,latencyText='Latency metadata unavailable; A/B is uncompensated.';
+  if(Number.isSafeInteger(r.metrics.latencyFrames)){try{pair=AB.alignPair(rawPair,r.metrics.latencyFrames);latencyText='A/B latency: '+r.metrics.latencyFrames+' frames ('+(1000*r.metrics.latencyFrames/rawPair.dry.rate).toFixed(2)+' ms). '+(r.metrics.latencyFrames?'Aligned common interval; final delayed frames were not rendered.':'No compensation needed.')+' Raw audio players and measurements are unchanged.';}catch{latencyText='Latency compensation unavailable for this clip; A/B is uncompensated.';}}
+  $('wav-latency').textContent=latencyText;
   for(const [id,bytes] of [['wav-dry',r.dry],['wav-wet',r.wet]]){const u=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));wavUrls.push(u);$(id).src=u;}
-  drawPreviewAnalysis(pair);
+  drawPreviewAnalysis(rawPair);
   abPair=pair;$('wav-match').disabled=!pair.available;$('wav-match').checked=pair.available;
   abMonitor=AB.monitor(pair,{createContext:()=>new AudioContext(),matched:pair.available,onchange:showAB});
-  $('wav-seek').max=String(abMonitor.duration);
+  $('wav-seek').max=String(abMonitor.duration);$('wav-loop').checked=false;$('wav-loop-start').value='0';$('wav-loop-end').value=String(abMonitor.duration);
   $('wav-ab-level').textContent=AB.describe(pair);
   $('wav-preview').hidden=false;const m=r.metrics;showAB();
   $('wav-metrics').textContent=m.sampleRate+' Hz · '+m.channels+' channels · dry '+m.inputRmsDb.toFixed(2)+' dBFS RMS · wet '+m.outputRmsDb.toFixed(2)+' dBFS RMS · clipped samples '+m.clippedSamples;
@@ -258,6 +261,8 @@ $('wav-match').onchange=()=>{if(abMonitor)$('wav-match').checked=abMonitor.setMa
 $('wav-play').onclick=()=>{if(!abMonitor)return;if(abMonitor.state==='playing')abMonitor.pause();else void playAB();};
 $('wav-ab').onclick=()=>{if(!abMonitor)return;if(abMonitor.state==='stopped')void playAB();else abMonitor.toggle();};
 $('wav-seek').addEventListener('input',()=>{if(abMonitor)abMonitor.seek($('wav-seek').valueAsNumber);});
+function updateLoop(){if(!abMonitor)return;try{abMonitor.setLoop($('wav-loop').checked?{start:$('wav-loop-start').valueAsNumber,end:$('wav-loop-end').valueAsNumber}:null);$('wav-status').textContent=$('wav-loop').checked?'Loop region applied.':'Loop disabled.';}catch(e){$('wav-loop').checked=!!abMonitor.loop;$('wav-status').textContent=e.message;}}
+$('wav-loop').onchange=updateLoop;$('wav-loop-apply').onclick=updateLoop;
 $('wav-stop').onclick=()=>{stopAB();for(const id of ['wav-dry','wav-wet']){$(id).pause();$(id).currentTime=0;}};
 
 const NS='http://www.w3.org/2000/svg',CONTROL_W=96,CONTROL_H=100,tools=window.ChipdipDesignerTools,editor=window.ChipdipDesignerEditor,panels=window.ChipdipDesignerPanels;
