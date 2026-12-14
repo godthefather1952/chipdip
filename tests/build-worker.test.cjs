@@ -18,12 +18,17 @@ test('cancel real CMake build with live compiler descendant', {timeout:240000},a
  const {detectToolchain}=require('../packages/build-engine/toolchain.cjs');
  const t=await detectToolchain();assert.ok(t.ready,JSON.stringify(t.issues));
  const cwd=await fs.mkdtemp(path.join(os.tmpdir(),'chipdip-compiler-cancel-'));const ac=new AbortController();let pending;
- const {execFileSync}=require('node:child_process');
- const snapshot=()=>{
+ const {execFileSync,execFile}=require('node:child_process');
+ const execAsync=require('node:util').promisify(execFile);
+ const snapshot=async()=>{
  if(process.platform==='win32'){
  const ps=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
- const raw=execFileSync(ps,['-NoProfile','-NonInteractive','-Command','Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name | ConvertTo-Json -Compress'],{encoding:'utf8',timeout:15000,maxBuffer:4*1024*1024});
- return JSON.parse(raw).map(p=>({pid:p.ProcessId,ppid:p.ParentProcessId,name:p.Name}));
+ const command="$ErrorActionPreference='Stop'; $rows=@(Get-CimInstance -Query 'SELECT ProcessId,ParentProcessId,Name,CreationDate FROM Win32_Process' -OperationTimeoutSec 10 | Select-Object ProcessId,ParentProcessId,Name,@{Name='Created';Expression={if($_.CreationDate){$_.CreationDate.ToUniversalTime().Ticks.ToString()}}}); ConvertTo-Json -InputObject $rows -Compress";
+ let raw;for(let attempt=0;attempt<2;attempt++){
+  try{raw=(await execAsync(ps,['-NoProfile','-NonInteractive','-Command',command],{encoding:'utf8',timeout:15000,maxBuffer:4*1024*1024,windowsHide:true})).stdout;break;}
+  catch(e){if(attempt||!(e.killed||e.code==='ETIMEDOUT'))throw e;console.warn('Retrying timed-out compiler process snapshot once');}
+ }
+ return JSON.parse(raw).map(p=>({pid:p.ProcessId,ppid:p.ParentProcessId,name:p.Name,created:p.Created||null}));
  }
  return execFileSync('/bin/ps',['-axo','pid=,ppid=,comm='],{encoding:'utf8'}).trim().split('\n').map(l=>{const m=l.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/);return m?{pid:+m[1],ppid:+m[2],name:path.basename(m[3])}:null;}).filter(Boolean);
  };
@@ -37,8 +42,8 @@ test('cancel real CMake build with live compiler descendant', {timeout:240000},a
  for(let i=0;i<sources.length;i++)await fs.writeFile(path.join(cwd,sources[i]),'#include <regex>\n#include <iostream>\n#include <map>\nint f'+i+'(){std::regex r("a+");return std::regex_match("aaa",r);}\n');
  const build=path.join(cwd,'build');const configured=await runStage(tools.cmake.path,['-S',cwd,'-B',build,'-DCMAKE_BUILD_TYPE=Release',...opts],{cwd});assert.ok(configured.ok,configured.log);
  pending=runStage(tools.cmake.path,['--build',build,'--config','Release','--parallel','2'],{cwd,signal:ac.signal});
- let live=[];for(let i=0;i<60&&!live.length;i++){await new Promise(r=>setTimeout(r,100));live=descendants(snapshot());}
+ let live=[];for(let i=0;i<60&&!live.length;i++){await new Promise(r=>setTimeout(r,100));live=descendants(await snapshot());}
  assert.ok(live.length,'no actual compiler descendant observed');console.log('Observed compiler descendants',JSON.stringify(live));ac.abort();const result=await pending;assert.equal(result.reason,'cancelled');
- await new Promise(r=>setTimeout(r,1500));const remaining=snapshot();for(const p of live){const still=remaining.find(x=>x.pid===p.pid&&x.name===p.name);if(still&&process.platform==='linux'){const stat=await fs.readFile('/proc/'+p.pid+'/stat','utf8').catch(()=> '');assert.ok(!stat||/\) Z /.test(stat),'compiler survived cancellation');}else assert.ok(!still,'compiler survived cancellation: '+p.pid);}
+ await new Promise(r=>setTimeout(r,1500));const remaining=await snapshot();for(const p of live){const still=remaining.find(x=>x.pid===p.pid&&x.name===p.name&&(!x.created||!p.created||x.created===p.created));if(still&&process.platform==='linux'){const stat=await fs.readFile('/proc/'+p.pid+'/stat','utf8').catch(()=> '');assert.ok(!stat||/\) Z /.test(stat),'compiler survived cancellation');}else assert.ok(!still,'compiler survived cancellation: '+p.pid);}
  }finally{ac.abort();if(pending)await pending;await fs.rm(cwd,{recursive:true,force:true});}
 });
