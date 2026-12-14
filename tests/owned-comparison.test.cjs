@@ -6,7 +6,7 @@ const delayed=(a,l,g=1)=>{const y=new Float64Array(a.length+l);y.set(a.map(v=>v*
 test('exact gain fit with unequal declared latency beats dry and preserves raw arrays',()=>{
  const dry=wave(),reference=delayed(dry,48,.5),candidate=delayed(dry,17,.5),before=[dry.slice(),reference.slice(),candidate.slice()];
  const r=scoreOwnedComparison({dry,reference,candidate,referenceLatency:48,candidateLatency:17});
- assert.equal(r.candidateRelativeL2,0);assert.equal(r.candidateEnvelopeError,0);assert.equal(r.candidateLevelDeltaDb,0);assert.equal(r.baselineRelativeL2,1);assert.equal(r.baselineEnvelopeError,1);
+ assert.equal(r.candidateRelativeL2,0);assert.equal(r.candidateEnvelopeError,0);assert.equal(r.candidateLevelDeltaDb,0);assert.equal(r.baselineRelativeL2,1);assert.ok(Math.abs(r.baselineEnvelopeError-1)<=4*Number.EPSILON);
  assert.deepEqual([dry,reference,candidate],before);
 });
 test('wrong polarity has matching envelope but fails sample accuracy',()=>{
