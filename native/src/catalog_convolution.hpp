@@ -51,10 +51,37 @@ class FFT {
  std::array<size_t,fftSize> reverse{};std::array<Complex,fftSize/2> roots{};
 public:
  FFT(){for(size_t i=0;i<fftSize;++i){size_t v=i,b=0;for(size_t n=fftSize;n>1;n>>=1){b=(b<<1)|(v&1);v>>=1;}reverse[i]=b;}for(size_t i=0;i<roots.size();++i){double angle=-2*std::numbers::pi*i/fftSize;roots[i]={std::cos(angle),std::sin(angle)};}}
- void transform(Spectrum& a,bool inverse=false)const noexcept{
-  for(size_t i=0;i<fftSize;++i)if(i<reverse[i])std::swap(a[i],a[reverse[i]]);
-  for(size_t len=2;len<=fftSize;len*=2)for(size_t i=0;i<fftSize;i+=len)for(size_t j=0;j<len/2;++j){const auto w=roots[j*(fftSize/len)],u=a[i+j],v=finiteProduct(a[i+j+len/2],inverse?std::conj(w):w);a[i+j]=u+v;a[i+j+len/2]=u-v;}
-  if(inverse)for(auto& v:a)v/=double(fftSize);
+ // Pack two consecutive real samples into a half-length complex transform.
+ // Only the unique real-signal bins are stored/used; original storage accounting,
+ // partition latency and accumulation order remain unchanged.
+ using Packed=std::array<Complex,partition>;
+ template<bool Inverse>void halfTransform(Packed& a)const noexcept{
+  for(size_t i=0;i<partition;++i){const auto j=reverse[i]>>1;if(i<j)std::swap(a[i],a[j]);}
+  for(size_t len=2;len<=partition;len*=2)for(size_t i=0;i<partition;i+=len)for(size_t j=0;j<len/2;++j){
+   const auto w=roots[j*(fftSize/len)],u=a[i+j],v=finiteProduct(a[i+j+len/2],Inverse?std::conj(w):w);
+   a[i+j]=u+v;a[i+j+len/2]=u-v;
+  }
+  if constexpr(Inverse)for(auto& v:a)v*=1./double(partition);
+ }
+ void forwardReal(Spectrum& a)const noexcept{
+  Packed z{};for(size_t i=0;i<partition;++i)z[i]={a[2*i].real(),a[2*i+1].real()};
+  halfTransform<false>(z);
+  for(size_t k=0;k<=partition;++k){
+   const auto p=z[k%partition],q=std::conj(z[(partition-k)%partition]);
+   const auto w=k==partition?Complex{-1,0}:roots[k];
+   const auto d=finiteProduct(w,p-q);
+   a[k]=.5*(p+q)+Complex{.5*d.imag(),-.5*d.real()};
+  }
+  a[0]={a[0].real(),0};a[partition]={a[partition].real(),0};
+ }
+ void inverseReal(Spectrum& a)const noexcept{
+  Packed z{};
+  for(size_t k=0;k<partition;++k){
+   const auto p=a[k],q=std::conj(a[partition-k]),d=finiteProduct(std::conj(roots[k]),p-q);
+   z[k]=.5*(p+q)+Complex{-.5*d.imag(),.5*d.real()};
+  }
+  halfTransform<true>(z);
+  for(size_t i=0;i<partition;++i){a[2*i]={z[i].real(),0};a[2*i+1]={z[i].imag(),0};}
  }
 };
 struct Event{size_t offset;double mix;bool immediate=false;};
@@ -62,19 +89,18 @@ class Processor {
  struct Channel{std::vector<Spectrum> filters,history;Spectrum work{},sum{};std::array<double,partition> input{},output{},overlap{};};
  size_t channels_,taps_,parts,pos=0,head=0,steps,left=0;double current,target,delta=0;FFT fft;std::array<Channel,2> ch;
  void block(Channel& c)noexcept{
-  c.work.fill({});for(size_t i=0;i<partition;++i)c.work[i]=c.input[i];fft.transform(c.work);c.history[head]=c.work;c.sum.fill({});
+  c.work.fill({});for(size_t i=0;i<partition;++i)c.work[i]=c.input[i];fft.forwardReal(c.work);c.history[head]=c.work;c.sum.fill({});
   // Real PCM has conjugate-symmetric spectra: accumulate only unique bins.
   // Retain the original FFT, per-bin accumulation order, storage cap and delay.
   for(size_t k=0;k<parts;++k){const auto& x=c.history[(head+parts-k)%parts];const auto& h=c.filters[k];for(size_t j=0;j<=partition;++j)c.sum[j]+=finiteProduct(x[j],h[j]);}
   c.sum[0]={c.sum[0].real(),0};c.sum[partition]={c.sum[partition].real(),0};
-  for(size_t j=1;j<partition;++j)c.sum[fftSize-j]=std::conj(c.sum[j]);
-  fft.transform(c.sum,true);for(size_t i=0;i<partition;++i){c.output[i]=c.sum[i].real()+c.overlap[i];c.overlap[i]=c.sum[i+partition].real();}
+  fft.inverseReal(c.sum);for(size_t i=0;i<partition;++i){c.output[i]=c.sum[i].real()+c.overlap[i];c.overlap[i]=c.sum[i+partition].real();}
  }
 public:
  static constexpr size_t maxBlock=8192,maxEvents=4096;
  Processor(const PreparedIR& ir,size_t channels,double mix=1):channels_(channels),taps_(ir.frames()),parts((taps_+partition-1)/partition),steps(std::max<size_t>(1,std::lround(ir.rate()*.005))),current(mix),target(mix){
   if(channels<1||channels>2||(channels==1&&ir.channels()!=1)||!std::isfinite(mix)||mix<0||mix>1)throw std::invalid_argument("convolution configuration");
-  for(size_t c=0;c<channels_;++c){auto& q=ch[c];q.filters.resize(parts);q.history.resize(parts);auto t=ir.taps(ir.channels()==1?0:c);for(size_t k=0;k<parts;++k){auto& h=q.filters[k];h.fill({});for(size_t i=0;i<partition&&k*partition+i<t.size();++i)h[i]=t[k*partition+i];fft.transform(h);}}
+  for(size_t c=0;c<channels_;++c){auto& q=ch[c];q.filters.resize(parts);q.history.resize(parts);auto t=ir.taps(ir.channels()==1?0:c);for(size_t k=0;k<parts;++k){auto& h=q.filters[k];h.fill({});for(size_t i=0;i<partition&&k*partition+i<t.size();++i)h[i]=t[k*partition+i];fft.forwardReal(h);}}
  }
  size_t latencyFrames()const noexcept{return partition;}size_t tailFrames()const noexcept{return taps_-1;}size_t spectrumBytes()const noexcept{return 2*channels_*parts*sizeof(Spectrum);}
  double targetMix()const noexcept{return target;}
