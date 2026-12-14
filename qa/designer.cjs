@@ -400,7 +400,7 @@ async function run(){
     await el('wav-stop').click();await waitText('wav-ab-state','Stopped');assert.deepEqual(await w05Pos(),[0,4]);
     // Exercise the real loop UI, including invalid regions and shared paused position.
     await el('wav-loop-start').fill('1');await el('wav-loop-end').fill('1.001');
-    await el('wav-loop').check();await waitText('wav-status','Loop must be at least 20 ms inside the preview');
+    await el('wav-loop').click();await waitText('wav-status','Loop must be at least 20 ms inside the preview');
     assert.equal(await el('wav-loop').isChecked(),false);
     await el('wav-loop-end').fill('2');await el('wav-loop').check();await waitText('wav-status','Loop region applied.');
     await el('wav-play').click();await waitText('wav-ab-state','Playing dry');
