@@ -14,13 +14,13 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 90
     env:
-      CHIPDIP_SOURCE_SHA: 'd7953816fb58cea5a4005e13ed76e41e1c06bf4f'
+      CHIPDIP_SOURCE_SHA: 'c9959c36d0b7dcf360dc2beb365d765f988be551'
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - name: Check out the accepted development source
         uses: actions/checkout@v4
         with:
-          ref: 'd7953816fb58cea5a4005e13ed76e41e1c06bf4f'
+          ref: 'c9959c36d0b7dcf360dc2beb365d765f988be551'
           persist-credentials: false
       - name: Verify exact source and x64 runner
         shell: pwsh
