@@ -1,0 +1,37 @@
+# CODEOWNERS — review routing
+# Keep in sync with docs/plan/OWNERSHIP.md
+
+# Default: integration owner reviews everything.
+*                                   @godthefather1952
+
+# Integration, plan and CI.
+/docs/plan/                         @godthefather1952
+/.github/                           @godthefather1952
+/CONTRIBUTING.md                    @godthefather1952
+
+# Native DSP and quality gates.
+/native/src/                        @godthefather1952
+/native/tests/                      @godthefather1952
+/packages/project-engine/           @godthefather1952
+
+# Desktop and designer.
+/apps/desktop/                      @godthefather1952
+/packages/preset-engine/            @godthefather1952
+
+# AI providers and proposals.
+/packages/ai-engine/                @godthefather1952
+/config/                            @godthefather1952
+
+# Build and export.
+/packages/build-engine/             @godthefather1952
+/packages/export-engine/            @godthefather1952
+/native/export/                     @godthefather1952
+
+# Intelligence.
+/packages/plugin-intelligence/      @godthefather1952
+
+# QA and security.
+/tests/                             @godthefather1952
+/qa/                                @godthefather1952
+/scripts/                           @godthefather1952
+/SECURITY.md                        @godthefather1952

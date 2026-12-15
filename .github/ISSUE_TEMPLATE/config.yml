@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security report
+    url: https://github.com/godthefather1952/chipdip/security
+    about: Report vulnerabilities privately. Do not open a public issue.
+  - name: Contribution plan
+    url: https://github.com/godthefather1952/chipdip/blob/develop/docs/plan/README.md
+    about: Read the plan before choosing work.

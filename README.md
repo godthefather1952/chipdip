@@ -1,6 +1,8 @@
 # CHIPDIP
 AI-assisted audio plugin creation and research studio. Windows and macOS are target platforms.
 
+> **Contributing?** Start with [`CONTRIBUTING.md`](CONTRIBUTING.md) and the [central contribution plan](docs/plan/README.md). The full product scope is in [`docs/master-plan-v4/`](docs/master-plan-v4/).
+
 ## Development checkpoint 0.4.0-alpha.4
 The desktop includes a project editor, native offline DSP renderer, repeatable tone measurement, local recipe library, and source-only CLAP/VST3 exporters. External plugins are never executed by the application.
 
